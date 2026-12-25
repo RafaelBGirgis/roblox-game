@@ -10,7 +10,7 @@ local Instance = roblox.Instance
 
 local GolemConfig = Loader.Require("src/shared/Config/GolemConfig.luau")
 local GolemShape = Loader.Require("src/shared/Config/GolemShape.luau")
-local Data = Loader.Require("src/shared/Config/GolemMeshData.luau")
+local Data = Loader.Require("src/shared/Config/GolemMeshData/init.luau")
 local Grid = Loader.Require("src/shared/Grid.luau")
 
 local failed = 0
@@ -20,7 +20,7 @@ local function check(ok, what)
 end
 
 local meshes = Instance.new("Folder")
-for name in Data do
+for name in Data.Fieldstone do
 	local part = Instance.new("Part")
 	part.Name, part.Parent = name, meshes
 end
@@ -28,9 +28,12 @@ local own = table.clone(Loader.Environment)
 own.script = {
 	Parent = {
 		Config = { GolemConfig = GolemConfig, GolemShape = GolemShape, GolemMeshData = Data },
-		FindFirstChild = function(_, name)
-			return if name == "GolemMeshes" then meshes else nil
-		end,
+		Meshes = {
+			Want = function() end,
+			Find = function(set)
+				return if set == "GolemFieldstone" then meshes else nil
+			end,
+		},
 	},
 }
 own.require = function(module)
@@ -45,7 +48,7 @@ local SCALE = 14
 local model = Rig.Body(SCALE, {})
 local shell = Golem.Dress(model, SCALE, "Fieldstone", 5)
 local count, there = 0, 0
-for name in Data do
+for name in Data.Fieldstone do
 	count += 1
 	there += if shell:FindFirstChild(name) then 1 else 0
 end

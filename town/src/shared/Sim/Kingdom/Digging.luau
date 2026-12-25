@@ -4,6 +4,7 @@
 local Core = require(script.Parent.Core)
 local Grid = require(script.Parent.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
+local Inner = require(script.Parent.Parent.Parent.Inner)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local RuneConfig = require(script.Parent.Parent.Parent.Config.RuneConfig)
@@ -29,14 +30,15 @@ end
 local heart = GridConfig.Heart
 local heartColumn, heartRow = (heart.Left + heart.Right) / 2, (heart.Bottom + heart.Top) / 2
 
--- How much longer a cell takes than one beside the heart: the way there is long
-local function toil(grid: GridId, cell: number): number
+-- How much longer a cell takes than one of plain rock beside the heart: the way there is long, and rock differs (INNER.md)
+local function toil(townId: number, grid: GridId, cell: number): number
+	local rock = Inner.Toil(townId, grid, cell)
 	if grid ~= heart.Grid then
-		return DIG.Limb
+		return DIG.Limb * rock
 	end
 	local column, row = Grid.At(grid, cell)
 	local away = math.sqrt((column - heartColumn) ^ 2 + (row - heartRow) ^ 2)
-	return 1 + (DIG.Limb - 1) * math.min(1, away / DIG.FarCells)
+	return (1 + (DIG.Limb - 1) * math.min(1, away / DIG.FarCells)) * rock
 end
 
 -- Cells a second, as things are now, at this cell
@@ -52,12 +54,13 @@ local function rateAt(state: KingdomState, grid: GridId, cell: number): number
 	local rate = (DIG.Base + DIG.PerRoot * math.sqrt(math.max(0, free)))
 		* (1 + DIG.ToolShare * tools)
 		* (1 + PowerConfig.Pick.PerLevel * DIG.PickShare * (state.Power.Pick or 0))
+		* Inner.DigBoost(state)
 	-- The Rune of the Digger, once a deed of Giants' Rest has woken it: read from what is saved, nothing else
 	local rune = RuneConfig.Digger
 	if rune.Ready and state.Discoveries[rune.Discovery] == true then
 		rate *= 1 + rune.Share
 	end
-	return math.clamp(rate / toil(grid, cell), DIG.Least, DIG.Most)
+	return math.clamp(rate / toil(state.TownId, grid, cell), DIG.Least, DIG.Most)
 end
 
 local function round(rate: number): number
@@ -146,17 +149,42 @@ function Digging.Unmark(state: KingdomState, grid: GridId, cells: { number }): n
 	return count
 end
 
--- What was buried in a cell, if it has not been found yet
-local function unearth(state: KingdomState, grid: GridId, cell: number, events: { KingdomEvent })
+-- What the rock of a cell gives, and the hidden place it belongs to (INNER.md). Returns the cells of rock that open with it.
+local function reveal(state: KingdomState, grid: GridId, cell: number, events: { KingdomEvent }): { number }?
+	local find = Inner.Unearth(state, grid, cell)
+	local spot = find.Spot
+	for good, amount in find.Goods do
+		if spot then
+			-- More than the stores hold, if need be: it never comes back
+			state.Goods[good] += amount
+		else
+			Core.Give(state, good, amount)
+		end
+	end
+	if spot == nil then
+		return nil
+	end
+	state.Coins += find.Coins
+	state.Mood = Core.Unit(state.Mood + find.Mood)
+	Core.Legend(state, spot.Text)
+	table.insert(
+		events,
+		{ Kind = "Found", Grid = grid, Amount = cell, Cells = spot.Cells, Id = spot.Id, Text = spot.Text }
+	)
+	return find.Opens
+end
+
+-- What was buried in a cell, if it has not been found yet. Returns the cells of rock that open with it: an old chamber.
+local function unearth(state: KingdomState, grid: GridId, cell: number, events: { KingdomEvent }): { number }?
 	local land = state.Land[grid]
 	if string.sub(land.Found, cell, cell) == "1" then
-		return
+		return nil
 	end
 	land.Found = Grid.Set(land.Found, cell, "1")
-	Core.Give(state, "Stone", KINGDOM.DigStone)
+	local opens = reveal(state, grid, cell, events)
 	local id = Grid.Secret(state.TownId, grid, cell)
 	if id == nil then
-		return
+		return opens
 	end
 	local secret = SecretConfig[id]
 	for good, amount in secret.Gives do
@@ -176,6 +204,7 @@ local function unearth(state: KingdomState, grid: GridId, cell: number, events: 
 		Core.Legend(state, text)
 	end
 	table.insert(events, { Kind = "Secret", Grid = grid, Amount = cell, Id = id, Text = text })
+	return opens
 end
 
 -- Opens up to `most` of the cells that can be dug now, the first ones first; one that can't yet may touch a cave once the
@@ -218,8 +247,53 @@ local function finish(state: KingdomState, grid: GridId, dug: { number }, events
 	state.Totals.Dug += #dug
 	table.insert(events, { Kind = "Painted", Grid = grid, Cells = dug, Id = "Dig" })
 	Core.TellOnce(state, events, "Dig", "Our first dig! You giggled, and we all held on.")
+	local also: { number } = {}
 	for _, cell in dug do
-		unearth(state, grid, cell, events)
+		for _, other in unearth(state, grid, cell, events) or {} :: { number } do
+			table.insert(also, other)
+		end
+	end
+	-- An old chamber is hollow: all of it is open as soon as somebody breaks through. Rock that holds a building up stays,
+	-- and so does rock right under what is marked or was dug just now: a room planned there keeps its ground.
+	local opened: { number } = {}
+	if #also > 0 then
+		local columns, count = GridConfig.Grids[grid].Columns, Grid.Count(grid)
+		local marked: { [number]: boolean } = {}
+		for _, cell in (if state.Marks then state.Marks[grid] else nil) or {} :: { number } do
+			marked[cell] = true
+		end
+		for _, cell in dug do
+			marked[cell] = true
+		end
+		-- A planned building keeps its room, and the rock under its lowest row
+		for _, plan in state.Plans or {} :: { KingdomTypes.Plan } do
+			if plan.Grid == grid then
+				for _, cell in Grid.Footprint(grid, plan.Kind, plan.Plot, plan.Turn) do
+					marked[cell] = true
+					marked[cell + columns] = true
+				end
+			end
+		end
+		local free: { number } = {}
+		for _, cell in also do
+			local above = cell + columns
+			if above > count or not marked[above] then
+				table.insert(free, cell)
+			end
+		end
+		opened = open(state, grid, free, math.huge)
+	end
+	if #opened > 0 then
+		local fallen: { [number]: boolean } = {}
+		for _, cell in opened do
+			fallen[cell] = true
+		end
+		forget(state, grid, fallen)
+		state.Totals.Dug += #opened
+		table.insert(events, { Kind = "Painted", Grid = grid, Cells = opened, Id = "Dig" })
+		for _, cell in opened do
+			unearth(state, grid, cell, events)
+		end
 	end
 end
 

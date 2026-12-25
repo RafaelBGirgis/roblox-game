@@ -1,0 +1,176 @@
+--!strict
+-- Puts the models of art/kit (Blender) into the world, on the server or on a client.
+--
+--     Models.Place(folder, "WorldNature", "Oak", CFrame.new(foot), 1.2)
+--
+-- The frame is at the model's foot, its front looks along the frame's -Z. While the meshes are still being made (Shared/Meshes)
+-- an invisible part keeps the place on the server and is exchanged later; its name, attributes and children move over. If they
+-- don't come at all, and on a client that is too early, a plain shape in the model's mean colour stands there.
+-- A model never collides by itself: put plain invisible parts where something has to be solid.
+local RunService = game:GetService("RunService")
+
+local Meshes = require(script.Parent.Meshes)
+
+export type Data = { Size: Vector3, At: Vector3, Tris: number, Color: Color3, Neon: boolean? }
+
+export type Options = {
+	Name: string?,
+	Tint: Color3?, -- multiplied into the model's colours
+	Shadow: boolean?, -- default false
+	Transparency: number?,
+}
+
+local PATIENCE = 90 -- seconds until the plain shapes show
+local BATCH = 150 -- parts exchanged in one frame
+
+type Waiting = { Holder: Part, Set: string, Name: string, Scale: Vector3, Options: Options }
+
+local Models = {}
+
+local folder: any = script.Parent.Config.ModelData
+local isClient = RunService.IsClient ~= nil and RunService:IsClient()
+local queues: { [string]: { Waiting } } = {}
+
+function Models.Data(set: string, name: string): Data
+	local data = (require :: any)(folder[set])[name]
+	assert(data, `no model {name} in {set}`)
+	return data
+end
+
+local function middle(data: Data, frame: CFrame, scale: Vector3): CFrame
+	return frame * CFrame.new(data.At * scale)
+end
+
+local function dress(part: BasePart, data: Data, options: Options)
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+	part.CastShadow = options.Shadow == true
+	part.Material = if data.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Transparency = options.Transparency or 0
+end
+
+local function fromMesh(mesh: MeshPart, data: Data, frame: CFrame, scale: Vector3, options: Options): BasePart
+	local part = mesh:Clone()
+	part.Size = data.Size * scale
+	part.CFrame = frame
+	dress(part, data, options)
+	part.Color = options.Tint or Color3.new(1, 1, 1)
+	return part
+end
+
+local function showPlain(holder: Part, data: Data, options: Options)
+	holder.Transparency = options.Transparency or 0
+	holder.Color = data.Color
+end
+
+local function exchange(set: string)
+	local queue = queues[set]
+	queues[set] = nil
+	for index, one in queue or {} do
+		local holder = one.Holder
+		local mesh = Meshes.Get(set, one.Name)
+		if holder.Parent and mesh then
+			local part = fromMesh(mesh, Models.Data(set, one.Name), holder.CFrame, one.Scale, one.Options)
+			part.Name = holder.Name
+			part.Transparency = one.Options.Transparency or 0
+			for key, value in holder:GetAttributes() do
+				part:SetAttribute(key, value)
+			end
+			for _, child in holder:GetChildren() do
+				child.Parent = part
+			end
+			part.Parent = holder.Parent
+			holder:Destroy()
+		end
+		if index % BATCH == 0 then
+			task.wait()
+		end
+	end
+end
+
+local function wait(one: Waiting)
+	local queue = queues[one.Set]
+	if queue then
+		table.insert(queue, one)
+		return
+	end
+	queues[one.Set] = { one }
+	Meshes.When(one.Set, function()
+		exchange(one.Set)
+	end)
+	task.delay(PATIENCE, function()
+		for _, late in queues[one.Set] or {} do
+			showPlain(late.Holder, Models.Data(late.Set, late.Name), late.Options)
+		end
+	end)
+end
+
+local function put(
+	parent: Instance,
+	set: string,
+	name: string,
+	frame: CFrame,
+	scale: Vector3,
+	options: Options
+): BasePart
+	local data = Models.Data(set, name)
+	local at = middle(data, frame, scale)
+	local mesh = Meshes.Get(set, name)
+	local part: BasePart
+	if mesh then
+		part = fromMesh(mesh, data, at, scale, options)
+		part.Parent = parent
+	else
+		local holder = Instance.new("Part")
+		holder.Size = data.Size * scale
+		holder.CFrame = at
+		dress(holder, data, options)
+		holder.TopSurface, holder.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		if isClient then
+			showPlain(holder, data, options)
+		else
+			holder.Transparency = 1
+			holder:SetAttribute("Tint", options.Tint)
+			wait({ Holder = holder, Set = set, Name = name, Scale = scale, Options = options })
+		end
+		holder.Parent = parent
+		part = holder
+	end
+	part.Name = options.Name or name
+	part:SetAttribute("Model", `{set}/{name}`)
+	return part
+end
+
+-- scale: one number, or a Vector3 for a model that is stretched. What glows is a child of the part that comes back.
+function Models.Place(
+	parent: Instance,
+	set: string,
+	name: string,
+	frame: CFrame,
+	scale: (number | Vector3)?,
+	options: Options?
+): BasePart
+	local size = if typeof(scale) == "Vector3" then scale else Vector3.one * ((scale :: number?) or 1)
+	local given: Options = options or {}
+	local part = put(parent, set, name, frame, size, given)
+	local glow = `{name}_glow`
+	if (require :: any)(folder[set])[glow] then
+		put(part, set, glow, frame, size, { Transparency = given.Transparency, Name = "Glow" })
+	end
+	return part
+end
+
+-- Moves a placed model and what glows on it to a new frame at its foot
+function Models.Move(part: BasePart, frame: CFrame)
+	local path = part:GetAttribute("Model") :: string
+	local set, name = string.match(path, "^(.-)/(.+)$")
+	local data = Models.Data(set :: string, name :: string)
+	local scale = part.Size / data.Size
+	part.CFrame = middle(data, frame, scale)
+	local glow = part:FindFirstChild("Glow")
+	if glow and glow:IsA("BasePart") then
+		glow.CFrame = middle(Models.Data(set :: string, `{name}_glow`), frame, scale)
+	end
+end
+
+return table.freeze(Models)

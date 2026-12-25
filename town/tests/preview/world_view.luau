@@ -39,10 +39,12 @@ for _, part in world.Root:GetDescendants() do
 		total += 1
 		local at = part.CFrame.Position
 		if
-			part.Transparency < 1
+			(part.Transparency < 1 or part:GetAttribute("Model"))
 			and math.max(math.abs(at.X - X), math.abs(at.Z - Z)) < RADIUS + part.Size.Magnitude / 2
 		then
-			local color = part.Color
+			local color = if part:GetAttribute("Model")
+				then part:GetAttribute("Tint") or Roblox.Color3.new(1, 1, 1)
+				else part.Color
 			local frame = { part.CFrame:GetComponents() }
 			for index, value in frame do
 				frame[index] = math.floor(value * 1000 + 0.5) / 1000
@@ -52,7 +54,8 @@ for _, part in world.Root:GetDescendants() do
 				z = { part.Size.X, part.Size.Y, part.Size.Z },
 				f = frame,
 				c = { color.R, color.G, color.B },
-				t = part.Transparency,
+				t = if part:GetAttribute("Model") then 0 else part.Transparency,
+				m = part:GetAttribute("Model"),
 				n = part.Material.Name == "Neon",
 			})
 		end
