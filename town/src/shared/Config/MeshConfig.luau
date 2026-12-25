@@ -44,7 +44,26 @@ local MeshConfig = {
 		WorldElderwood = { Order = 10 },
 		WorldRedSteps = { Order = 11 },
 		WorldShallows = { Order = 12 },
+		-- Villages, people and animals of the regions, after all land
+		WorldRestFolk = { Order = 13 },
+		WorldFenFolk = { Order = 13 },
+		WorldFrostcrownFolk = { Order = 13 },
+		WorldDownsFolk = { Order = 13 },
+		WorldElderwoodFolk = { Order = 13 },
+		WorldRedStepsFolk = { Order = 13 },
+		WorldShallowsFolk = { Order = 13 },
 	} :: { [string]: Set },
+	-- The villages and what lives round them; every village also uses WorldHomeFolk
+	Folk = {
+		"WorldHomeFolk",
+		"WorldRestFolk",
+		"WorldFenFolk",
+		"WorldFrostcrownFolk",
+		"WorldDownsFolk",
+		"WorldElderwoodFolk",
+		"WorldRedStepsFolk",
+		"WorldShallowsFolk",
+	},
 	Workers = 8, -- meshes made at the same time; with 64 the server falls to 43 frames a second
 	Tries = 20, -- when the memory for unfinished meshes is full
 	TryAgainSeconds = 0.25,

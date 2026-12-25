@@ -35,12 +35,12 @@ local LOOKS: { [RegionId]: Look } = {
 	Downs = { Cliffs = BEIGE, Most = 12 },
 	Frostcrown = {
 		Cliffs = { "FrostWall", "FrostProw", "FrostTeeth", "FrostWall" },
-		Tint = rgb(168, 182, 206),
+		Tint = rgb(206, 224, 250),
 		Most = 84,
 	},
-	RedSteps = { Cliffs = { "RedWall", "RedSteps", "RedBand", "RedSteps" }, Tint = rgb(236, 150, 124), Most = 84 },
-	Elderwood = { Cliffs = BEIGE, Tint = rgb(140, 156, 128), Most = 88 },
-	Fen = { Cliffs = BEIGE, Tint = rgb(132, 148, 124), Most = 34 },
+	RedSteps = { Cliffs = { "RedWall", "RedSteps", "RedBand", "RedSteps" }, Tint = rgb(255, 178, 142), Most = 84 },
+	Elderwood = { Cliffs = BEIGE, Tint = rgb(232, 244, 214), Most = 88 },
+	Fen = { Cliffs = BEIGE, Tint = rgb(222, 242, 224), Most = 34 },
 	Shallows = { Cliffs = { "CoralWall", "CoralWall", "CliffBand" }, Tint = rgb(255, 232, 226), Most = 48 },
 }
 
@@ -87,7 +87,7 @@ local function thinned<T>(all: { T }, most: number): { T }
 end
 
 local function shaded(dice: Kit.Dice, tint: Color3?): Color3
-	local light = dice.Range(0.9, 1)
+	local light = dice.Range(0.94, 1)
 	local color = tint or Color3.new(1, 1, 1)
 	return Color3.new(color.R * light, color.G * light, color.B * light)
 end
@@ -116,7 +116,7 @@ function Outcrops.Build(folder: Instance, id: RegionId, dice: Kit.Dice): number
 		end
 	end)
 	local feet: { Vector3 } = {}
-	for index, spot in thinned(steep, math.floor(look.Most * SHARE.Cliffs)) do
+	for index, spot in thinned(steep, math.floor(look.Most * SHARE.Cliffs * 0.62)) do
 		local at = spot.At
 		local way = downhill(at.X, at.Z)
 		local turned = (CFrame.Angles(0, dice.Range(-0.3, 0.3), 0) * way) :: Vector3
@@ -126,12 +126,30 @@ function Outcrops.Build(folder: Instance, id: RegionId, dice: Kit.Dice): number
 			local foot = Vector3.new(at.X, Land.HeightAt(front.X, front.Z) + 0.6 * scale, at.Z)
 			put("Ledge", facing(foot, turned, dice.Range(0, 0.12)), scale, shaded(dice, look.Tint))
 		else
-			local name = dice.Pick(look.Cliffs)
-			local scale = dice.Range(0.7, 1.25) * math.clamp(spot.Slope / 0.8, 0.85, 1.35)
-			local front = at + way * DEPTH * scale
-			local foot = Vector3.new(at.X, Land.HeightAt(front.X, front.Z) - 1.2 * scale, at.Z)
-			local own = string.sub(name, 1, 5) ~= "Cliff"
-			put(name, facing(foot, turned, dice.Range(0.02, 0.14)), scale, shaded(dice, if own then nil else look.Tint))
+			-- A big face, sunk into the slope and leaning with it, and a smaller one that runs on from it a little lower
+			local size = dice.Range(0.85, 1.35) * math.clamp(spot.Slope / 0.8, 0.85, 1.35)
+			local lean = dice.Range(0.12, 0.24)
+			local aside = way:Cross(Vector3.yAxis) * (if dice.Range(0, 1) < 0.5 then -1 else 1)
+			for step = 0, 1 do
+				local name = dice.Pick(look.Cliffs)
+				local scale = size * (if step == 0 then 1 else 0.62)
+				local spread = aside * step * 21 * size + way * step * 4 * size
+				local x, z = at.X + spread.X, at.Z + spread.Z
+				if step == 1 and (Land.SlopeAt(x, z) < SHELF or not Field.IsFree(x, z, 12)) then
+					break
+				end
+				local down = downhill(x, z)
+				local foot = Vector3.new(x, Land.HeightAt(x + down.X * DEPTH * scale, z + down.Z * DEPTH * scale), z)
+					- Vector3.new(0, 2.6 * scale, 0)
+				local look_ = (CFrame.Angles(0, dice.Range(-0.2, 0.2), 0) * down) :: Vector3
+				local own = string.sub(name, 1, 5) ~= "Cliff"
+				put(
+					name,
+					facing(foot, look_, lean),
+					Vector3.new(1.2, 1, 1) * scale,
+					shaded(dice, if own then nil else look.Tint)
+				)
+			end
 		end
 		if index % 3 == 0 then
 			-- Where this slope runs out

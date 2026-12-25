@@ -2,6 +2,10 @@
 -- What the one who does a deed on the Frostcrown sees change, on their screen only: fires that catch, snow that slides
 -- off the gems, a hut that thaws, a snow golem that grows. The parts are built by server/World/Deeds/Frostcrown; far
 -- ones may be missing, so everything here asks first.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Models = require(ReplicatedStorage:WaitForChild("Shared").Models)
+
 local rgb = Color3.fromRGB
 local FIRE = rgb(255, 150, 60)
 local WARM = rgb(255, 214, 128)
@@ -120,35 +124,24 @@ function shows.FrostcrownSnowman(folder: Folder, step: number, share: number, do
 	end
 end
 
--- A glowing coal for the hand of a golem of scale 1. 4 parts.
+-- A glowing coal for the hand of a golem of scale 1.
 local function ember(): Model
 	local model = Instance.new("Model")
 	model.Name = "Ember"
-	local function ball(size: number, at: Vector3, color: Color3, material: Enum.Material): Part
-		local part = Instance.new("Part")
-		part.Shape = Enum.PartType.Ball
-		part.Size = Vector3.one * size
-		part.CFrame = CFrame.new(at)
-		part.Color = color
-		part.Material = material
-		part.Anchored = false
-		part.Massless = true
-		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-		part.CastShadow = false
-		part.Parent = model
-		return part
+	local core = Models.Place(model, "WorldFrostcrown", "Coal", CFrame.new())
+	core.CFrame = CFrame.new()
+	local shine = core:FindFirstChild("Glow")
+	for _, part in { core, shine } do
+		if part and part:IsA("BasePart") then
+			part.Anchored = false
+			part.Massless = true
+		end
 	end
-	local core = ball(0.9, Vector3.zero, FIRE, Enum.Material.Neon)
-	local others = {
-		ball(0.55, Vector3.new(0.3, -0.25, 0.1), rgb(70, 62, 66), Enum.Material.Slate),
-		ball(0.5, Vector3.new(-0.3, -0.2, -0.15), rgb(92, 70, 66), Enum.Material.Slate),
-		ball(0.45, Vector3.new(0, 0.5, 0), WARM, Enum.Material.Neon),
-	}
-	for _, part in others do
+	if shine and shine:IsA("BasePart") then
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = core
-		weld.Part1 = part
-		weld.Parent = part
+		weld.Part1 = shine
+		weld.Parent = shine
 	end
 	local light = Instance.new("PointLight")
 	light.Color = FIRE

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage:WaitForChild("Shared").Config
 local DiscoveryConfig = require(Config.DiscoveryConfig)
+local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local RegionConfig = require(Config.RegionConfig)
 local WorldConfig = require(Config.WorldConfig)
 
@@ -34,6 +35,7 @@ local LEVEL: number = WorldConfig.WaterLevel
 local LIFT: number = WorldConfig.TerrainLift
 local BED = -44 -- of the sea
 local BUCKET = 128
+local HAMLET_EDGE = 6 -- a voxel and the length of the blades
 local WARP = 230 -- how far the borders of regions wander
 
 local Land = { SeaBed = BED }
@@ -463,6 +465,10 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 	-- Worn shoulders beside the roads
 	if edge ~= nil and cover ~= "Mud" and cover ~= "Chalk" and edge < 4.5 + frayZ * 5 + grit * 3 then
 		cover = if cover == "Frost" then "Grass" else "Dry"
+	end
+	-- Only "Grass" grows blades (World/Ground), and they would hide a village: around it the ground is a mown meadow
+	if cover == "Grass" and HamletRules.OnGround(x, z, HAMLET_EDGE) then
+		cover = "Meadow"
 	end
 	return broad, cover
 end

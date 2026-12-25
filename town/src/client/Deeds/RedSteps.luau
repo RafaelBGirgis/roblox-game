@@ -1,7 +1,10 @@
 --!strict
 -- What the player who does one of the Red Steps' deeds sees change, on this screen only. The server built the parts
 -- (server/World/Deeds/RedSteps) as they are before the deed; here they are found by name, and may be missing.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+
+local Models = require(ReplicatedStorage.Shared.Models)
 
 type Show = (folder: Folder, step: number, share: number, done: boolean) -> ()
 
@@ -54,43 +57,18 @@ local function put(part: BasePart, offset: Vector3)
 	sent[part] = ""
 end
 
-local function ball(radius: number, color: Color3): Part
-	local made = Instance.new("Part")
-	made.Shape = Enum.PartType.Ball
-	made.Size = Vector3.one * radius * 2
-	made.Color = color
-	made.Material = Enum.Material.Slate
-	made.Anchored = false
-	made.Massless = true
-	made.CanCollide, made.CanQuery, made.CanTouch = false, false, false
-	made.TopSurface, made.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	return made
-end
-
 local Carries = {}
 
 -- Gerald: a boulder of coal for a golem 5 studs tall, as wide as its chest.
 function Carries.RedStepsCoal(): Model
 	local model = Instance.new("Model")
 	model.Name = "RedStepsCoal"
-	local core = ball(1.25, Color3.fromRGB(58, 54, 64))
-	core.Parent = model
-	model.PrimaryPart = core
-	local lumps = {
-		{ 0.75, 0.2, 0.3, 0.7, 92 },
-		{ -0.7, 0.45, -0.2, 0.75, 74 },
-		{ 0.1, -0.5, -0.75, 0.65, 92 },
-		{ -0.2, 0.85, 0.45, 0.55, 74 },
-	}
-	for _, lump in lumps do
-		local shade = lump[5]
-		local piece = ball(lump[4], Color3.fromRGB(shade, shade - 4, shade + 12))
-		piece.CFrame = core.CFrame * CFrame.new(lump[1], lump[2], lump[3])
-		local joint = Instance.new("WeldConstraint")
-		joint.Part0, joint.Part1 = core, piece
-		joint.Parent = piece
-		piece.Parent = model
-	end
+	local lump = Models.Place(model, "WorldNature", "Boulder", CFrame.new(0, -1.2, 0), 0.15, {
+		Tint = Color3.fromRGB(112, 100, 124),
+	})
+	lump.Anchored = false
+	lump.Massless = true
+	model.PrimaryPart = lump
 	return model
 end
 
@@ -103,7 +81,6 @@ function Shows.RedStepsVents(folder: Folder, step: number, share: number, done: 
 		local shut = done or (step > index)
 		see(folder, `LidOpen{index}`, if shut then 0 else 1)
 		see(folder, `LidShut{index}`, if shut then 1 else 0)
-		see(folder, `LidKnob{index}`, if shut then 1 else 0)
 		for puff = 1, 3 do
 			local steam = find(folder, `Steam{index}_{puff}`)
 			if steam then
@@ -149,9 +126,8 @@ function Shows.RedStepsKiln(folder: Folder, step: number, share: number, done: b
 		local key = `sink {math.floor(sink * 4)}`
 		if sent[bag] ~= key then
 			sent[bag] = key
-			-- An upright cylinder: its height is the X of its size
 			TweenService:Create(bag, SOFT, {
-				Size = Vector3.new(size.X - sink, size.Y, size.Z),
+				Size = Vector3.new(size.X, size.Y - sink, size.Z),
 				CFrame = base + Vector3.new(0, -sink / 2, 0),
 			}):Play()
 		end
@@ -183,13 +159,11 @@ function Shows.RedStepsShade(folder: Folder, step: number, share: number, done: 
 	for row = 1, 4 do
 		-- Each raker has a quarter of the time to walk out, and their row shows when they are there
 		local walked = math.clamp(much * 5 - (row - 1), 0, 1)
-		for _, name in { `Raker{row}`, `RakerHead{row}` } do
-			local raker = find(folder, name)
-			local go = if raker then raker:GetAttribute("Go") else nil
-			if raker and typeof(go) == "Vector3" then
-				local hop = math.abs(math.sin(walked * math.pi * 4)) * 0.6
-				glide(raker, go * walked + Vector3.new(0, hop, 0), `walk {math.floor(walked * 20)}`, SOFT)
-			end
+		local raker = find(folder, `Raker{row}`)
+		local go = if raker then raker:GetAttribute("Go") else nil
+		if raker and typeof(go) == "Vector3" then
+			local hop = math.abs(math.sin(walked * math.pi * 4)) * 0.6
+			glide(raker, go * walked + Vector3.new(0, hop, 0), `walk {math.floor(walked * 20)}`, SOFT)
 		end
 		see(folder, `Row{row}`, if walked >= 1 then 1 else 0)
 	end

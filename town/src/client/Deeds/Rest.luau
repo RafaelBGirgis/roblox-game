@@ -4,12 +4,14 @@
 -- Only looks: the parts are those of server/World/Deeds/Rest, found by name, and any of them may be missing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local RuneConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.RuneConfig)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Models = require(Shared.Models)
+local RuneConfig = require(Shared.Config.RuneConfig)
 
 local DULL = Color3.fromRGB(96, 94, 90)
 local SOIL = Color3.fromRGB(150, 122, 86)
 local WET = Color3.fromRGB(96, 76, 58)
-local LEAF = Color3.fromRGB(112, 176, 84)
+local STRAW = Color3.fromRGB(255, 214, 150) -- over the green of a withered stalk
 
 local function part(folder: Folder, name: string): BasePart?
 	local found = folder:FindFirstChild(name)
@@ -121,9 +123,9 @@ local function rain(folder: Folder, step: number, share: number, done: boolean)
 		if stalk then
 			local base = home(stalk)
 			local tall = 1.4 + 3 * grown
-			stalk.Size = Vector3.new(0.5, tall, 0.5)
+			stalk.Size = Vector3.new(stalk.Size.X, tall, stalk.Size.Z)
 			stalk.CFrame = base + Vector3.new(0, (tall - 1.4) / 2, 0)
-			stalk.Color = SOIL:Lerp(LEAF, grown)
+			stalk.Color = STRAW:Lerp(Color3.new(1, 1, 1), grown)
 		end
 		if bloom then
 			bloom.Transparency = if grown >= 0.95 then 0 else 1
@@ -132,58 +134,49 @@ local function rain(folder: Folder, step: number, share: number, done: boolean)
 	rune(folder, "Rain", done)
 end
 
-local function piece(model: Model, size: Vector3, offset: CFrame, color: Color3, shape: Enum.PartType?): Part
-	local made = Instance.new("Part")
-	made.Anchored = false
-	made.Massless = true
-	made.CanCollide = false
-	made.CanQuery = false
-	made.CanTouch = false
-	made.CastShadow = false
-	made.Size = size
-	made.CFrame = offset
-	made.Color = color
-	made.Shape = shape or Enum.PartType.Block
-	made.Material = Enum.Material.Slate
-	made.TopSurface = Enum.SurfaceType.Smooth
-	made.BottomSurface = Enum.SurfaceType.Smooth
-	made.Parent = model
-	local main = model.PrimaryPart
-	if main == nil then
-		model.PrimaryPart = made
-	else
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0, weld.Part1 = main, made
-		weld.Parent = made
+-- Things for the hand of a golem of scale 1: the framework scales them. The first part is the one that is held.
+local function held(name: string, add: (model: Model) -> ()): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	add(model)
+	for _, item in model:GetChildren() do
+		local made = item :: BasePart
+		made.Anchored, made.Massless = false, true
+		local main = model.PrimaryPart
+		if main then
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0, weld.Part1 = main, made
+			weld.Parent = made
+		else
+			model.PrimaryPart = made
+		end
 	end
-	return made
+	return model
 end
 
--- For a golem of scale 1: the framework scales it.
 local function stone(): Model
-	local model = Instance.new("Model")
-	model.Name = "RestStone"
-	piece(model, Vector3.one * 1.3, CFrame.new(), Color3.fromRGB(226, 170, 110), Enum.PartType.Ball)
-	piece(model, Vector3.one * 0.7, CFrame.new(0.4, 0.3, 0.2), Color3.fromRGB(206, 150, 96), Enum.PartType.Ball)
-	piece(model, Vector3.new(0.5, 0.12, 0.5), CFrame.new(-0.2, 0.62, 0), LEAF)
-	return model
+	return held("RestStone", function(model)
+		Models.Place(model, "WorldRest", "Gem", CFrame.new(), 1.3, { Tint = Color3.fromRGB(255, 178, 112) })
+		Models.Place(model, "WorldRest", "MossBank", CFrame.new(0, 1, 0), 0.035)
+	end)
 end
 
 local function bowl(full: boolean): Model
-	local model = Instance.new("Model")
-	model.Name = if full then "RestBowlFull" else "RestBowl"
-	local clay = Color3.fromRGB(206, 132, 92)
-	piece(model, Vector3.new(1.3, 0.3, 1.3), CFrame.new(), clay)
-	for index = 1, 4 do
-		local turn = CFrame.Angles(0, index * math.pi / 2, 0)
-		piece(model, Vector3.new(1.5, 0.6, 0.22), turn * CFrame.new(0, 0.35, 0.68), Color3.fromRGB(222, 150, 104))
-	end
-	if full then
-		local water = piece(model, Vector3.new(1.2, 0.2, 1.2), CFrame.new(0, 0.42, 0), Color3.fromRGB(110, 200, 255))
-		water.Material = Enum.Material.Neon
-		water.Transparency = 0.25
-	end
-	return model
+	return held(if full then "RestBowlFull" else "RestBowl", function(model)
+		Models.Place(model, "WorldRest", "Bowl", CFrame.new(), 1)
+		if full then
+			local water = Instance.new("Part")
+			water.Name = "Water"
+			water.Shape = Enum.PartType.Cylinder
+			water.Size = Vector3.new(0.1, 1.24, 1.24)
+			water.CFrame = CFrame.new(0, 0.42, 0) * CFrame.Angles(0, 0, math.pi / 2)
+			water.Color = Color3.fromRGB(110, 200, 255)
+			water.Material = Enum.Material.Neon
+			water.Transparency = 0.25
+			water.CanCollide, water.CanQuery, water.CanTouch, water.CastShadow = false, false, false, false
+			water.Parent = model
+		end
+	end)
 end
 
 return {
