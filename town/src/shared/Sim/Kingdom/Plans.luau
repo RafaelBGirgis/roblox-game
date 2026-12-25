@@ -404,6 +404,9 @@ function Plans.Import(state: KingdomState, saved: any, wait: any)
 	for _, expedition in state.Expeditions do
 		used[expedition.Id] = true
 	end
+	for _, caravan in state.Trade.Caravans do
+		used[caravan.Id] = true
+	end
 	if state.Request then
 		used[state.Request.Id] = true
 	end

@@ -11,6 +11,7 @@ opened never shuts again. Digging is never locked: Rafael could not find the cav
 | 18 | The Deep (its levels and barred shafts are their own way down, DEEP.md) |
 | 24 | Trips: the Wayfarers' Hall |
 | 30 | Right shoulder |
+| 33 | Trade: caravans from the Market to the little kingdoms (TRADE.md) |
 | 36 | Battle Isle |
 | 40 | Your shape: rock packed onto the golem |
 | 45 | Left arm |

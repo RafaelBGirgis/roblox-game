@@ -29,10 +29,12 @@ local Parties = require(Shared.Sim.Parties)
 local PartyConfig = require(Shared.Config.PartyConfig)
 local PowerConfig = require(Shared.Config.PowerConfig)
 local Remotes = require(Shared.Remotes)
+local RealmConfig = require(Shared.Config.RealmConfig)
 local SaveConfig = require(Shared.Config.SaveConfig)
 local SendConfig = require(Shared.Config.SendConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
+local TradeConfig = require(Shared.Config.TradeConfig)
 local Unlocks = require(Shared.Unlocks)
 local Validate = require(Shared.Util.Validate)
 
@@ -544,6 +546,36 @@ local function onParty(player: Player, level: unknown, hero: unknown, crew: unkn
 	end
 end
 
+-- A caravan to a little kingdom (TRADE.md). It sets out from where the golem stands, which TradeService keeps up to date.
+local function onSendCaravan(player: Player, realm: unknown, good: unknown, back: unknown, again: unknown)
+	if
+		not Validate.Key(realm, RealmConfig.Realms :: any)
+		or not Validate.Key(good, TradeConfig.Worth :: any)
+		or not (back == "Coins" or Validate.Key(back, TradeConfig.Worth :: any))
+		or not Validate.Boolean(again)
+	then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(
+			player,
+			state,
+			KingdomSim.SendCaravan(state, realm :: string, good :: string, back :: string, again :: boolean)
+		)
+	end
+end
+
+local function onCaravanAgain(player: Player, id: unknown, again: unknown)
+	if not Validate.Integer(id, 1, MAX_ID) or not Validate.Boolean(again) then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.CaravanAgain(state, id :: number, again :: boolean))
+	end
+end
+
 local function onTrain(player: Player, kind: unknown)
 	if not Validate.Key(kind, BoardingConfig.Kinds :: any) then
 		return
@@ -651,6 +683,8 @@ function TownService:Start()
 	onId("Unpack", KingdomSim.Unpack)
 	Remotes.OnServerEvent("SendExpedition", onSend)
 	Remotes.OnServerEvent("PartyGo", onParty)
+	Remotes.OnServerEvent("SendCaravan", onSendCaravan)
+	Remotes.OnServerEvent("CaravanAgain", onCaravanAgain)
 	Remotes.OnServerEvent("Train", onTrain)
 	Remotes.OnServerEvent("PickGolem", onPickGolem)
 	Remotes.OnServerEvent("BuyPower", onBuyPower)

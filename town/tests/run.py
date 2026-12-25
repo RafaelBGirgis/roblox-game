@@ -38,6 +38,8 @@ UNIT = REPO / "tests" / "unit"
 
 # Runs with lune; the fights are cut into parts that don't need each other.
 LUNE_RUNS = [
+    ("trade_ui", ""),
+    ("trade_run", ""),
     ("walkable", ""),
     ("grid_fit", ""),
     ("city_levels", ""),

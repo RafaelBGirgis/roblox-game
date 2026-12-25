@@ -15,12 +15,14 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
 local Remotes = require(Shared.Remotes)
+local RealmConfig = require(Shared.Config.RealmConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
@@ -276,7 +278,12 @@ local function refresh()
 	if deepKey then
 		deepKey.SetVisible(CityWords.ShowsDeep(state))
 	end
-	if tripsKey then
+	local trade: any = controllers.TradeController
+	if tripsKey and trade then
+		-- One key for both; each sheet leads over to the other
+		tripsKey.SetText(if HudController.HasTrips(state) then "Trips" else "Trade")
+		tripsKey.SetVisible(HudController.HasTrips(state) or trade.IsReady(state))
+	elseif tripsKey then
 		-- Bags wait to be unpacked even if the hall is gone
 		tripsKey.SetVisible(CityWords.HasSheet(state, "Expeditions") or #state.Expeditions > 0)
 	end
@@ -470,6 +477,20 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 		})
 	elseif kind == "ExpeditionBack" then
 		HudController.Toast("Your travellers are back, with full bags!", "Good")
+	elseif kind == "CaravanBack" and id then
+		local realm = RealmConfig.Realms[id]
+		local coins = event.Amount or 0
+		local good = if event.Good then GoodsConfig[event.Good] else nil
+		local brought = if good then `{event.Level or 0} {good.Name}` else nil
+		if brought and coins > 0 then
+			brought ..= ` and {coins} coins`
+		end
+		HudController.Toast(
+			`A caravan is back from {if realm then realm.Name else "far away"}: {brought or `{coins} coins`}!`,
+			"Good"
+		)
+	elseif kind == "RealmMet" or kind == "RealmFriend" or kind == "CaravansAway" then
+		HudController.Toast(event.Text or "Good news from the road!", "Good")
 	elseif kind == "Built" then
 		local built = if state and event.BuildingId then CityWords.Building(state, event.BuildingId) else nil
 		local config = if built then CityConfig[built.Kind] else nil
@@ -502,6 +523,10 @@ end
 -- Closes the sheets of the other controllers. False when one can't be closed now.
 local function closeOthers(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
+	local trade: any = controllers.TradeController
+	if trade and trade.IsOpen() then
+		trade.Close()
+	end
 	if controllers.MapController and controllers.MapController.IsOpen() then
 		controllers.MapController.Close()
 	end
@@ -576,7 +601,11 @@ end
 
 function HudController.IsSheetOpen(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
-	return open ~= nil or (trips ~= nil and trips.IsOpen()) or (soldiers ~= nil and soldiers.IsOpen())
+	local trade: any = controllers.TradeController
+	return open ~= nil
+		or (trade ~= nil and trade.IsOpen())
+		or (trips ~= nil and trips.IsOpen())
+		or (soldiers ~= nil and soldiers.IsOpen())
 end
 
 -- Makes room for another sheet. False when there is none to be had.
@@ -585,13 +614,21 @@ function HudController.CloseSheets(): boolean
 	return closeOthers()
 end
 
--- The sheet of a Wayfarers' Hall or of the barracks, instead of whatever is open.
+-- Whether parties can be sent out, or are out
+function HudController.HasTrips(state: State): boolean
+	return CityWords.HasSheet(state, "Expeditions") or #state.Expeditions > 0
+end
+
+-- The sheet of a Wayfarers' Hall, a market or of the barracks, instead of whatever is open.
 function HudController.OpenPlace(place: CityWords.Sheet)
 	local trips: any, soldiers: any = controllers.ExpeditionController, controllers.BoardingController
+	local trade: any = controllers.TradeController
 	if fighting then
 		return
 	elseif place == "Expeditions" and trips then
 		trips.Open() -- closes the others itself
+	elseif place == "Trade" and trade then
+		trade.Open() -- so does this one
 	elseif place == "Soldiers" and soldiers and HudController.CloseSheets() then
 		soldiers.OpenBarracks()
 	end
@@ -746,7 +783,9 @@ function HudController:Init(loaded: { [string]: any })
 	end
 	if controllers.ExpeditionController then
 		tripsKey = HudController:AddButton("Expeditions", "Expedition", "Trips", 30, function()
-			HudController.OpenPlace("Expeditions")
+			local state = mine()
+			local toTrade = controllers.TradeController and state and not HudController.HasTrips(state)
+			HudController.OpenPlace(if toTrade then "Trade" else "Expeditions")
 		end);
 		(tripsKey :: CityHud.Slot).SetVisible(false)
 	end

@@ -1097,8 +1097,8 @@ export type Goal = {
 }
 
 -- Buildings with a sheet of their own, which a tap on them opens.
-export type Sheet = "Expeditions" | "Soldiers"
-local SHEETS: { [string]: Sheet } = { WayfarersHall = "Expeditions", Barracks = "Soldiers" }
+export type Sheet = "Expeditions" | "Soldiers" | "Trade"
+local SHEETS: { [string]: Sheet } = { WayfarersHall = "Expeditions", Barracks = "Soldiers", Market = "Trade" }
 
 -- The sheet of a building that stands and works; a broken one shows its card, to be mended.
 function CityWords.SheetOf(building: Building): Sheet?

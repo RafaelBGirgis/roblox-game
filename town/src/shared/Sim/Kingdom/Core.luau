@@ -39,6 +39,7 @@ export type Stroke = {
 
 export type Memory = {
 	Layout: Layout?,
+	Spot: { X: number, Z: number }?, -- where the golem stands above ground, for the caravans
 	Pending: { KingdomEvent }, -- from actions and Away, sent with the next step
 	QuakeWait: number,
 	Flooded: boolean,

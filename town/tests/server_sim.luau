@@ -408,7 +408,12 @@ function Sim.server(options)
 		return self
 	end
 	local shared = node("Shared", nil)
-	gameServices.ReplicatedStorage = { Shared = shared }
+	gameServices.ReplicatedStorage = {
+		Shared = shared,
+		WaitForChild = function(self, name)
+			return self[name]
+		end,
+	}
 
 	local function requireNode(target)
 		local path = paths[target]

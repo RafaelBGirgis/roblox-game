@@ -96,6 +96,11 @@ local definitions: { [string]: RemoteDefinition } = {
 	SendExpedition = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- Take in what an expedition brought. (expeditionId: number)
 	Unpack = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
+	-- A caravan to a little kingdom (TRADE.md). (realm: string, a key of RealmConfig.Realms; good: string and back: string, keys
+	-- of GoodsConfig, back also "Coins"; again: boolean)
+	SendCaravan = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	-- Whether it sets out anew by itself. (caravanId: number, again: boolean)
+	CaravanAgain = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
 	-- Make the golem stronger. (id: string, a key of PowerConfig)
 	BuyPower = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
 	-- Pack rock onto a part of the golem, or take some off. (part: string, a key of MassConfig.Parts, more: boolean)
