@@ -126,9 +126,13 @@ function Detail.Share(
 	local share = if #buildings == 0
 		then parts
 		else parts * (if mine then LandStyle.LandShare else LandStyle.OtherLandShare)
-	local focused = false
+	-- Roads are drawn from level 1 on, so where the camera works that comes first, whatever the others take
 	for _, ask in lands do
-		focused = focused or ask.Focus
+		if ask.Focus then
+			raiseLand(ask, 1, parts)
+		end
+	end
+	for _, ask in lands do
 		raiseLand(ask, 1, share)
 	end
 	-- Where the camera works, a house that looks like one comes before finer land and before the boxes elsewhere
