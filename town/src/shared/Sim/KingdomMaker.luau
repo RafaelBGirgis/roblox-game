@@ -17,6 +17,7 @@ local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
 local MassConfig = require(script.Parent.Parent.Config.MassConfig)
 local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
+local ResidentConfig = require(script.Parent.Parent.Config.ResidentConfig)
 local StoreyConfig = require(script.Parent.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 
@@ -33,6 +34,7 @@ local STORES = { Least = 0.5, Most = 0.8 } -- how full the stores of an old king
 local MOSS_PEOPLE = 1200 -- as many have lived there; fewer do now
 local FINISHED_PEOPLE = 3000 -- more than there are homes for, so that every house is as fine as it gets
 local KEEP_MOST = 4
+local FLOOR_WAYS = 11 -- a street across them at every so many columns, so that no stairwell cuts a street off
 local FLOOR_STREETS = 7 -- a street at every so many rows of an upper floor: two rows of homes between them
 local LEDGES = { "Homes", "Homes", "Garden", "Quarry" } -- on the cliffs, over and over
 local HOUSE_FROM = { 0, 30, 110, 250 } -- people a kingdom has before it has houses of each level
@@ -260,7 +262,7 @@ end
 
 -- Gives every house a level, so that all jobs find people of their rank; houses that are left over become as fine as they
 -- can until there are `people`. Then the people move in.
-local function settle(state: KingdomState, people: number)
+local function settle(state: KingdomState, people: number, rest: number)
 	local jobs: { [string]: number }, open: { [string]: number } = {}, {}
 	for _, building in state.Buildings do
 		local config = CityConfig[building.Kind]
@@ -282,13 +284,19 @@ local function settle(state: KingdomState, people: number)
 		if house.Kind ~= "House" then
 			continue
 		end
-		local level, most = if beds < people then finest else 1, 0
+		local level, most = if beds < people then finest else rest, 0
 		for index = 1, finest do
 			local rank = PeopleConfig.Order[index]
 			local share = (open[rank] or 0) / math.max(1, jobs[rank] or 0)
 			if share > most then
 				level, most = index, share
 			end
+		end
+		while
+			level > 1
+			and Carve.TooLow(house.Grid, state.Land[house.Grid], "House", level, house.Plot, house.Turn, state)
+		do
+			level -= 1
 		end
 		local rank = PeopleConfig.Order[level]
 		local count = PeopleConfig.Ranks[rank].PerHouse
@@ -405,7 +413,7 @@ function KingdomMaker.Rival(townId: number, name: string, buildings: number, rol
 	end
 	table.sort(stones)
 	state.Golem = stones[math.clamp(1 + math.floor(roll() * #stones), 1, #stones)]
-	settle(state, people)
+	settle(state, people, 1)
 	finish(state, {})
 	return state
 end
@@ -481,8 +489,9 @@ local function addFloors(state: KingdomState)
 			local open = string.sub(start, cell, cell) == "x" and not Grid.IsHeart(over, cell)
 			if open and Carve.CanFloor(state, id, cell) then
 				local column, row = Grid.At(id, cell)
-				local street = not isForStairs(id, { cell }) and column == stairs.Landing.Left
-					or not isForStairs(id, { cell }) and (row - stairs.Landing.Back) % FLOOR_STREETS == 0
+				local along = (row - stairs.Landing.Back) % FLOOR_STREETS == 0
+				local across = (column - stairs.Landing.Left) % FLOOR_WAYS == 0
+				local street = (along or across) and not isForStairs(id, { cell })
 				cells[cell] = if street then "r" else "."
 			end
 		end
@@ -542,7 +551,7 @@ local function grown(townId: number, name: string, tier: number, people: number,
 	if floors then
 		addFloors(state)
 	end
-	settle(state, people)
+	settle(state, people, if floors then #HOUSE_FROM else 1)
 	return state
 end
 
@@ -579,6 +588,10 @@ function KingdomMaker.Finished(townId: number, name: string): KingdomState
 		state.Cliffs[part] = if #settled > 0 then settled else nil
 	end
 	finish(state, table.clone(FINISHED_LEGENDS))
+	for id in ResidentConfig do
+		table.insert(state.Residents, id)
+	end
+	table.sort(state.Residents)
 	Core.Memory(state).RequestWait = math.huge -- they have all they ever asked for
 	return state
 end
