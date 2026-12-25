@@ -519,106 +519,39 @@ local function winter(frost: number, height: number, patch: number): number
 	return max(low, high) + patch * 0.45 - 0.25
 end
 
--- What the ground is made of. Pass what is known already: it is asked for every column of the terrain.
--- The first answer is the kind in broad strokes (maps, scatter), the second what Terrain shows: the same, or one of
--- the finer covers. Nothing has a hard line: borders of regions, frost and the edges of roads are strewn.
-function Land.GroundAt(x: number, z: number, height: number, slope: number): (Ground, Cover)
-	if height < LEVEL - 1.5 then
-		if height > LEVEL - 16 then
-			return "Sand", "Sand"
-		end
-		return "Bed", "Bed"
-	end
-	local frayX, frayZ = noise(x / 33, SEED + 130, z / 33), noise(x / 33, SEED + 140, z / 33)
-	local grit = noise(x / 6.3, SEED + 150, z / 6.3)
-	local strew = strewn(x, z)
-	local loose = (strew - 0.5) * 56
-	local list = weigh(x + frayX * 34 + loose, z + frayZ * 34 - loose)
-	local best = 1
-	for index = 2, #list do
-		if list[index] > list[best] then
-			best = index
+-- How much less slope the ribs of high mountains need to shed their snow
+local function bareRibs(x: number, z: number): number
+	local less = 0
+	for _, peak in RegionConfig.Peaks do
+		local dx, dz = x - peak.X, z - peak.Z
+		local far = sqrt(dx * dx + dz * dz)
+		local out = far / peak.Radius
+		if peak.Ribs and out > 0.07 and out < 0.66 then
+			local ux, uz = dx / far, dz / far
+			local rib = ribAt(ux, uz, out)
+			local bare = smooth(0.35, 0.8, rib) * smooth(0.04, 0.16, out) * smooth(0.66, 0.42, out)
+			-- White streaks down the rock, where a gully is too small to be in the ground
+			less += bare * 1.5 - noise(ux * 13, out * 2.4, uz * 13) * 1.8
 		end
 	end
-	local id = ids[best]
+	return less
+end
+
+-- Green country: large soft patches, each region its own. The numbers are those that GroundAt works out.
+local function greenCountry(
+	id: string,
+	x: number,
+	z: number,
+	height: number,
+	slope: number,
+	patch: number,
+	other: number,
+	strew: number,
+	edge: number?
+): (Ground, Cover)
 	local px, pz = x * 0.8 + z * 0.6, z * 0.8 - x * 0.6
-	local patch = noise(px / 118, SEED + 110, pz / 118) * 0.8 + noise(px / 37, SEED + 120, pz / 37) * 0.45
-	local white = winter(list[FROST], height, patch)
-	local other = strewn(z, x) -- a second throw, or two edges would lie on the same places
-
-	local edge = Land.RoadAt(x, z)
-	if edge ~= nil and height > LEVEL + 2 and slope < RegionConfig.RockSlope then
-		if edge < frayX * 1.6 + (other - 0.6) * 3.4 then
-			-- Worn earth; among the old giants chalk, on red rock pale dust (brown earth looks like moss there)
-			if id == "Rest" or id == "RedSteps" then
-				return "Road", "Chalk"
-			end
-			return "Road", "Road"
-		end
-	end
-
-	-- Bare rock
-	local steep = RegionConfig.RockSlope + grit * 0.12 + (other - 0.5) * 0.16
-	if white > 1.4 then
-		-- Snow clings to far steeper slopes than grass does; only the ribs of a high mountain are bare
-		steep += 1.9 + patch * 0.35 + noise(x / 26, SEED + 170, z / 26) * 0.7
-		if slope > 0.8 then
-			for _, peak in RegionConfig.Peaks do
-				local dx, dz = x - peak.X, z - peak.Z
-				local far = sqrt(dx * dx + dz * dz)
-				local out = far / peak.Radius
-				if peak.Ribs and out > 0.07 and out < 0.66 then
-					local ux, uz = dx / far, dz / far
-					local rib = ribAt(ux, uz, out)
-					local bare = smooth(0.35, 0.8, rib) * smooth(0.04, 0.16, out) * smooth(0.66, 0.42, out)
-					-- White streaks down the rock, where a gully is too small to be in the ground
-					steep -= bare * 1.5 - noise(ux * 13, out * 2.4, uz * 13) * 1.8
-				end
-			end
-		end
-	end
-	if slope > steep then
-		if id == "RedSteps" then
-			-- Layers: a pale one in every third of a step
-			local layer = (height + patch * 5) % 17
-			return "RedRock", if layer < 3.6 then "Chalk" else "RedRock"
-		end
-		return "Rock", if white > 1.4 then "Crag" else "Rock"
-	end
-
-	-- Shores: wide beaches at the sea, a narrow rim along rivers and lakes
-	if height < LEVEL + 5.5 then
-		local sea = coast(x, z) < RegionConfig.Beach * 1.2
-		if height < LEVEL + (if sea then 4.2 + patch * 2.5 else 1.6) + grit * 0.6 + (other - 0.5) then
-			if id == "Fen" then
-				return "Mud", "Mud"
-			end
-			return "Sand", "Sand"
-		end
-	end
-
-	if white > 1 + strew then
-		if patch > 0.1 and slope > steep - 0.12 then
-			return "Snow", "Ice"
-		end
-		return "Snow", "Snow"
-	elseif white > strew then
-		return "Grass", "Frost"
-	end
-
-	if id == "RedSteps" then
-		if height < LEVEL + 7 + patch * 3 and slope < 0.4 then
-			return "Red", "Meadow" -- the only green: along the water of the gorge
-		end
-		return "Red", if other < smooth(0.36, 0.64, patch) * 0.3 then "Chalk" else "Red"
-	elseif id == "Shallows" then
-		if height > LEVEL + 6.8 + patch * 2 + (other - 0.5) * 2.4 then
-			return "Lush", if patch > 0.18 + other * 0.2 then "Dry" else "Lush"
-		end
-		return "Sand", "Sand"
-	end
-
-	-- Green country: large soft patches, each region its own
+	local frayZ = noise(x / 33, SEED + 140, z / 33)
+	local grit = noise(x / 6.3, SEED + 150, z / 6.3)
 	local soft = noise(px / 290, SEED + 160, pz / 290) + (other - 0.5) * 0.24
 	local fine = patch + (other - 0.5) * 0.24
 	local wet = height < LEVEL + (if id == "Fen" then 4.6 else 6.2) + patch * 1.5 + other * 0.8
@@ -665,6 +598,97 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 		cover = "Meadow"
 	end
 	return broad, cover
+end
+
+-- What the ground is made of. Pass what is known already: it is asked for every column of the terrain.
+-- The first answer is the kind in broad strokes (maps, scatter), the second what Terrain shows: the same, or one of
+-- the finer covers. Nothing has a hard line: borders of regions, frost and the edges of roads are strewn.
+function Land.GroundAt(x: number, z: number, height: number, slope: number): (Ground, Cover)
+	if height < LEVEL - 1.5 then
+		if height > LEVEL - 16 then
+			return "Sand", "Sand"
+		end
+		return "Bed", "Bed"
+	end
+	local frayX, frayZ = noise(x / 33, SEED + 130, z / 33), noise(x / 33, SEED + 140, z / 33)
+	local grit = noise(x / 6.3, SEED + 150, z / 6.3)
+	local strew = strewn(x, z)
+	local loose = (strew - 0.5) * 56
+	local list = weigh(x + frayX * 34 + loose, z + frayZ * 34 - loose)
+	local best = 1
+	for index = 2, #list do
+		if list[index] > list[best] then
+			best = index
+		end
+	end
+	local id = ids[best]
+	local px, pz = x * 0.8 + z * 0.6, z * 0.8 - x * 0.6
+	local patch = noise(px / 118, SEED + 110, pz / 118) * 0.8 + noise(px / 37, SEED + 120, pz / 37) * 0.45
+	local white = winter(list[FROST], height, patch)
+	local other = strewn(z, x) -- a second throw, or two edges would lie on the same places
+
+	local edge = Land.RoadAt(x, z)
+	if edge ~= nil and height > LEVEL + 2 and slope < RegionConfig.RockSlope then
+		if edge < frayX * 1.6 + (other - 0.6) * 3.4 then
+			-- Worn earth; among the old giants chalk, on red rock pale dust (brown earth looks like moss there)
+			if id == "Rest" or id == "RedSteps" then
+				return "Road", "Chalk"
+			end
+			return "Road", "Road"
+		end
+	end
+
+	-- Bare rock
+	local steep = RegionConfig.RockSlope + grit * 0.12 + (other - 0.5) * 0.16
+	if white > 1.4 then
+		-- Snow clings to far steeper slopes than grass does; only the ribs of a high mountain are bare
+		steep += 1.9 + patch * 0.35 + noise(x / 26, SEED + 170, z / 26) * 0.7
+		if slope > 0.8 then
+			steep -= bareRibs(x, z)
+		end
+	end
+	if slope > steep then
+		if id == "RedSteps" then
+			-- Layers: a pale one in every third of a step
+			local layer = (height + patch * 5) % 17
+			return "RedRock", if layer < 3.6 then "Chalk" else "RedRock"
+		end
+		return "Rock", if white > 1.4 then "Crag" else "Rock"
+	end
+
+	-- Shores: wide beaches at the sea, a narrow rim along rivers and lakes
+	if height < LEVEL + 5.5 then
+		local sea = coast(x, z) < RegionConfig.Beach * 1.2
+		if height < LEVEL + (if sea then 4.2 + patch * 2.5 else 1.6) + grit * 0.6 + (other - 0.5) then
+			if id == "Fen" then
+				return "Mud", "Mud"
+			end
+			return "Sand", "Sand"
+		end
+	end
+
+	if white > 1 + strew then
+		if patch > 0.1 and slope > steep - 0.12 then
+			return "Snow", "Ice"
+		end
+		return "Snow", "Snow"
+	elseif white > strew then
+		return "Grass", "Frost"
+	end
+
+	if id == "RedSteps" then
+		if height < LEVEL + 7 + patch * 3 and slope < 0.4 then
+			return "Red", "Meadow" -- the only green: along the water of the gorge
+		end
+		return "Red", if other < smooth(0.36, 0.64, patch) * 0.3 then "Chalk" else "Red"
+	elseif id == "Shallows" then
+		if height > LEVEL + 6.8 + patch * 2 + (other - 0.5) * 2.4 then
+			return "Lush", if patch > 0.18 + other * 0.2 then "Dry" else "Lush"
+		end
+		return "Sand", "Sand"
+	end
+
+	return greenCountry(id, x, z, height, slope, patch, other, strew, edge)
 end
 
 -- nil on dry ground.
