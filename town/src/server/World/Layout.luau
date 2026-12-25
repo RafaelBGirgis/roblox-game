@@ -28,7 +28,7 @@ end
 -- True on or near the ground that a discovery stands on.
 function Layout.NearDiscovery(position: Vector3, margin: number): boolean
 	for _, discovery in DiscoveryConfig do
-		if Layout.FlatDistance(position, discovery.Position) < discovery.Radius + margin then
+		if not discovery.Deed and Layout.FlatDistance(position, discovery.Position) < discovery.Radius + margin then
 			return true
 		end
 	end
@@ -40,7 +40,8 @@ function Layout.DiscoveryAt(position: Vector3): string?
 	for id, discovery in DiscoveryConfig do
 		local height = position.Y - discovery.Position.Y
 		if
-			Layout.FlatDistance(position, discovery.Position) <= discovery.Radius
+			not discovery.Deed
+			and Layout.FlatDistance(position, discovery.Position) <= discovery.Radius
 			and height > -IslandConfig.DiscoveryBelow
 			and height < IslandConfig.DiscoveryAbove
 		then

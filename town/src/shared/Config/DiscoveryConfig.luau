@@ -12,6 +12,9 @@ export type Discovery = {
 	Region: RegionConfig.RegionId, -- whose module in World/Regions builds it
 	-- A waystone: whoever has found it can travel to it from the map, from wherever they are
 	Waystone: boolean?,
+	-- Given by a deed (a rune, see RuneConfig) and not found by walking there: nothing stands at Position, the land is
+	-- not flattened, and the map does not show it
+	Deed: boolean?,
 	Order: number,
 }
 
@@ -268,6 +271,47 @@ local DiscoveryConfig: { [string]: Discovery } = {
 		Region = "Shallows",
 		Waystone = true,
 		Order = 27,
+	},
+	-- Runes: given by the deeds of Giants' Rest (RuneConfig), kept like found places. Nothing stands at their positions.
+	RuneRunner = {
+		Name = "Rune of the Runner",
+		Hint = "The old giants of Giants' Rest give it for a deed.",
+		Story = "Your golem's legs learned the old runners' stride.",
+		Position = Vector3.new(120, 30.2, 1340),
+		Radius = 20,
+		Region = "Rest",
+		Deed = true,
+		Order = 28,
+	},
+	RuneDigger = {
+		Name = "Rune of the Digger",
+		Hint = "The old giants of Giants' Rest give it for a deed.",
+		Story = "A mark of the old diggers glows on our golem now.",
+		Position = Vector3.new(300, 49.7, 1450),
+		Radius = 20,
+		Region = "Rest",
+		Deed = true,
+		Order = 29,
+	},
+	RuneGatherer = {
+		Name = "Rune of the Gatherer",
+		Hint = "The old giants of Giants' Rest give it for a deed.",
+		Story = "A mark of the old gatherers glows on our golem now.",
+		Position = Vector3.new(180, 26.2, 1560),
+		Radius = 20,
+		Region = "Rest",
+		Deed = true,
+		Order = 30,
+	},
+	RuneRain = {
+		Name = "Rune of the Rain",
+		Hint = "The old giants of Giants' Rest give it for a deed.",
+		Story = "A mark of the old rain callers glows on our golem now.",
+		Position = Vector3.new(100, 26.3, 1450),
+		Radius = 20,
+		Region = "Rest",
+		Deed = true,
+		Order = 31,
 	},
 }
 
