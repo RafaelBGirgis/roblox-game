@@ -585,10 +585,23 @@ function BattleSim.MayVolleyAtPlayer(last: number?, now: number): boolean
 	return last == nil or now - last >= RULES.Rivals.PlayerVolleySeconds
 end
 
--- Share of a thrown rock's damage that somebody takes. Rocks of a stone giant who is not going for a player are meant
--- for another giant; `goesFor`: the thrower is the one who goes for this player now.
+-- Share of the damage of a thrown rock or a shove that somebody takes. Those of a stone giant who is not going for a
+-- player are meant for another giant; `goesFor`: this giant is the one who goes for this player now.
 function BattleSim.RockShare(byRival: boolean, atPlayer: boolean, goesFor: boolean): number
 	return if byRival and atPlayer and not goesFor then RULES.Rivals.StrayShare else 1
+end
+
+-- Whom a shove hits, of all it reaches: the nearest whose Share (RockShare) is not 0. A player who stands between two
+-- fighting giants is no shield for either. Returns the place in the list.
+function BattleSim.ShoveHits(reached: { { Distance: number, Share: number } }): number?
+	local best: number? = nil
+	local nearest = math.huge
+	for index, one in reached do
+		if one.Share > 0 and one.Distance < nearest then
+			best, nearest = index, one.Distance
+		end
+	end
+	return best
 end
 
 -- A kind of stone that nobody in the fight has, from `kinds`; when all are taken, the one fewest have. `roll`: 0..1.

@@ -203,8 +203,8 @@ in use everything together is about 60 MB. If a phone can't take that, city and 
 
 `art/city` models every building of `CityConfig` with its raised levels, the kingdom's wall, props, people and heroes; `art/city/README.md`
 says how. `build.py export <module>` writes the sets `City<Group>` and `Config/CityMeshes/<Group>` (pieces, joints, smoke, all in cells).
-`client/City/Models` asks `Models/Meshed` first and draws today's parts when the meshes are not there, from far away, and where a
-building is too high or deep for a cave. One shape gives many houses: plaster and roof are tinted. `CityHero` and
+`client/City/Models` asks `Models/Meshed` first and draws today's parts when the meshes are not there and from far away. In a
+cave a building that is too high or deep for its room is pressed into it. One shape gives many houses: plaster and roof are tinted. `CityHero` and
 `CityWalls` are lazy: whoever uses them asks with `Meshes.Want` on the server, then `Meshed.Figure` or `Meshed.Wall`. The wall
 that players paint is still drawn in blocks by `DeckLand`.
 

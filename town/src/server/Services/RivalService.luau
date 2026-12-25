@@ -393,6 +393,9 @@ local function think(rival: Rival, entries: { Entry }, now: number)
 		target = pickTarget(rival, entries, now)
 		if target ~= before then
 			letGo(rival, now)
+			if target and target.Player then
+				rival.Pending = nil -- a blow meant for another giant: this player was not warned of it
+			end
 		end
 		if target and target.Player then
 			claims[target.View.TownId] = BattleSim.GoFor(claims[target.View.TownId], rival.TownId, now)
