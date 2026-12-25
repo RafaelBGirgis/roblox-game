@@ -594,21 +594,3 @@ def _material(glass):
         m.node_tree.links.new(a.outputs["Color"], b.inputs["Emission Color"])
         b.inputs["Emission Strength"].default_value = 0.6
     return m
-
-
-SCRIPT = 180000  # letters in one ModuleScript; Studio takes no more than 200,000
-
-
-def pack(m):
-    """One mesh as text, the same layout as the golem's (server/Sculpture): corners as 3 u16 in the box, 3 i8 normal,
-    3 u8 colour; triangles as 3 u16. Returns (text, middle, size) in the game's axes, in cells."""
-    G, N, T = game(m["V"]), game(m["N"]), m["T"]
-    low, high = G.min(0), G.max(0)
-    middle, size = (low + high) / 2, np.maximum(high - low, 1e-4)
-    corner = np.empty(len(G), np.dtype([("at", "<u2", 3), ("normal", "i1", 3), ("colour", "u1", 3)]))
-    corner["at"] = np.clip(((G - middle) / size + 0.5) * 65535, 0, 65535).round()
-    corner["normal"] = (N * 127).round()
-    corner["colour"] = (m["C"] * 255).round()
-    assert len(G) < 65536
-    text = base64.b64encode(np.array([len(G), len(T)], "<u4").tobytes() + corner.tobytes() + T.astype("<u2").tobytes()).decode()
-    return text, middle, size

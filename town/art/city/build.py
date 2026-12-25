@@ -1,7 +1,7 @@
 """Runs the city's Blender models: pictures, and the files the game reads.
 
     python3 art/city/build.py sheet homes out/homes.png            a picture of every asset of a module (or: homes:House_2)
-    python3 art/city/build.py export homes                         writes src/shared/CityMeshes/Homes/*.luau
+    python3 art/city/build.py export homes                         writes the set CityHomes and src/shared/Config/CityMeshes/Homes.luau
     python3 art/city/build.py count homes                          triangles of every asset against its budget
 
 Options by environment: SAMPLES (48), PCT (100, size of the picture in percent), COLS (assets in a row), NIGHT=1, TOP=1.
@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit
 
-OUT = os.path.join(kit.HERE, "..", "..", "src", "shared", "CityMeshes")
+OUT = os.path.join(kit.HERE, "..", "..", "src", "shared", "Config", "CityMeshes")
 
 
 def load(spec):
@@ -106,26 +106,27 @@ def sheet(assets, path):
 
 
 def export(assets):
+    """Meshes go through art/pack.py into the sets City<Group> (DESIGN.md "Meshes"); what belongs to an asset is written to
+    src/shared/Config/CityMeshes/<Group>.luau."""
+    sys.path.insert(0, os.path.join(kit.HERE, ".."))
+    import pack
+
     f = lambda v: ", ".join(f"{x:.4f}".rstrip("0").rstrip(".") or "0" for x in v)
+    linear = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     groups = {}
     for a in assets:
         groups.setdefault(a.group, []).append(a)
+    os.makedirs(OUT, exist_ok=True)
     for name, items in groups.items():
-        folder = os.path.join(OUT, name)
-        os.makedirs(folder, exist_ok=True)
-        for old in glob.glob(f"{folder}/*.luau"):
-            os.remove(old)
-        lines, letters, triangles = [], 0, 0
+        folder = pack.start("City" + name)
+        lines, triangles = [], 0
         for a in items:
             triangles += a.triangles
             pieces = []
             for piece, m in a.meshes.items():
-                text, middle, size = kit.pack(m)
-                letters += len(text)
-                parts = range(0, len(text), kit.SCRIPT)
-                for n, i in enumerate(parts):
-                    with open(f"{folder}/{a.key}_{piece}_{n + 1}.luau", "w") as out:
-                        out.write(f'--!strict\n-- Written by art/city/build.py\nreturn "{text[i : i + kit.SCRIPT]}"\n')
+                middle = pack.write(folder, f"{a.key}_{piece}", kit.game(m["V"]), m["T"], linear(m["C"]), kit.game(m["N"]))
+                G = kit.game(m["V"])
+                size = np.maximum(G.max(0) - G.min(0), 1e-6)
                 more = ""
                 if piece in kit.TINTED:
                     more += f', Tint = "{piece}"'
@@ -142,13 +143,13 @@ def export(assets):
                 f'\t{a.key} = {{\n\t\tKind = "{a.kind}",\n\t\tLevel = {a.level},\n\t\tVariant = {a.variant},\n\t\tTriangles = {a.triangles},\n'
                 f"\t\tTints = {{ {tints} }},\n\t\tSmoke = {{ {smoke} }},\n\t\tMarks = {{ {marks} }},\n\t\tPieces = {{\n" + "\n".join(pieces) + "\n\t\t},\n\t},"
             )
-        with open(os.path.join(folder, "init.luau"), "w") as out:
+        with open(os.path.join(OUT, name + ".luau"), "w") as out:
             out.write(
                 "--!strict\n-- Written by art/city/build.py: the " + name + " made in Blender (art/city). Everything is in cells from the middle of the\n"
-                "-- footprint on the ground; the front looks to -Z. The meshes are the ModuleScripts beside this one, read by MeshText.\n"
+                '-- footprint on the ground; the front looks to -Z. The meshes are the set "City' + name + '" (Shared/Meshes). Types: CityMeshes/Types.\n'
                 "local v = Vector3.new\n\nreturn table.freeze({\n" + "\n".join(lines) + "\n})\n"
             )
-        print(f"{name}: {len(items)} assets, {triangles} triangles, {letters // 1024} KB of text")
+        print(f"{name}: {len(items)} assets, {triangles} triangles")
 
 
 if __name__ == "__main__":
@@ -161,4 +162,5 @@ if __name__ == "__main__":
     elif what == "count":
         sys.exit(1 if count(found) else 0)
     elif what == "export":
-        sys.exit(1 if count(found) else export(found) or 0)
+        count(found)
+        export(found)
