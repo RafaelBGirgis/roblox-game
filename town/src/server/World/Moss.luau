@@ -117,10 +117,13 @@ function Moss.Build(parent: Instance): Model
 			CFrame.new(head + Vector3.new(side * 0.22, -0.23, -0.74)) * CFrame.Angles(0, 0, side * -0.3) * mirror,
 			0.66
 		)
-		moustache:SetAttribute(OUT, Vector3.new(0, 0, -0.38))
+		moustache:SetAttribute(OUT, Vector3.new(0, 0, -0.6))
 	end
 	-- The beard flows over his collar and parts in front of the chest like a curtain, so that his heart can look out
-	place("Beard", SET, "MossBeard", CFrame.new(chest + Vector3.new(0, 0.98, -1.27)), 1)
+	place("Beard", SET, "MossBeard", CFrame.new(head + Vector3.new(0, -0.45, -0.95)), 1):SetAttribute(
+		OUT,
+		Vector3.new(0, 0, -0.5)
+	)
 	-- Toadstools on his knee and at his feet, where nobody has moved for years
 	local spots: { Vector3 } = {
 		Vector3.new(-1.0, 1.0, -1.3),
@@ -136,7 +139,7 @@ function Moss.Build(parent: Instance): Model
 			torsoSize = joint.Size
 		end
 	end
-	local shoulders = chest + Vector3.new(0, torsoSize.Y / 2, 0)
+	local shoulders = chest + Vector3.new(0, torsoSize.Y / 2 + 0.35, 0)
 	local function grow(name: string, set: string, kind: string, spot: Vector3, turn: CFrame, size: number)
 		local part = place(name, set, kind, CFrame.new(shoulders + spot) * turn, size)
 		part:SetAttribute(OUT, Vector3.new(0, 0.2, 0))
