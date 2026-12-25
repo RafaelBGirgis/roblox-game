@@ -1532,7 +1532,7 @@ do
 		if place.Deed then
 			same(card.Over, "A rune wakes!", `{id}: a rune is no hidden place`)
 		else
-			same(card.Over, "A hidden place!", `{id}: a place is found`)
+			same(card.Over, "New place on your map!", `{id}: a place is found`)
 			same(card.Title, place.Name, `{id}: by its name`)
 			same(card.Sub, place.Story, `{id}: with its story`)
 		end

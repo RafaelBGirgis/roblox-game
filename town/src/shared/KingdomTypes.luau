@@ -153,6 +153,7 @@ export type KingdomState = {
 -- cells that opened or closed whole. "LowRoof" (Building = its Id, Grid, Plot, Level): a house is ready for this level, but the
 -- ceiling over it is too low, or the floor of a storey is in the way.
 -- Of storeys (STOREYS.md): "StoreyOpened" (Grid): its stairs are built. Floor that was laid is "Painted" with Id = "Floor".
+-- "SiteFound" (Id = a site of Destinations, Text = its name): the map can take the golem there now.
 -- Trade (TRADE.md), Id = the kingdom: "RealmMet" (Text), "RealmFriend" (Amount = level, Text), "CaravanBack" (Amount = coins; Good and
 -- Level = how many of it came along), "CaravansAway" (Amount = coins earned while the player was gone, Text).
 export type KingdomEvent = {

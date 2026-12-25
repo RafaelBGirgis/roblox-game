@@ -457,6 +457,11 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 			Confetti = true,
 			Icon = "Castle",
 		})
+	elseif kind == "SiteFound" then
+		HudController.Toast(
+			`{event.Text or "This place"} is on your map now. Travel back there whenever you like!`,
+			"Good"
+		)
 	elseif kind == "ExpeditionBack" then
 		HudController.Toast("Your travellers are back, with full bags!", "Good")
 	elseif kind == "CaravanBack" and id then

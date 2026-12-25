@@ -75,7 +75,7 @@ local Shallows: { Types.Deed } = {
 				Z = 2640,
 				Radius = 25,
 				Count = 1,
-				Within = 25,
+				Within = 50,
 			},
 			{
 				Kind = "Stomp",
@@ -84,7 +84,7 @@ local Shallows: { Types.Deed } = {
 				Z = 2690,
 				Radius = 25,
 				Count = 1,
-				Within = 25,
+				Within = 50,
 			},
 			{
 				Kind = "Stomp",
@@ -93,7 +93,7 @@ local Shallows: { Types.Deed } = {
 				Z = 2738,
 				Radius = 25,
 				Count = 1,
-				Within = 25,
+				Within = 50,
 			},
 		},
 		Reward = { Fish = 26 },

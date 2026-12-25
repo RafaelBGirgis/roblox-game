@@ -411,6 +411,7 @@ return function(h)
 					s.Speed = 0.9
 					bot.Still = 0
 				elseif distance > 20 then
+					-- As fast as golems were with these rules of the first town; kingdom_bot walks as slowly as today's
 					local step = math.min(distance, WorldConfig.RunSpeed * 0.75 * DT)
 					bot.X += dx / distance * step
 					bot.Z += dz / distance * step

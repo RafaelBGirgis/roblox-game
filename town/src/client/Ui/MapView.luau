@@ -31,6 +31,8 @@ export type Sign = {
 	Icon: string,
 	Color: Color3?,
 	Faint: boolean?, -- a deed nobody is at
+	Go: boolean?, -- the golem can travel there: it glows
+	Key: boolean?, -- a gamepad can choose it; fingers and mice tap the map, which finds the nearest sign
 }
 -- A circle on the land, in shares of the map (MapLayout.Circle)
 export type Glow = { Name: string, At: Layout.Rect, Look: "Moment" | "Next" | "Chosen" }
@@ -41,6 +43,7 @@ export type Tone = "Info" | "Good" | "Bad"
 export type Actions = {
 	Close: () -> (),
 	Stone: (id: string) -> (),
+	Sign: (id: string) -> (), -- a sign chosen with a gamepad
 	Look: (x: number, y: number) -> (), -- a tap beside the stones, in shares of the map
 	Go: () -> (),
 	More: () -> (), -- the next page of the card
@@ -77,7 +80,8 @@ function MapView.new(root: Frame, actions: Actions)
 	local stones: { Stone } = {}
 	local signs: { Sign } = {}
 	local spread: { [string]: { X: number, Y: number } } = {} -- pixels on the map
-	local buttons: { [string]: TextButton } = {}
+	local buttons: { [string]: TextButton } = {} -- on the stones
+	local signKeys: { [string]: TextButton } = {} -- on the signs with a Key
 	local chosen: string? = nil
 
 	local shade: TextButton = Kit.new("TextButton", {
@@ -421,8 +425,8 @@ function MapView.new(root: Frame, actions: Actions)
 				Parent = badge,
 			})
 		else
-			badge = round(signLayer, sign.Id, size, BACKS[sign.Look] or Theme.Slate)
-			Kit.Stroke(badge, Theme.Shade, 1.5)
+			badge = round(signLayer, sign.Id, size, if sign.Go then Theme.Honey else BACKS[sign.Look] or Theme.Slate)
+			Kit.Stroke(badge, if sign.Go then Theme.OnColor else Theme.Shade, if sign.Go then 2 else 1.5)
 			Kit.Icon(if Icons.Exists(sign.Icon) then sign.Icon else "Places", {
 				Name = "Icon",
 				Position = UDim2.fromScale(0.14, 0.14),
@@ -431,6 +435,21 @@ function MapView.new(root: Frame, actions: Actions)
 			})
 		end
 		badge.Position = UDim2.fromOffset(at.X, at.Y)
+		if sign.Key then
+			local key: TextButton = Kit.new("TextButton", {
+				Name = "SignKey",
+				Text = "",
+				AutoButtonColor = false,
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 3,
+				Parent = badge,
+			})
+			key.Activated:Connect(function()
+				actions.Sign(sign.Id)
+			end)
+			signKeys[sign.Id] = key
+		end
 	end
 
 	local function drawSigns()
@@ -441,6 +460,7 @@ function MapView.new(root: Frame, actions: Actions)
 		stoneLayer:ClearAllChildren()
 		signLayer:ClearAllChildren()
 		table.clear(buttons)
+		table.clear(signKeys)
 		table.clear(spread)
 		local fixed: { Layout.Rect } = {}
 		for _, stone in stones do
@@ -701,6 +721,8 @@ function MapView.new(root: Frame, actions: Actions)
 			return more.Root
 		elseif stone and buttons[stone] then
 			return buttons[stone]
+		elseif stone and signKeys[stone] then
+			return signKeys[stone]
 		end
 		for _, entry in stones do
 			if entry.Found and buttons[entry.Id] then
