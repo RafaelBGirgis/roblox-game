@@ -152,6 +152,14 @@ return table.freeze({
 	}),
 	StartOut = 30, -- how far before the heart the hero begins
 
+	-- Caverns (GridConfig.Caverns), in studs: their floors lie side by side under all decks (Inside.Frame)
+	Cavern = table.freeze({
+		Level = -360, -- of their floors, from the stage's origin; over Floor
+		Gap = 12, -- between the rock of one and the rock of the next
+		WallHigh = 60, -- the unseen wall at the edge of the rock: nobody jumps over it, not from a roof either
+		DoorHigh = 14, -- of the doorway in a passage: one who jumps is taken as well
+	}),
+
 	-- Coming and going (InsideService)
 	Slots = 64, -- stages there is room for; nobody else gets in while all are taken
 	ReadySeconds = 5, -- the hero is held at the start until the client has built its ground, or for this long
