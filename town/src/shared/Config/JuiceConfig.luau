@@ -145,14 +145,14 @@ local JuiceConfig = {
 		Loud = { 0.4, 1 }, -- of a small and of a big golem
 		Pitch = { 1.12, 0.78 },
 		Shake = { 0.05, 0.16 },
-		Dust = 5,
+		Dust = 8,
 		SlowSpeed = 0.35, -- studs/s per unit of scale under which it stands
 		LeastRest = 0.16, -- seconds between two steps
 		RunSpeed = 7.5, -- studs/s per unit of scale at which a step is at its loudest
 	},
 	-- Falling speeds (studs/s, at scale 4) at which a landing is just felt and at its hardest
 	-- Gap: how far under the soles the ground is when it has landed and when it has left it, per unit of scale
-	Landing = { Soft = 22, Hard = 115, Shake = { 0.12, 0.8 }, Dust = { 8, 34 }, Kick = 0.5, Gap = { 0.2, 0.35 } },
+	Landing = { Soft = 22, Hard = 115, Shake = { 0.12, 0.8 }, Dust = { 14, 34 }, Kick = 0.5, Gap = { 0.2, 0.35 } },
 
 	-- What the ground sounds like, and the colour of its dust. Others are stone.
 	Soft = {
@@ -164,8 +164,8 @@ local JuiceConfig = {
 		Snow = true,
 	} :: { [string]: boolean },
 	GroundDust = {
-		Grass = Color3.fromRGB(196, 190, 140),
-		LeafyGrass = Color3.fromRGB(180, 190, 130),
+		Grass = Color3.fromRGB(232, 224, 190),
+		LeafyGrass = Color3.fromRGB(222, 220, 180),
 		Snow = Color3.fromRGB(245, 250, 255),
 		Sand = Color3.fromRGB(240, 220, 170),
 		Water = Color3.fromRGB(225, 245, 255),

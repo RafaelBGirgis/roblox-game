@@ -273,6 +273,14 @@ services.Debris = { AddItem = function() end }
 services.ContentProvider = { PreloadAsync = function() end }
 Stub.Data[workspaceStub].Shadow = {}
 workspaceStub.BulkMoveTo = function() end
+workspaceStub.Raycast = function() -- there is always ground right under the golem
+	return {}
+end
+environment.RaycastParams = {
+	new = function()
+		return {}
+	end,
+}
 environment.Random = {
 	new = function()
 		return {
