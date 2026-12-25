@@ -44,7 +44,7 @@ export type Hold = {
 	Services: { CityCheck.Service }?,
 }
 export type Paint = {
-	Tool: string,
+	Tool: "Place" | "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear",
 	Title: string,
 	Text: string,
 	Now: string?,
@@ -173,8 +173,8 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			}, Theme.Honey)
 			bar.Set(info.Progress)
 		else
-			Pieces.Row(face, Pieces.CostItems(info.Cost, true), x - 2, 25, w + 4, 12)
-			if info.Wanted then
+			local tall = Pieces.Row(face, Pieces.CostItems(info.Cost, true), x - 2, 25, w + 8, 11)
+			if info.Wanted and tall < 24 then
 				Kit.Label({
 					Name = "Wanted",
 					Text = "Asked for!",
@@ -291,8 +291,10 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		Parent = pages.Bar,
 	})
 	local reach = Kit.Box({ Name = "Reach", Visible = false, Parent = pages.Bar })
-	local turn = Kit.Key({ Name = "Turn", Icon = "Turn", IconSize = 22, Color = Theme.Sky, Parent = pages.Bar }, actions.Turn)
-	local row = Kit.Key({ Name = "Row", Text = "Row", TextSize = 13, Color = Theme.Sky, Parent = pages.Bar }, actions.Row)
+	local turn =
+		Kit.Key({ Name = "Turn", Icon = "Turn", IconSize = 22, Color = Theme.Sky, Parent = pages.Bar }, actions.Turn)
+	local row =
+		Kit.Key({ Name = "Row", Text = "Row", TextSize = 13, Color = Theme.Sky, Parent = pages.Bar }, actions.Row)
 	local planKey =
 		Kit.Key({ Name = "Plan", Text = "Plan", TextSize = 13, Color = Theme.Sky, Parent = pages.Bar }, actions.Plan)
 	local place = Kit.Key({
@@ -310,7 +312,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		Parent = pages.Bar,
 	}, actions.PutBack)
 	local hints: { [string]: TextLabel } = {}
-	for name, key in { R = turn, L = planKey } do
+	for name, key in { R = turn, L = planKey } :: { [string]: Kit.Key } do
 		hints[name] = Kit.Label({
 			Name = "KeyHint",
 			Heading = true,
@@ -326,6 +328,14 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		})
 	end
 	local holdSign, reachSign = "", ""
+
+	-- What has to be said on a short line.
+	local function brief(text: string): string
+		text = string.gsub(text, "^Reaches (%d+ homes?), (%d+) of them new%.$", "%1, %2 new")
+		text = string.gsub(text, "^Reaches (%d+ homes?), .+new%.$", "%1, all new")
+		text = string.gsub(text, "^Reaches ", "")
+		return (string.gsub(string.gsub(text, ", then .+$", ""), "%.$", ""))
+	end
 
 	local function showReach(info: Hold, room: number)
 		local services = info.Services or {}
@@ -421,7 +431,8 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 
 		-- What is in hand
 		local textW = if two then w - 12 else w - 12 - keysW - 6
-		local aboutW = if two then math.min(textW, 190) else math.clamp(textW * 0.46, 120, 200)
+		local narrow = not two and textW < 300 -- everything under each other: the name, the price, and how it stands
+		local aboutW = if narrow then textW elseif two then math.min(textW, 190) else math.clamp(textW * 0.46, 120, 200)
 		local sign = `{info.Card.Kind} {info.Card.Name} {w}x{h} {aboutW}`
 		for _, part in info.Card.Cost do
 			sign ..= if part.Short
@@ -435,6 +446,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			about.Size = UDim2.fromOffset(aboutW, 46)
 			local window = picture(about, info.Card.Kind, 40, false)
 			window.Position = UDim2.fromOffset(0, 3)
+			local nameY, priceY = if narrow then -2 else 3, if narrow then 14 else 23
 			local long = Pieces.Width(info.Card.Name, 15) > aboutW - 48
 			Kit.Label({
 				Name = "Title",
@@ -442,19 +454,19 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 				Text = info.Card.Name,
 				TextSize = if long then 12 else 15,
 				TextTruncate = Enum.TextTruncate.AtEnd,
-				Position = UDim2.fromOffset(47, 3),
+				Position = UDim2.fromOffset(47, nameY),
 				Size = UDim2.fromOffset(aboutW - 48, 18),
 				Parent = about,
 			})
 			if #info.Card.Cost > 0 then
-				Pieces.Row(about, Pieces.CostItems(info.Card.Cost, true), 45, 23, aboutW - 44, 12)
+				Pieces.Row(about, Pieces.CostItems(info.Card.Cost, true), 45, priceY, aboutW - 44, 12)
 			else
 				Kit.Label({
 					Name = "Free",
 					Text = "Free",
 					TextSize = 12,
 					TextColor3 = Pieces.Good,
-					Position = UDim2.fromOffset(47, 23),
+					Position = UDim2.fromOffset(47, priceY),
 					Size = UDim2.fromOffset(aboutW - 48, 16),
 					Parent = about,
 				})
@@ -468,7 +480,24 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		status.TextColor3 = if info.Good then Pieces.Good else Pieces.Bad
 		status.Visible = wordsW >= 80
 		reach.Visible = worth and wordsW >= 60
-		if worth then
+		status.TextSize = 12
+		if narrow then
+			-- What is wrong; else what the place is worth; else what to do
+			local good = info.Good and worth
+			status.Visible, reach.Visible = not good, good
+			status.Text = brief(info.Status)
+			status.TextSize = if Pieces.Width(status.Text, 12) > textW - 48 then 11 else 12
+			status.TextWrapped = false
+			status.Position = UDim2.fromOffset(53, 37)
+			status.Size = UDim2.fromOffset(textW - 48, 16)
+			reach.Position = UDim2.fromOffset(53, 37)
+			reach.Size = UDim2.fromOffset(textW - 48, 16)
+			if good then
+				local short = table.clone(info)
+				short.Reach = if info.Reach then brief(info.Reach) else nil
+				showReach(short, textW - 48)
+			end
+		elseif worth then
 			status.Position = UDim2.fromOffset(wordsX, 8)
 			status.Size = UDim2.fromOffset(wordsW, 16)
 			status.TextWrapped = false
