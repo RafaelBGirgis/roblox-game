@@ -6,10 +6,12 @@
 -- With no body part the shapes are anchored instead (previews, ghosts).
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local StyleConfig = require(Shared.Config.StyleConfig)
+local Meshes = require(Shared.Meshes)
 
 local Kit = {}
 
--- "Rock1" to "Rock6" are boulders with their face towards -Z (art/rocks)
+-- "Rock1" to "Rock6" are boulders with their face towards -Z (art/rocks). The last lines are the golem's mountains and what
+-- lies on them, the set LandMountains (art/land): ask for them only while it is there (City/Mountain).
 export type Shape =
 	"Block"
 	| "Wedge"
@@ -22,6 +24,17 @@ export type Shape =
 	| "Rock4"
 	| "Rock5"
 	| "Rock6"
+	| "LeftShoulder"
+	| "RightShoulder"
+	| "Crown"
+	| "Lane"
+	| "Stream"
+	| "StreamBend"
+	| "Bank"
+	| "Knoll"
+	| "KnollSide"
+	| "KnollCorner"
+	| "Stone"
 -- Levels of detail: 1 = blocks from far away, 2 = low, 3 = medium, 4 = high. A shape names the smallest level it is
 -- part of, and with `Until` the largest one: a plain stand-in for what the higher levels draw with more parts.
 export type Level = number
@@ -165,28 +178,35 @@ local function paint(part: BasePart, spec: Spec, detail: Level)
 	part.CastShadow = spec.Level <= 2 and size.X * size.Y * size.Z > SHADOW_FROM[detail] and not clear
 end
 
--- A boulder, or nil if the shape is none. Without the imported meshes (Shared.Rocks) it is a plain block.
-function Kit.Rock(shape: Shape): BasePart?
-	if string.sub(shape, 1, 4) ~= "Rock" then
+local PLAIN: { [string]: boolean } = { Block = true, Wedge = true, Cylinder = true, Ball = true, Ellipsoid = true }
+
+-- A shape from Blender, or nil if it is none. Without its mesh (Shared.Rocks, or the set LandMountains) it is a plain block.
+function Kit.Mesh(shape: Shape): BasePart?
+	if PLAIN[shape] then
 		return nil
 	end
-	local rocks = Shared:FindFirstChild("Rocks")
-	local mesh = if rocks then rocks:FindFirstChild(shape) else nil
+	local boulder = string.sub(shape, 1, 4) == "Rock"
+	local rocks = if boulder then Shared:FindFirstChild("Rocks") else nil
+	local mesh = if boulder
+		then (if rocks then rocks:FindFirstChild(shape) else nil)
+		else Meshes.Get("LandMountains", shape)
 	if mesh and mesh:IsA("MeshPart") then
 		local part = mesh:Clone()
 		part.Anchored = false
 		return part
 	end
 	local part = Instance.new("Part")
-	part:SetAttribute("Rock", shape)
+	if boulder then
+		part:SetAttribute("Rock", shape)
+	end
 	return part
 end
 
 local function makePart(spec: Spec, detail: Level): BasePart
 	local part: BasePart
-	local rock = Kit.Rock(spec.Shape)
-	if rock then
-		part = rock
+	local shaped = Kit.Mesh(spec.Shape)
+	if shaped then
+		part = shaped
 	elseif spec.Shape == "Wedge" then
 		part = Instance.new("WedgePart")
 	else

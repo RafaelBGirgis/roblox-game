@@ -33,7 +33,7 @@ local LandStyle = {
 		-- Trodden earth at first, laid stone once Guildfolk live here
 		Road = rgb(226, 194, 138),
 		RoadEdge = rgb(186, 146, 98),
-		Paved = rgb(214, 206, 196),
+		Paved = rgb(226, 212, 186),
 		PavedEdge = rgb(150, 142, 140),
 		Wall = rgb(214, 204, 190),
 		WallDark = rgb(168, 158, 152),
@@ -86,57 +86,58 @@ local LandStyle = {
 		EdgeCoarse = { 2.6, 1.35, 1 }, -- times that at level 2, 3, 4
 		EdgeOut = { 0.02, 0.1 }, -- how far the meadow hangs over a deck's edge
 	},
-	-- The terraced mountains of shoulders and crown (GridConfig.Mountains). Lengths in body units unless cells are named.
+	-- The mountains of shoulders and crown (GridConfig.Mountains, client/City/Mountain). Lengths in body units unless cells
+	-- are named. The first three belong to the shapes of art/land/mountains.py
 	Mountain = {
-		WaterLift = 0.009, -- water, banks and falls lie this much higher than on a flat deck: over the terrace, not in it
-		Darker = 0.05, -- each step below the summit: this much towards moss
-		Shade = 0.1, -- and every other step this much more, so that the steps can be told apart
-		Far = { 0.66, 0.8 }, -- at level 0 a terrace is a dome: where on it (of 1) the next one begins, and the summit ends
-		Chunk = 5, -- cells of a riser that are dressed as one
-		-- Share of them where a grass bank slants down, as long as nothing is built at its foot (level 2, 3, 4)
-		Banks = { 0.18, 0.5, 0.7 },
-		BankDeep = { 0.55, 0.85 }, -- cells
-		BankFar = { 0.9, 1.3 }, -- where the second row from the riser is free as well
-		BankHigh = { 0.8, 1 }, -- of the step
-		Crags = { 0, 0.05, 0.07 }, -- share of them with an outcrop of rock instead (level 2, 3, 4)
-		CragSize = { 0.05, 0.085 },
-		RockMoss = 0.25, -- how mossy the rock is
-		Lips = { 0.85, 0.75 }, -- dice over this: meadow rolls over the brim of a bank (level 3, level 4)
-		LipOut = 0.014,
-		Notch = { 0.55, 0.95 }, -- how high (of the step) the meadow is that cuts off a corner
-		Notches = { 0, 3, 2 }, -- every so many corners have one (level 2, 3, 4; 0 is none)
+		Set = "LandMountains",
+		Turn = 0.853, -- cells: how wide a lane or stream turns
+		LaneWide = 0.84, -- cells
+		StreamWide = 0.74, -- cells: water between its banks
+
+		Green = rgb(144, 208, 80), -- the ground: at half height,
+		GreenFoot = rgb(130, 199, 74), -- at the rim
+		GreenTop = rgb(166, 220, 92), -- and at the summit
+		Ground = Enum.Material.Plaster, -- like the golem's skin
+
+		-- How far a straight piece on the ground may be off it, by level of detail from 0
+		Close = { [0] = 0.03, [1] = 0.016, [2] = 0.008, [3] = 0.006, [4] = 0.005 } :: { [number]: number },
+		LaneThick = 0.03,
+		LaneMore = 0.006, -- pieces of a lane overlap by this much
+		LaneRound = 1.2, -- cells: so much of a straight lane goes into the turn at its end
+		LaneSmooth = 0.16, -- cells: a lane does not follow wiggles smaller than this
+		Kerb = 0.13, -- cells: the darker edge of a lane, close up
+		KerbUnder = 0.004,
+		-- Water lies on the ground between banks that swell up a little
+		WaterTop = 0.01,
+		WaterThick = 0.03,
+		StreamHigh = 0.03, -- the whole shape of a stream, and how much of it is over the ground
+		StreamOver = 0.014,
+		StreamMore = 0.01, -- pieces of a stream overlap by this much, so that its banks close where the ground bulges
+		BankOut = 0.1, -- cells from the edge of broad water to the crest of its bank
+		FoamFrom = 0.5, -- a stream that falls more than this for its length has foam
+		FallOut = 0.05, -- how far beyond the turf of the rim water falls free
+		FallDown = 0.26, -- and how far: down to the golem's own rock
+		AfarCells = 5, -- at level 0 shorter walls and streams are left out
+
+		-- A house on a slope stands on a knoll of meadow: where the ground falls by more than this under it
+		KnollFrom = 0.01,
+		KnollFit = 0.97, -- its level top is as wide as this share of the house's cells
+		KnollFar = 0.45, -- of the house's width: a side with nothing beside it runs out so far (art/land)
+		KnollOver = 0.002, -- over the ground of the house, and how far its foot goes down under the lowest ground
+		KnollUnder = 0.02,
+
+		-- Towers of a wall: at its ends and forks, and at a bend when the next one is at least this far, in cells
+		TowerEvery = 6,
+
+		-- Without the meshes the ground is tilted slabs: how far one may be off the slope, by level, and how much they overlap
+		SlabClose = { [0] = 0.05, [1] = 0.03, [2] = 0.018, [3] = 0.014, [4] = 0.014 } :: { [number]: number },
+		SlabThick = 0.09,
+		SlabMore = 0.35, -- cells
+
 		Grove = 7, -- cells: trees stand in groups about this far apart
 		GroveFrom = 0.55, -- dice of a group's place over this: trees
 		GroveTree = 0.5, -- and of a spot in it
-		Open = { 9, 3 }, -- at level 1 and 2 a step is a few slabs, round ones at level 1: so many of its cells may stay a step too low
-		SlabOver = 8, -- and a round one at level 1 reaches over fewer lower cells than this
-		-- A road over the steps is one slant, as long as nobody on it would wade deeper in it than this (levels 1 to 4). The
-		-- people climb a step within CityPeopleConfig.StairRun and walk level to the next, so close up there is a slope for
-		-- each step. At level 1 the deck is far away and nobody can be told apart
-		RoadOver = { 0.085, 0.02, 0.02, 0.02 },
-		RoadPoke = 0.016, -- how far a brim may stand out of such a slant at level 1
-		RoadRun = 0.6, -- cells from a riser to the foot of a road's slope
-		Fall = 0.86, -- of a cell: how wide water falls from terrace to terrace
-		FallRun = 0.4, -- of a cell: how far out it lands
-		-- A stream that falls over two steps or more runs in slanting sheets over their brims: level stretches between them may
-		-- be this many cells long, and the sheet this high over the ground
-		ChuteFlat = 2,
-		ChuteOver = 0.045,
-		ChutePoke = 0.005,
-		ChuteThick = 0.07,
-		-- At level 0 water and walls are long straight pieces: shorter ones than so many cells are left out, and the ground may
-		-- stand out so far
-		AfarCells = 5,
-		AfarPoke = 0.1,
-		BankTall = 0.016, -- the sand along water: a lip on the brim of a terrace, and how far it hangs over
-		BankOut = 0.0015,
-		-- Under a building that stands across a step the terrace reaches out, as wide as this share of its outermost cells
-		StandFit = 0.95,
-		StandBank = { 0.8, 0.95 }, -- grass that runs down from it: how high (of the base) and how far out (cells)
-		Course = rgb(190, 182, 160), -- or a course of stone round its brim: as wide as this, how high, how far below it
-		CourseFit = 1.01,
-		CourseHigh = 0.014,
-		CourseUnder = 0.008,
+		Steep = 0.044, -- a slope from cell to cell from which rock breaks out
 	},
 	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells
 	FallLength = 0.5, -- of water over the rim

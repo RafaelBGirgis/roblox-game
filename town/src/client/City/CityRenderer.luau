@@ -34,6 +34,7 @@ local CavernLand = require(City.CavernLand)
 local InnerLand = require(City.InnerLand)
 local InnerLife = require(City.InnerLife)
 local DeckLand = require(City.DeckLand)
+local Mountain = require(City.Mountain)
 local Detail = require(City.Detail)
 local Land = require(City.Land)
 local LandParts = require(City.LandParts)
@@ -163,7 +164,7 @@ local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Spe
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
 	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
-	Mountain = { [0] = 12, [1] = 85, [2] = 250, [3] = 420, [4] = 720 },
+	Mountain = { [0] = 20, [1] = 90, [2] = 150, [3] = 230, [4] = 350 },
 	Cavern = { [0] = 12, [1] = 60, [2] = 110, [3] = 300, [4] = 460 },
 }
 
@@ -371,13 +372,15 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Inner = (state :: any).Inner,
 		Stands = town.Stands[id],
 		Sculpted = sculpted(town),
+		Meshed = Mountain.Meshed(),
 	}
-	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{InnerLand.Sign(view)}`
+	return view,
+		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{view.Meshed}|{InnerLand.Sign(view)}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.
 local function newJob(town: Town, view: Land.View, look: string, level: number): Job
-	local key = `{level}{view.Golem}{view.Paved}{view.Sculpted}`
+	local key = `{level}{view.Golem}{view.Paved}{view.Sculpted}{view.Meshed}`
 	local known = town.Memos[view.Id]
 	if known == nil or known.Key ~= key then
 		known = { Key = key, Memo = Land.Memo() }
@@ -1512,11 +1515,13 @@ function CityRenderer.Start(folder: Instance)
 	assert(root == nil, "CityRenderer has been started already")
 	root = folder
 	RunService.RenderStepped:Connect(CityRenderer.Step)
-	Models.Arrived(function()
+	local function arrived()
 		for _, town in towns do
 			town.Dirty, town.Restock = true, true
 		end
-	end)
+	end
+	Models.Arrived(arrived)
+	Mountain.Arrived(arrived)
 end
 
 local function copied(state: KingdomState): KingdomState

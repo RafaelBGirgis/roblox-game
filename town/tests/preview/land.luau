@@ -5,6 +5,9 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
+local Stage = require("./mesh_stage")
+-- The golem, the land and the city wear their meshes, as in the game; PARTS=1 shows what stands there without them
+Stage.Install(require("../roblox_loader"), if process.env.PARTS and process.env.PARTS ~= "" then {} else nil)
 local Rig = require("./golem_rig")
 local Maps = require("./land_maps")
 
@@ -20,18 +23,28 @@ local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
 local CaveLand = Loader.Require("src/client/City/CaveLand.luau")
 local LimbDoors = Loader.Require("src/client/City/LimbDoors.luau")
 local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
+local Mountain = Loader.Require("src/client/City/Mountain.luau")
 local Models = Loader.Require("src/client/City/Models/init.luau")
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 
+local used = {} -- meshes that some scene shows
 local function write(list, part, at, night)
 	local c, material = part.Color, part.Material.Name
+	local mesh = part:GetAttribute("Mesh")
+	if mesh then
+		used[mesh] = true
+	end
+	if part.Transparency >= 1 then
+		return
+	end
 	if part:GetAttribute("Window") and night then
 		c, material = roblox.Color3.fromRGB(255, 160, 70), "Neon"
 	end
 	table.insert(list, {
-		shape = if part:GetAttribute("Rock")
-			then part:GetAttribute("Rock")
+		shape = if mesh
+			then `Mesh:{mesh}`
+			elseif part:GetAttribute("Rock") then part:GetAttribute("Rock")
 			elseif part:IsA("WedgePart") then "Wedge"
 			elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
 			else part.Shape.Name,
@@ -101,6 +114,8 @@ local function scene(options)
 			Paved = options.Paved == true,
 			Stands = {},
 			Inner = { Found = {}, Heart = 3 },
+			Sculpted = model.Golem:GetAttribute("Sculpted") == true,
+			Meshed = Mountain.Meshed(),
 		}
 		for _, building in state.Buildings do
 			if building.Grid == id then
@@ -197,7 +212,7 @@ local function scene(options)
 			end
 		end
 	end
-	return { parts = list, counts = counts, views = views }
+	return { bright = true, parts = list, counts = counts, views = views }
 end
 
 local only = { table.unpack(process.args, 2) }
@@ -238,6 +253,7 @@ for name, options in makers do
 end
 fs.writeDir(out)
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
+fs.writeFile(out .. "/meshes.json", serde.encode("json", Stage.Shapes(used)))
 for name, made in scenes do
 	local line = {}
 	for key, count in made.counts do
