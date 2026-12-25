@@ -544,7 +544,7 @@ return function(h)
 		check(state.Limits.Wood >= 40 and state.Limits.Bricks >= 20, "room in the stores")
 		state.Goods.Wood, state.Goods.Bricks = 40, 20
 		local before = goodsOf(state)
-		local row = shoulderRow(4, 3, 8)
+		local row = shoulderRow(17, 9, 14) -- level ground, where water may be painted too
 		-- Paint, undo, redo, undo: as the Undo and Redo keys do it
 		for round = 1, 3 do
 			expect(KingdomSim.Paint(state, "LeftShoulder", row, "Road")).toBe(6)
