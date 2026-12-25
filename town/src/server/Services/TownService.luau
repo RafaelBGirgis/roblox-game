@@ -23,6 +23,7 @@ local GridConfig = require(Shared.Config.GridConfig)
 local KingdomPatch = require(Shared.KingdomPatch)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
+local CliffConfig = require(Shared.Config.CliffConfig)
 local MassConfig = require(Shared.Config.MassConfig)
 local PowerConfig = require(Shared.Config.PowerConfig)
 local Remotes = require(Shared.Remotes)
@@ -113,7 +114,7 @@ end
 -- What the golem's power and its packed rock mean to its body.
 local function strengthen(player: Player, state: KingdomState)
 	services.BodyService:SetPower(player, state.Power)
-	services.BodyService:SetMass(player, state.Mass)
+	services.BodyService:SetMass(player, state.Mass, state.Cliffs)
 end
 
 -- Weather and water don't reach a town whose golem is in the Deep, nobody else can visit, and the place far above a
@@ -598,6 +599,29 @@ local function onPackMass(player: Player, part: unknown, more: unknown)
 	end
 end
 
+local function onSettleCliff(player: Player, part: unknown, kind: unknown)
+	if
+		not Validate.Key(part, CliffConfig.LevelsPerLedge :: any)
+		or not (kind == false or Validate.Key(kind, CliffConfig.Kinds :: any))
+	then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		local wanted = if type(kind) == "string" then kind else nil
+		local shut = if wanted then Unlocks.Refusal(state, "Mass") else nil
+		if shut then
+			answer(player, state, false, shut)
+			return
+		end
+		local done, reason = KingdomSim.SettleCliff(state, part :: string, wanted)
+		if done then
+			strengthen(player, state)
+		end
+		answer(player, state, done, reason)
+	end
+end
+
 local function onBuyPower(player: Player, id: unknown)
 	if not Validate.Key(id, PowerConfig :: any) then
 		return
@@ -635,6 +659,7 @@ function TownService:Start()
 	Remotes.OnServerEvent("PickGolem", onPickGolem)
 	Remotes.OnServerEvent("BuyPower", onBuyPower)
 	Remotes.OnServerEvent("PackMass", onPackMass)
+	Remotes.OnServerEvent("SettleCliff", onSettleCliff)
 	Remotes.OnServerEvent("GrowHeart", onGrowHeart)
 
 	Players.PlayerAdded:Connect(explainWait)

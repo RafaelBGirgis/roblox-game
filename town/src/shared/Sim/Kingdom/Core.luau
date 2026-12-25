@@ -1,6 +1,7 @@
 --!strict
 -- What all parts of KingdomSim share: the memory beside a state, the stores, gifts of residents, stories and fixed orders.
 -- Pure: no services, no Instances, no randomness, no clock.
+local Cliffs = require(script.Parent.Parent.Parent.Cliffs)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local GoodsConfig = require(script.Parent.Parent.Parent.Config.GoodsConfig)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
@@ -264,6 +265,7 @@ function Core.Refresh(state: KingdomState)
 			end
 		end
 	end
+	homes.Settlers += Cliffs.Beds(state.Cliffs)
 	for _, good in Core.Goods do
 		-- Rare things take less room, and get less
 		local limit = GoodsConfig[good].Limit
