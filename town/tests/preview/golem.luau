@@ -63,7 +63,13 @@ local function addTown(list, model, scale, only, kind)
 		end
 		for plot, building in TOWN[id] do
 			local at = (place.Rotation + place.Position / scale) * Body.PlotOffset(id, plot, 1)
-			local handle = BuildingModels.Build(building, { Variant = plot, Level = 4, Inside = id == "Chest", Golem = kind }, scale, CFrame.new(), nil)
+			local handle = BuildingModels.Build(
+				building,
+				{ Variant = plot, Level = 4, Inside = id == "Chest", Golem = kind },
+				scale,
+				CFrame.new(),
+				nil
+			)
 			for _, item in handle.Items do
 				local frame = item.Part.CFrame
 				write(

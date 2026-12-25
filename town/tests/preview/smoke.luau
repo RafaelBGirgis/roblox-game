@@ -469,7 +469,9 @@ end)
 remotes.TownState(mine)
 run(8)
 local lively = show("with residents", ME)
-assert(lively.Residents == #mine.Residents and lively.Names == #mine.Residents and lively.People == 24 - #mine.Residents)
+assert(
+	lively.Residents == #mine.Residents and lively.Names == #mine.Residents and lively.People == 24 - #mine.Residents
+)
 capture("residents")
 
 -- Festivals come and go without a trace
@@ -570,9 +572,15 @@ for kind, config in BuildingConfig do
 				assert(#sketch.Specs >= last, `{kind}: level {level} has less than the one below`)
 				last = #sketch.Specs
 				for _, spec in sketch.Specs do
-					assert(config.Place ~= "Inside" or config.Hangs or spec.At.Position.Y > -0.02, `{kind} sinks into the floor below`)
+					assert(
+						config.Place ~= "Inside" or config.Hangs or spec.At.Position.Y > -0.02,
+						`{kind} sinks into the floor below`
+					)
 					local reach = math.max(math.abs(spec.At.Position.X), math.abs(spec.At.Position.Z))
-					assert(reach < 0.25 or config.Fit and config.Fit.W > 3, `{kind}: {spec.Shape} {reach} from the middle of its plot`)
+					assert(
+						reach < 0.25 or config.Fit and config.Fit.W > 3,
+						`{kind}: {spec.Shape} {reach} from the middle of its plot`
+					)
 				end
 			end
 		end
@@ -639,7 +647,8 @@ local function rock() -- how many parts there are of each look
 	for _, thing in workspace.Towns:FindFirstChild(`Town_{ME}`):FindFirstChild("Chest"):GetDescendants() do
 		if thing:IsA("BasePart") then
 			local at = solve(thing).Position
-			local look = string.format("%s %.3f %.3f %.3f %s", tostring(thing.Size), at.X, at.Y, at.Z, tostring(thing.Color))
+			local look =
+				string.format("%s %.3f %.3f %.3f %s", tostring(thing.Size), at.X, at.Y, at.Z, tostring(thing.Color))
 			looks[look] = (looks[look] or 0) + 1
 		end
 	end

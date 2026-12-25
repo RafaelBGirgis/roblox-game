@@ -125,6 +125,9 @@ local function refreshSigns()
 	sign({ Id = MOSS, X = mossX, Y = mossY, Look = "Moss", Icon = "Golem" })
 	for _, id in ids do
 		local place = DiscoveryConfig[id]
+		if place.Deed then
+			continue -- a rune, no place
+		end
 		local x, y = MapLayout.At(place.Position.X, place.Position.Z)
 		if place.Waystone then
 			local stone: MapView.Stone = { Id = id, Name = regionName(id), X = x, Y = y, Found = isFound(id) }
