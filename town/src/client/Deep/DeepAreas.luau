@@ -29,13 +29,19 @@ end
 function DeepAreas.Mob(level: number, kind: string, rock: Color3): DeepModels.Mob
 	local area = AREAS[level]
 	local own = if area then area.Mobs[kind] else nil
-	if own == nil and kind ~= "Hidden" then
+	if own then
+		return own(rock)
+	end
+	if kind ~= "Hidden" then
 		-- A visitor from another level
 		for _, other in AREAS do
-			own = own or other.Mobs[kind]
+			local make = other.Mobs[kind]
+			if make then
+				return make(rock)
+			end
 		end
 	end
-	return if own then own(rock) else DeepModels.Mob(kind, rock)
+	return DeepModels.Mob(kind, rock)
 end
 
 function DeepAreas.Vein(
