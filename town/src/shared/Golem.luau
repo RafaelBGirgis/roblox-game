@@ -255,8 +255,11 @@ for kind, meshes in GolemMeshData do
 		return far[a] < far[b]
 	end)
 	local opens: { [string]: number } = {}
-	for index, name in names do
-		opens[name] = (index - 1) / math.max(1, #names - 1) * (1 - GolemConfig.DoorSpan)
+	-- By distance: first the middle, then the boulders of the rim, with a pause between them (DoorAjarSculpted)
+	local first = if names[1] then far[names[1]] else 0
+	local span = math.max(0.01, (if names[1] then far[names[#names]] else 0) - first)
+	for _, name in names do
+		opens[name] = (far[name] - first) / span * (1 - GolemConfig.DoorSpan)
 	end
 	OPENS[kind] = opens
 end
