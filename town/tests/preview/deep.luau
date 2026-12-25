@@ -231,6 +231,15 @@ capture("campAnvil", DeepPlace.Center(0), DeepConfig.Camp, { Eye = { 14, 26, -14
 capture("campChest", DeepPlace.Center(0), DeepConfig.Camp, { Eye = { -10, 26, -20 }, Look = { -60, 8, 10 } })
 capture("campStair", DeepPlace.Center(0), DeepConfig.Camp, { Eye = { -14, 24, 14 }, Look = { 4, 16, 80 } })
 
+-- Who lives on each level, and what is worth a picture of its own there
+local COMPANY = {
+	{ "Dripling", "Mossback", "Driplet", "Gnawling" },
+	{ "Pilferling", "Drillsnout", "Pilferling", "Spitcap" },
+	{ "Puffling", "Puffling", "Capmother", "Spitcap" },
+	{ "Shardling", "Prismback", "Shardlet", "Grumblehide" },
+	{ "Cinderling", "Cinderling", "Slaghulk", "Grumblehide" },
+}
+
 -- Levels, from behind a golem who has just left the lift
 for level = 1, 5 do
 	local map = DeepMap.Make(level, 1)
@@ -251,8 +260,8 @@ for level = 1, 5 do
 	view.Extra = golem(at, bestX, bestZ)
 	-- Company
 	local moves = {}
-	for index, kind in { "Gnawling", "Gnawling", "Spitcap", "Grumblehide" } do
-		if index <= level + 1 then
+	for index, kind in COMPANY[level] do
+		do
 			local spot = best + Vector3.new(bestX, 0, bestZ) * (75 + index * 18)
 			local side = if index % 2 == 0 then 12 else -12
 			table.insert(moves, {
@@ -277,24 +286,40 @@ for level = 1, 5 do
 		Look = { lift.X, 14, lift.Z },
 	})
 	if map.Arena then
+		-- From the side on which one can step back furthest
+		local bx, bz, far = longest(map, map.Arena.X, map.Arena.Z)
 		DeepMobs.Moves(level, {
 			{
 				Id = 1,
-				Kind = "Hollowheart",
+				Kind = config.Boss,
 				X = map.Arena.X,
 				Z = map.Arena.Z,
-				Angle = math.pi,
+				Angle = math.atan2(bz, bx),
 				Health = 1,
 				State = "Hunt",
 			},
 		}, now)
 		DeepMobs.Step(1 / 60)
 		local arena = DeepPlace.ToWorld(level, map.Arena.X, map.Arena.Z) - center
-		local ax = arena + Vector3.new(-66, 0, 12)
-		local arenaView = behind(ax, 1, -0.18, 40, 32)
-		arenaView.Extra = golem(ax, 1, -0.18)
-		capture("arena", center, config, arenaView)
+		local ax = arena + Vector3.new(bx, 0, bz) * math.min(62, far - 44)
+		local arenaView = behind(ax, -bx, -bz, 36, 32)
+		arenaView.Extra = golem(ax, -bx, -bz)
+		capture(`arena{level}`, center, config, arenaView)
 		DeepMobs.Clear()
+	end
+	-- One of every landmark, from close by
+	local seen = {}
+	for _, site in map.Sites do
+		if not seen[site.Kind] then
+			seen[site.Kind] = true
+			local spot = DeepPlace.ToWorld(level, site.X, site.Z) - center
+			local dx, dz = longest(map, site.X, site.Z)
+			capture(`site{level}_{site.Kind}`, center, config, {
+				Eye = { spot.X + dx * 44, 26, spot.Z + dz * 44 },
+				Look = { spot.X, 9, spot.Z },
+				Lantern = { spot.X + dx * 24, 24, spot.Z + dz * 24 },
+			})
+		end
 	end
 	capture(`above{level}`, center, config, { Eye = { 0, 620, 60 }, Look = { 0, 0, 0 }, Day = true })
 	for index = #scenes[`above{level}`].parts, 1, -1 do
@@ -351,9 +376,9 @@ local function lineup(name, state, event, seconds)
 		DeepMobs.Step(1 / 60)
 	end
 	capture(name, DeepPlace.Center(2), FLOOR, {
-		Eye = { -14, 34, -150 },
-		Look = { -8, 14, 0 },
-		Fov = 42,
+		Eye = { -24, 30, -125 },
+		Look = { -24, 14, 0 },
+		Fov = 46,
 		Extra = golem(Vector3.new(-100, 0, 0), 0.3, -1),
 		Day = true,
 	})
@@ -364,6 +389,19 @@ lineup("mobsStrike", "Rest", "Mark", 1.05)
 lineup("mobsDown", "Hunt", "MobDown", 0.3)
 lineup("mobsRise", "Rise", nil, 0.6)
 lineup("mobsSleep", "Sleep", nil, 0.5)
+for index, kinds in
+	{
+		{ "Mossback", "Dripling", "Driplet", "Pilferling", "Drillsnout" },
+		{ "Puffling", "Capmother", "Prismback", "Shardling", "Shardlet" },
+		{ "Cinderling", "Slaghulk", "OldRootjaw" },
+		{ "ForemanClank", "MotherMorel", "Unblinking" },
+	}
+do
+	row = kinds
+	spots = if #kinds == 5 then { -58, -30, -4, 22, 52 } else { -58, -8, 48 }
+	lineup(`new{index}`, "Hunt", nil, 0.5)
+	lineup(`new{index}Strike`, "Rest", "Mark", 1.05)
+end
 DeepMobs.Clear()
 
 -- Veins: whole, cracked, about to burst, broken
