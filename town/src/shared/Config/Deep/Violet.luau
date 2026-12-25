@@ -14,7 +14,7 @@ local Mobs: { [string]: Types.MobKind } = {
 		Speed = 24,
 		Radius = 8,
 		Height = 13,
-		Loot = { Ore = 2, Gems = 0.4 },
+		Loot = { Ore = 3, Gems = 0.5 },
 		Attacks = {
 			{
 				Look = "Charge",
@@ -39,7 +39,7 @@ local Mobs: { [string]: Types.MobKind } = {
 		Speed = 34,
 		Radius = 5,
 		Height = 11,
-		Loot = { Stone = 0.5, Coal = 0.4 },
+		Loot = { Ore = 0.7, Stone = 0.5 },
 		Attacks = {
 			{
 				Look = "Lunge",
