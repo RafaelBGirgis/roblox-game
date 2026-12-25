@@ -178,7 +178,7 @@ function CityCamera.Step(base: CFrame, scale: number, dt: number, size: number?)
 	local share = if GuiService.ReducedMotionEnabled then 1 else 1 - math.exp(-dt * UiConfig.CameraSpeed)
 	CityOrbit.Step(own, share)
 	local frame = CityOrbit.Frame(own)
-	local target = CityOrbit.Target(own.Id, own.Now.Pan)
+	local target = CityOrbit.Looked(own)
 	local away = (frame.Position - target) * (size or scale)
 	return base * (frame.Rotation + target * scale + away), base * (target * scale)
 end

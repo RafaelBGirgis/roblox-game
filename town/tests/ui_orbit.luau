@@ -878,8 +878,12 @@ for _, id in DECKS do
 			orbit = CityOrbit.new(id, SCREENS.Computer)
 			local x, z = middle.X + spot.X * half.X, middle.Z + spot.Y * half.Y
 			local high = 3 * CELL
+			local level = CityOrbit.Ground(id, x, z) + high
 			orbit.Roof = function(atX, atZ)
-				return if math.abs(atX - x) < 1.5 * CELL and math.abs(atZ - z) < 1.5 * CELL then high else 0
+				-- Level, whatever the slope: else its near part would hide its middle
+				return if math.abs(atX - x) < 1.5 * CELL and math.abs(atZ - z) < 1.5 * CELL
+					then math.max(0, level - CityOrbit.Ground(id, atX, atZ))
+					else 0
 			end
 			CityOrbit.Settle(orbit)
 			local top = Vector3.new(x, CityOrbit.Ground(id, x, z) + high, z)
@@ -911,7 +915,7 @@ for _, id in DECKS do
 			if left > roofEnd then
 				local tilt, far = CityOrbit.Clear(orbit, orbit.Goal)
 				roofEnd = left
-				roofAt = `{spot}: at {seen} for {at}, asked {orbit.Goal.Pitch} from {orbit.Goal.Distance}, stands {tilt} from {far}`
+				roofAt = `{spot}: at {seen} for {at}, rise {orbit.Goal.Rise}, asked {orbit.Goal.Pitch} from {orbit.Goal.Distance}, stands {tilt} from {far}`
 			end
 		end
 		local how = if pinched then "pinched" else "with the wheel"
