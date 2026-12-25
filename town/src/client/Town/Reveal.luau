@@ -101,7 +101,8 @@ local holder: Folder? = nil
 -- The cover is gone: from now on nothing may be shown in front of the camera, and what still hangs there goes under ground
 function Reveal.Uncover()
 	covered = false
-	for _, part in if holder then holder:GetChildren() else {} do
+	local folder = holder
+	for _, part in if folder then folder:GetChildren() else {} do
 		if part:IsA("BasePart") then
 			part.Position = Vector3.new(part.Position.X, RevealConfig.Under, part.Position.Z)
 		end
