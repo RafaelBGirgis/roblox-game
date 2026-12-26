@@ -812,8 +812,8 @@ local function gatherMarks(state: State)
 			elseif building.Kind == "House" and (building.Rise or 0) >= 1 then
 				look = "Rise"
 			elseif building.Kind == "House" then
-				local low, waits = CityWords.LowRoof(state, building)
-				look = if low and not waits then "Rise" else nil
+				local _, waits, cavern = CityWords.LowRoof(state, building)
+				look = if cavern and not waits then "Rise" else nil
 			end
 			if look then
 				table.insert(marked, { Building = building, Look = look :: CityMarks.Look })
@@ -2124,7 +2124,7 @@ function Act.rise()
 		refuse(info.Text)
 		return
 	elseif info.Roof then
-		Act.makeRoom("Roof", building.Kind, building.Grid, building.Plot, building.Turn)
+		Act.makeRoom("Roof", building.Kind, info.Roof, building.Plot, building.Turn)
 		return
 	end
 	Remotes.FireServer("Rise", building.Id)
@@ -4480,7 +4480,15 @@ function Act.onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId then
 		return
 	elseif event.Kind == "LowRoof" then
-		toast("A house wants to grow, but the ceiling is too low. Pick it to raise the ceiling.", "Info")
+		local state = mine()
+		local house = if state and event.Building then CityWords.Building(state, event.Building) else nil
+		local cavern = if state and house then select(3, CityWords.LowRoof(state, house)) else nil
+		toast(
+			if cavern or event.Text == nil
+				then "A house wants to grow, but the ceiling is too low. Pick it to raise the ceiling."
+				else `A house wants to grow. {event.Text}`,
+			"Info"
+		)
 		return
 	elseif event.Kind == "PlanLost" then
 		local lost = CityConfig[event.Id or ""]

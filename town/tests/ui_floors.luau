@@ -333,6 +333,39 @@ do
 		check(joined, `{name}: with road access`)
 	end
 	press("^/Panel/Hold/PutBack$")
+	-- A house up there that has grown to need a higher ceiling: its card has the cavern's ceiling raised
+	if #server.Buildings > houses then
+		local whole = server.Land.Chest.Rock
+		server.Land.Chest.Rock = string.gsub(whole, "4", "3")
+		house.Progress, house.Level, house.Rise, house.Health = 1, 2, 1, 1
+		check(KingdomSim.LowRoof(server, house) ~= nil, `{name}: the ceiling is too low for that house`)
+		serve()
+		local more = find("^/Panel/Done$") or find("^/Panel/Cards/Close$")
+		if more then
+			Stub.Tap(more.Object)
+			frames(3)
+		end
+		press("^/Tools/Place$")
+		tap("Chest2", house.Plot)
+		check(find("/Building/Rise$") ~= nil, `{name}: its card has a key for that`)
+		local from = #Play.Calls()
+		press("/Building/Rise$")
+		local sent = nil
+		for index = from + 1, #Play.Calls() do
+			local call = Play.Calls()[index]
+			if call.Name == "Carve" then
+				sent = call
+			end
+		end
+		check(
+			sent ~= nil and sent[1] == "Chest" and sent[2] == "Raise",
+			`{name}: the chest's ceiling is raised: {sent and sent[1]}`
+		)
+		serve() -- the server's word comes while that is on its way
+		server.Land.Chest.Rock, house.Rise, house.Level = whole, 0, 1
+		press("/Building/Close$")
+		serve()
+	end
 	-- What is cleared: the road first, the floor under it with a second stroke
 	press("^/Tools/Clear$")
 	press("^/Whole$")

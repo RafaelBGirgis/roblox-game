@@ -161,6 +161,41 @@ function CityCarve.Room(
 	return if #dig > 0 then "Dig" else "Roof", waits
 end
 
+-- What is to be done about the ceiling over a building that wants its next level, on a cavern's own ground or on a floor above
+-- it: the cavern whose ceiling can be raised for it, and whether people are to do that already. nil when raising doesn't
+-- help, such as under another floor.
+function CityCarve.Lifting(
+	state: State,
+	id: GridId,
+	kind: string,
+	plot: number,
+	turn: number,
+	level: number
+): (GridId?, boolean)
+	local cavern = Carve.CavernOf(id)
+	local why, wanted = Carve.TooLow(id, state.Land[id], kind, level, plot, turn, state)
+	if cavern == nil or why == nil then
+		return nil, false
+	end
+	local rock = Carve.Rock(cavern, state.Land[cavern])
+	local cells = Grid.Footprint(id, kind, plot, turn)
+	if why ~= Carve.RaiseFirst(Carve.Lowest(cavern, rock, cells), wanted) then
+		return nil, false
+	end
+	local waiting: { [number]: boolean } = {}
+	for _, nook in if state.Raising then state.Raising[cavern] or {} else {} do
+		waiting[nook] = true
+	end
+	for _, cell in cells do
+		for _, nook in { Carve.NooksOf(cavern, cell) } do
+			if Carve.LevelAt(rock, nook) < wanted and not waiting[nook] then
+				return cavern, false
+			end
+		end
+	end
+	return cavern, true
+end
+
 local function nothing(): Change
 	return { Dig = {}, NoDig = {}, Raise = {}, NoRaise = {}, Fill = {} }
 end
@@ -375,6 +410,9 @@ function CityCarve.new(actions: Actions)
 	end
 
 	function carve.Begin(id: GridId, tool: Tool, radius: number)
+		if not Carve.Is(id) then
+			return -- only a cavern has rock
+		end
 		current = { Grid = id, Tool = tool, Radius = radius, Parts = {}, Changes = {} }
 		line, tail, drawn, count, reason = {}, nil, nothing(), 0, nil
 	end
