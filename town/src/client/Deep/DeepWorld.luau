@@ -634,6 +634,19 @@ function DeepWorld.NearestVein(from: Vector3): Vector3?
 	return best
 end
 
+-- The nearest site of this kind that has not been used.
+function DeepWorld.NearestSite(kind: string, from: Vector3): Vector3?
+	local best: Vector3?, nearest = nil, math.huge
+	for _, site in sites do
+		local way = site.Middle - from
+		local far = Vector3.new(way.X, 0, way.Z).Magnitude
+		if site.Kind == kind and site.Left > 0 and far < nearest then
+			best, nearest = site.Middle, far
+		end
+	end
+	return best
+end
+
 -- Of the level that is shown; nil in the camp.
 function DeepWorld.Map(): DeepMap.Map?
 	return shownMap
@@ -673,6 +686,15 @@ local function showFloor(level: number, shown: boolean)
 	local floor = floors and floors:FindFirstChild(`Floor{level}`)
 	if floor and floor:IsA("BasePart") then
 		floor.Transparency = if shown then 0 else 1
+	elseif floors and shown then
+		-- That of a floor of the endless depths may still be on its way
+		local mine = visit
+		task.spawn(function()
+			local late = floors:WaitForChild(`Floor{level}`, 20)
+			if late and visit == mine then
+				showFloor(level, true)
+			end
+		end)
 	end
 end
 
@@ -1002,7 +1024,9 @@ function DeepWorld.Enter(level: number, map: DeepMap.Map?, left: { number }?, ho
 
 	-- Drawn plain where the sculptures had not come yet: once more as soon as they are all there
 	local sets = table.clone(DeepConfig.Sets.Always)
-	table.insert(sets, DeepConfig.Sets.Levels[level])
+	for _, set in DeepConfig.SetsOf(level) do
+		table.insert(sets, set)
+	end
 	local function missing(): boolean
 		for _, set in sets do
 			if Meshes.Find(set) == nil then

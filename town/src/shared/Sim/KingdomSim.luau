@@ -124,6 +124,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 			Mined = 0,
 			MobsBeaten = 0,
 			Deepest = 0,
+			Depth = 0,
 			Finds = 0,
 			Expeditions = 0,
 			Caravans = 0,
@@ -1046,15 +1047,22 @@ function KingdomSim.Train(state: KingdomState, kind: string): (boolean, string?)
 end
 
 -- What a golem did in the Deep: `Mined` and `MobsBeaten` since the last time, `Deepest` as the level it stands on,
--- `Finds` as a bit for everything it ever found there.
+-- `Finds` as a bit for everything it ever found there, `Depth` as the floor of the endless depths it stands on.
 function KingdomSim.CountDeep(
 	state: KingdomState,
-	counts: { Mined: number?, MobsBeaten: number?, Deepest: number?, Finds: number? }
+	counts: {
+		Mined: number?,
+		MobsBeaten: number?,
+		Deepest: number?,
+		Depth: number?,
+		Finds: number?,
+	}
 )
 	local totals = state.Totals
 	totals.Mined += math.max(0, counts.Mined or 0)
 	totals.MobsBeaten += math.max(0, counts.MobsBeaten or 0)
 	totals.Deepest = math.max(totals.Deepest, counts.Deepest or 0)
+	totals.Depth = math.max(totals.Depth or 0, counts.Depth or 0)
 	totals.Finds = bit32.bor(totals.Finds or 0, counts.Finds or 0)
 end
 

@@ -29,7 +29,8 @@ return function(h)
 	-- `skill`: how often a warning is seen in time. Returns what came home, falls, blows taken.
 	-- `hunt`: only the guardian counts, from the edge of its hollow until one of the two falls; no way back to the light.
 	-- `party`: see DeepSim.Party; the hero calls the rune as soon as a creature is near.
-	local function play(number, strength, skill, minutes, seed, hunt, party)
+	-- `finish`: on a floor of the endless depths, does what opens the shaft and stops there, or at the first fall.
+	local function play(number, strength, skill, minutes, seed, hunt, party, finish)
 		local level = DeepSim.NewLevel(number, seed, seed)
 		local dice = DeepMap.Dice(seed + 99)
 		local miner = DeepSim.NewMiner(1, power(strength), nil, party)
@@ -208,7 +209,19 @@ return function(h)
 						end
 					else
 						local best, least = nil, math.huge
-						for _, vein in level.Veins do
+						local wish = if finish then level.Goal.Kind else nil
+						for _, site in if wish == "Seals" or wish == "Waves" then level.Sites else {} do
+							if site.Kind == (if wish == "Seals" then "RuneSeal" else "RoomGuarded") then
+								local far = math.sqrt((site.X - miner.X) ^ 2 + (site.Z - miner.Z) ^ 2)
+								if far < least and (site.Left > 0 or wish == "Waves") then
+									best, least = site, far
+								end
+							end
+						end
+						if wish == "Guardian" then
+							best, least = level.Map.Arena, 0
+						end
+						for _, vein in if best then {} else level.Veins do
 							local kind = DeepConfig.Veins[vein.Kind]
 							if vein.Left > 0 and miner.Stats.PickLevel >= kind.Pick then
 								local far = math.sqrt((vein.X - miner.X) ^ 2 + (vein.Z - miner.Z) ^ 2)
@@ -242,6 +255,9 @@ return function(h)
 				end
 			end
 			if hunt and (won or falls > 0) then
+				break
+			elseif finish and (falls > 0 or DeepSim.IsGoalDone(level)) then
+				won = falls == 0
 				break
 			end
 			mostSteps = math.max(mostSteps, #level.Mobs)

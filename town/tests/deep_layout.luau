@@ -140,7 +140,7 @@ for _, size in SIZES do
 		end
 	end
 
-	for name, rows in { Anvil = 5, Lift = 6 } do
+	for name, rows in { Anvil = 5, Lift = 7 } do
 		local place = DeepLayout[name](w, h)
 		apart(`{where} {name}`, { Panel = place.Panel }, w, h)
 		check(place.RowHeight - 6 >= 43, `{where} {name}: rows of {place.RowHeight}`)
@@ -151,20 +151,27 @@ for _, size in SIZES do
 	end
 end
 
-local function stops(current, deepest, down)
+local function stops(current, deepest, down, floor)
 	local list = {}
-	for level = 0, 5 do
-		table.insert(list, DeepLayout.Stop(level, { Current = current, Deepest = deepest, CanGoDown = down }))
+	for level = 0, 6 do
+		table.insert(
+			list,
+			DeepLayout.Stop(level, { Current = current, Deepest = deepest, CanGoDown = down, Floor = floor })
+		)
 	end
 	return table.concat(list, " ")
 end
 local function same(a, b)
 	check(a == b, `lift: {a}, expected {b}`)
 end
-same(stops(0, 2, false), "Here Go Go Locked Locked Locked")
-same(stops(2, 2, false), "Go Camp Here Locked Locked Locked")
-same(stops(2, 2, true), "Go Camp Here Go Locked Locked")
-same(stops(5, 5, false), "Go Camp Camp Camp Camp Here")
+same(stops(0, 2, false), "Here Go Go Locked Locked Locked Locked")
+same(stops(2, 2, false), "Go Camp Here Locked Locked Locked Locked")
+same(stops(2, 2, true), "Go Camp Here Go Locked Locked Locked")
+same(stops(5, 5, false), "Go Camp Camp Camp Camp Here Locked")
+same(stops(5, 5, true), "Go Camp Camp Camp Camp Here Go")
+same(stops(0, 5, false, 11), "Here Go Go Go Go Go Go")
+same(stops(8, 5, false, 6), "Go Camp Camp Camp Camp Camp Here")
+same(stops(8, 5, true, 6), "Go Camp Camp Camp Camp Camp Go")
 
 -- The real view ----------------------------------------------------------------------------------------------------
 

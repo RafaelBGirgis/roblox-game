@@ -52,6 +52,23 @@ Every level has two of three, others each day (`Config/Deep/Rooms`), each in the
 They are sites like all others: `DeepConfig` adds them to every level's `Sites`, and `RunePlate` to its `Hazards`; `DeepMap` places
 them before anything else. How they look: `client/Deep/Areas/Rooms`, sculpted in `art/deep/rooms.py`.
 
+## Endless depths
+
+Below level 5 lie floors without an end, for a hero who leads a party. `DeepConfig.Levels[n]` makes floor n when somebody asks
+for it; `#DeepConfig.Levels` stays 5, so saved bits and lists keep their places. All numbers: `Config/Deep/Endless`.
+
+- `Config/Deep/Floors` mixes a floor from its number alone, the same on server and client: an area, a colour over it, a shape of
+  its ways, a twist (thick dark, a falling roof, creatures of every area...) and a goal. Neighbours never share a goal.
+- The goal opens the shaft (`DeepSim.IsGoalDone`): beat so many creatures, dig so many veins, break the rune seals, hold a coffer
+  against waves, or beat the guardian. `State.Goal` tells the clients. Might does not open a shaft here.
+- Every fifth floor (10, 15, 20...) is a landmark: two guardians. Whoever goes below one may start behind it from then on
+  (`Sim/Endless.MayStart`) and gets a lasting mark, 3% health and force in the mine (`Gear.GiftOf`).
+- Creatures get 11% tougher and hit 7% harder with every floor. Loot grows by 6% a floor, up to three times as much.
+- The record is `Totals.Depth`, the deepest floor reached. Nobody can be sent there alone: `Parties` refuses it.
+- `DeepService` lays the ground of a floor when somebody comes, and makes the floor new ten seconds after the last one left.
+- A creature of any area can stand on a floor, so ask `DeepAreas.PoseOf(kind)`, never the area of the level.
+- Level 5 has a shaft too. Only its own guardian opens it.
+
 ## What a level is made of
 
 - Mobs with habits: Shield, Splits, Bursts, Steals, Mends, Burrows. One guardian (`Boss`) waits in the arena.
@@ -82,5 +99,7 @@ them before anything else. How they look: `client/Deep/Areas/Rooms`, sculpted in
 - `lune run tests/deep_run.luau`: a whole visit with the real service, controller and drawing.
 - `lune run tests/deep_layout.luau`: the screens at eight sizes. `lune run tests/party_ui.luau`: the sheet for a party at ten.
 - `python3 tests/run.py party`: who can go, and what comes of it. `python3 tests/run.py gear`: the heroes' gear.
-  `python3 tests/run.py rooms`: the special rooms.
+  `python3 tests/run.py rooms`: the special rooms. `python3 tests/run.py endless`: the floors below level 5, and how deep
+  simulated heroes get.
 - `lune run tests/preview/deep.luau <folder>`, then `tests/preview/deep.mjs`: part counts and pictures.
+  `FLOORS=6,7,10` in front draws those floors only.

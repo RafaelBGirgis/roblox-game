@@ -17,7 +17,7 @@ export type Sheet = {
 	HeroName: Rect,
 	HeroJob: Rect?,
 	HeroText: Rect?,
-	Levels: { Rect },
+	Levels: { Rect }, -- and behind them one for the endless depths
 	Bar: Rect, -- how ready they are
 	Ready: Rect,
 	Rows: { Rect },
@@ -143,6 +143,9 @@ function PartyLayout.Sheet(
 		)
 	end
 
+	-- One key more than levels, closer together where a thumb would find them too narrow
+	local levelGap = math.min(5, (at.Levels.W - (levels + 1) * TAP) / levels)
+
 	local cards = across(at.Heroes, heroes, 5)
 	local card = cards[1]
 	local jobs = card.H >= 84
@@ -199,7 +202,7 @@ function PartyLayout.Sheet(
 		HeroName = rect(1, card.H - under, card.W - 2, 17),
 		HeroJob = if jobs then rect(1, card.H - 18, card.W - 2, 15) else nil,
 		HeroText = at.HeroText,
-		Levels = across(at.Levels, levels, 5),
+		Levels = across(at.Levels, levels + 1, levelGap),
 		Bar = rect(at.Ready.X, at.Ready.Y, at.Ready.W, 9),
 		Ready = rect(at.Ready.X, at.Ready.Y + 11, at.Ready.W, at.Ready.H - 11),
 		Rows = rows,

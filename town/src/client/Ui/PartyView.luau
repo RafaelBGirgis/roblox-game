@@ -19,12 +19,14 @@ export type Plan = {
 	HeroText: string,
 	Level: number,
 	Deepest: number,
+	Floor: number?, -- the one chosen or offered in the endless depths; nil while nobody has been there
 	Kinds: { KindRow },
 	Count: string,
 	Ready: number, -- 1 is ready
 	ReadyText: string,
 	Time: string,
 	CanGo: boolean,
+	CanSend: boolean, -- without the player
 }
 -- The page with the gear, for the hero of the plan
 export type Wardrobe = {
@@ -45,6 +47,7 @@ export type Actions = {
 	Close: () -> (),
 	Hero: (id: string) -> (),
 	Level: (level: number) -> (),
+	Floor: () -> (), -- the endless depths, or the next floor to start on there
 	People: (kind: string, change: number) -> (),
 	Lead: () -> (),
 	Send: () -> (),
@@ -176,6 +179,14 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			actions.Level(level)
 		end)
 	end
+	local floorKey = Kit.Key({
+		Name = "Floor",
+		Text = "",
+		TextSize = 17,
+		Color = Theme.Stone,
+		Radius = 11,
+		Parent = home,
+	}, actions.Floor)
 	local bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.Edge, Parent = home }, Theme.Leaf)
 	local ready = Kit.Label({
 		Name = "Ready",
@@ -225,7 +236,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 	local send = Kit.Key(
 		{ Name = "Send", Text = "Send them", TextSize = 17, Color = Theme.Leaf, Parent = home },
 		function()
-			if plan and plan.CanGo then
+			if plan and plan.CanGo and plan.CanSend then
 				actions.Send()
 			end
 		end
@@ -339,6 +350,10 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			key.SetColor(if level == now.Level then Theme.Persimmon else Theme.Stone)
 			key.SetEnabled(level <= now.Deepest)
 		end
+		local floor = now.Floor
+		floorKey.SetText(`{floor or levels + 1}+`)
+		floorKey.SetEnabled(floor ~= nil)
+		floorKey.SetColor(if floor == now.Level then Theme.Persimmon else Theme.Stone)
 		local share = math.clamp(now.Ready, 0, 1)
 		bar.Set(share, if share >= 0.95 then Theme.Leaf elseif share > 0.55 then Theme.Honey else Theme.Berry)
 		ready.Text = now.ReadyText
@@ -355,7 +370,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		end
 		count.Text = now.Count
 		lead.SetEnabled(now.CanGo)
-		send.SetEnabled(now.CanGo)
+		send.SetEnabled(now.CanGo and now.CanSend)
 		time.SetText(now.Time)
 	end
 
@@ -402,6 +417,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		for level, key in depths do
 			put(key.Root, at.Levels[level])
 		end
+		put(floorKey.Root, at.Levels[levels + 1])
 		put(bar.Root, at.Bar)
 		put(ready, at.Ready)
 		for index, row in rows do

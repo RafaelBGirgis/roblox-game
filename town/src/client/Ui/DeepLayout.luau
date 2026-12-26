@@ -1,6 +1,8 @@
 --!strict
 -- Where everything on the screens of the Deep goes, as plain numbers (see Ui/Layout), and which stops of the lift can
 -- be reached. Thumbs first: Hit, Dash and the rune sit around Roblox's jump button, the middle stays free for what bites.
+local DeepConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.DeepConfig)
+
 local CityLayout = require(script.Parent.CityLayout)
 local Layout = require(script.Parent.Layout)
 
@@ -38,10 +40,12 @@ export type Panel = {
 	KeyWidth: number,
 }
 
--- Gate: what still bars the way to the level after Deepest
-export type Ride = { Current: number, Deepest: number, CanGoDown: boolean, Gate: string? }
+-- Gate: what still bars the way to the level after Deepest. Floor: where the lift of the camp goes in the endless depths, nil
+-- while nobody has been there. All floors share one stop, the one below the last level
+export type Ride = { Current: number, Deepest: number, CanGoDown: boolean, Gate: string?, Floor: number? }
 export type Stop = "Here" | "Go" | "Locked" | "Camp" -- Camp: only from there
 
+local LAST = #DeepConfig.Levels
 local DeepLayout = {}
 
 local EDGE = 8
@@ -194,7 +198,7 @@ function DeepLayout.Anvil(w: number, h: number): Panel
 end
 
 function DeepLayout.Lift(w: number, h: number): Panel
-	return panel(w, h, 640, 58, 92, 6, 92)
+	return panel(w, h, 640, 58, 92, LAST + 2, 92)
 end
 
 -- What somebody says, where big news stands.
@@ -207,8 +211,19 @@ function DeepLayout.Shelf(w: number, h: number): Panel
 	return panel(w, h, 780, 84, 148, 5, 0)
 end
 
--- What the lift can do about a level (0 is the camp) from where it stands.
+-- What the lift can do about a level (0 is the camp, the one after the last level all floors below) from where it stands.
 function DeepLayout.Stop(level: number, ride: Ride): Stop
+	if level > LAST then
+		-- From the last level or from floor to floor by the shaft, else from the camp to where a party may start
+		if ride.CanGoDown and ride.Current >= LAST then
+			return "Go"
+		elseif ride.Current > LAST then
+			return "Here"
+		elseif ride.Floor == nil then
+			return "Locked"
+		end
+		return if ride.Current > 0 then "Camp" else "Go"
+	end
 	if level == ride.Current then
 		return "Here"
 	elseif level == 0 then

@@ -2,12 +2,14 @@
 -- Where the Deep is in the world, and how its news travels. Level 0 is the camp, whose X and Z count from its middle;
 -- those of a level count from its corner, as in Sim/DeepMap.
 local DeepConfig = require(script.Parent.Config.DeepConfig)
+local Endless = require(script.Parent.Config.Deep.Endless)
 local DeepMap = require(script.Parent.Sim.DeepMap)
 local DeepCrew = require(script.Parent.Sim.DeepCrew)
 local DeepSim = require(script.Parent.Sim.DeepSim)
 local PartyConfig = require(script.Parent.Config.PartyConfig)
 
 local RULES = DeepConfig.Rules
+local GRID = Endless.Grid
 local HALF = RULES.Cell * RULES.Size / 2
 
 -- What the DeepState remote brings, only to the player it is about. Map comes with the first state of every visit to a
@@ -25,6 +27,8 @@ export type State = {
 	Lift: string?, -- "Entry" or "Shaft" while standing in its light
 	Down: boolean,
 	Deepest: number, -- the deepest level this golem may go to
+	Depth: number, -- the deepest floor of the endless depths it has ever reached; 0 for none
+	Goal: DeepSim.Goal?, -- what opens the shaft of this floor
 	Power: { [string]: number },
 	Goods: { [string]: number }, -- in the town, for the anvil
 	Stash: { Level: number, X: number, Z: number, Seconds: number, Count: number }?,
@@ -47,7 +51,13 @@ local DeepPlace = {}
 
 -- The middle of the floor.
 function DeepPlace.Center(level: number): Vector3
-	return RULES.Origin + Vector3.new(RULES.Apart * level, 0, 0)
+	local floor = level - #DeepConfig.Levels - 1
+	if floor < 0 then
+		return RULES.Origin + Vector3.new(RULES.Apart * level, 0, 0)
+	end
+	-- The endless depths in rows behind them. Far down the rows begin again: nobody is on two floors so far apart
+	local row = floor // GRID.Across % GRID.Rows + 1
+	return RULES.Origin + Vector3.new(RULES.Apart * (floor % GRID.Across), 0, RULES.Apart * row)
 end
 
 function DeepPlace.ToWorld(level: number, x: number, z: number): Vector3

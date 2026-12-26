@@ -225,6 +225,69 @@ local FLOOR = {
 	Sight = 600,
 }
 
+-- The sculptures, in a box from -0.5 to 0.5 as the plain shapes are, then everything into files
+local function finish()
+	local meshes = {}
+	local infos = {}
+	for name in sculpted do
+		infos[name] = MeshKit.Info(name)
+	end
+	for _, list in { People, Heroes } do
+		for _, asset in list do
+			for _, piece in asset.Pieces do
+				if cityMeshes[piece.Mesh] then
+					infos[piece.Mesh] = { Set = cityMeshes[piece.Mesh], Size = piece.Size }
+				end
+			end
+		end
+	end
+	for name, info in infos do
+		local text, piece = "", 1
+		while fs.isFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`) do
+			text ..= string.match(fs.readFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`), 'return "(.-)"')
+			piece += 1
+		end
+		local made = Sculpture.Unpack(Sculpture.Decode(text))
+		local shape = { V = {}, N = {}, C = {}, T = {} }
+		for index, point in made.Points do
+			local color = made.Colors[index]
+			table.move(
+				{ point.X / info.Size.X, point.Y / info.Size.Y, point.Z / info.Size.Z },
+				1,
+				3,
+				#shape.V + 1,
+				shape.V
+			)
+			table.move({ color.R, color.G, color.B }, 1, 3, #shape.C + 1, shape.C)
+		end
+		for _, triangle in made.Triangles do
+			table.move(triangle, 1, 3, #shape.T + 1, shape.T)
+		end
+		meshes[name] = shape
+	end
+	fs.writeFile(out .. "/meshes.json", serde.encode("json", meshes))
+	fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
+end
+
+-- FLOORS=6,7,10: only pictures of these floors of the endless depths, from the lift
+local only = process.env.FLOORS
+if only then
+	for text in string.gmatch(only, "%d+") do
+		local floor = tonumber(text) :: number
+		local map = DeepMap.Make(floor, 1)
+		DeepWorld.Enter(floor, map, nil, "High")
+		local dx, dz = longest(map, map.Entry.X, map.Entry.Z)
+		local at = DeepPlace.ToWorld(floor, map.Entry.X + dx * 40, map.Entry.Z + dz * 40) - DeepPlace.Center(floor)
+		local view = behind(at, dx, dz, 42, 32)
+		view.Extra = golem(at, dx, dz)
+		capture(`floor{floor}`, DeepPlace.Center(floor), DeepConfig.Levels[floor], view)
+		print(`floor {floor}: {DeepConfig.Levels[floor].Name}, {count()} parts`)
+	end
+	DeepWorld.Clear()
+	finish()
+	process.exit(0)
+end
+
 -- Counting, with the walls of every quality checked on the way
 for _, quality in { "High", "Medium", "Low" } do
 	local texts = {}
@@ -563,39 +626,4 @@ capture("door", door, meadow, {
 	Extra = golem(near * 0.8 + Vector3.new(-14, 0, -14), -toward.X, -toward.Z),
 })
 print(`door: {count()} parts`)
-
--- The sculptures, in a box from -0.5 to 0.5 as the plain shapes are
-local meshes = {}
-local infos = {}
-for name in sculpted do
-	infos[name] = MeshKit.Info(name)
-end
-for _, list in { People, Heroes } do
-	for _, asset in list do
-		for _, piece in asset.Pieces do
-			if cityMeshes[piece.Mesh] then
-				infos[piece.Mesh] = { Set = cityMeshes[piece.Mesh], Size = piece.Size }
-			end
-		end
-	end
-end
-for name, info in infos do
-	local text, piece = "", 1
-	while fs.isFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`) do
-		text ..= string.match(fs.readFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`), 'return "(.-)"')
-		piece += 1
-	end
-	local made = Sculpture.Unpack(Sculpture.Decode(text))
-	local shape = { V = {}, N = {}, C = {}, T = {} }
-	for index, point in made.Points do
-		local color = made.Colors[index]
-		table.move({ point.X / info.Size.X, point.Y / info.Size.Y, point.Z / info.Size.Z }, 1, 3, #shape.V + 1, shape.V)
-		table.move({ color.R, color.G, color.B }, 1, 3, #shape.C + 1, shape.C)
-	end
-	for _, triangle in made.Triangles do
-		table.move(triangle, 1, 3, #shape.T + 1, shape.T)
-	end
-	meshes[name] = shape
-end
-fs.writeFile(out .. "/meshes.json", serde.encode("json", meshes))
-fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
+finish()

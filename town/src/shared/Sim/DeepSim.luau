@@ -7,6 +7,7 @@
 local DeepConfig = require(script.Parent.Parent.Config.DeepConfig)
 local DeepCrew = require(script.Parent.DeepCrew)
 local DeepMap = require(script.Parent.DeepMap)
+local Endless = require(script.Parent.Parent.Config.Deep.Endless)
 local PartyConfig = require(script.Parent.Parent.Config.PartyConfig)
 local Rooms = require(script.Parent.Parent.Config.Deep.Rooms)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
@@ -127,6 +128,7 @@ export type Mob = {
 	Turn: number, -- which attack comes next
 	Prey: { Id: number, Goods: Goods, Until: number }?, -- what it stole, and from whom
 	Guards: number?, -- the site it belongs to
+	Home: DeepMap.Spot?, -- where a guardian sleeps
 }
 
 export type Mark = {
@@ -176,6 +178,9 @@ export type Event = {
 	Level: number?, -- Found and Reward, from DeepService
 }
 
+-- What opens the shaft of a floor of the endless depths (Deep/Floors)
+export type Goal = { Kind: string, Done: number, Need: number }
+
 export type Level = {
 	Map: DeepMap.Map,
 	Number: number,
@@ -193,6 +198,7 @@ export type Level = {
 	NextId: number,
 	Dice: DeepMap.Dice,
 	BossAt: number, -- when it comes back
+	Goal: Goal?,
 }
 
 local DeepSim = {}
@@ -237,11 +243,8 @@ end
 -- Whether the shaft down from a level is open to a golem. Its guardian leaves a find, which tells who has beaten it.
 function DeepSim.IsGateOpen(number: number, finds: number, power: { [string]: number }): boolean
 	local need, boss = DeepConfig.GateMight[number], DeepConfig.Levels[number].Boss
-	if need == nil or boss == nil then
-		return true
-	end
-	local find = DeepConfig.Mobs[boss].Find
-	return find == nil or DeepSim.HasFind(finds, number, find) or DeepSim.Might(power) >= need
+	local find = if boss then DeepConfig.Mobs[boss].Find else nil
+	return find == nil or DeepSim.HasFind(finds, number, find) or (need ~= nil and DeepSim.Might(power) >= need)
 end
 
 -- `finds`: all three of a level make the golem a little stronger, in the Deep only.
@@ -391,11 +394,15 @@ function DeepSim.SetPower(miner: Miner, power: { [string]: number }, finds: numb
 	end
 end
 
+local function bossHealth(level: Level, kind: string): number
+	return DeepConfig.Levels[level.Number].BossHealth or DeepConfig.Mobs[kind].Health
+end
+
 local function newMob(level: Level, kind: string, x: number, z: number, state: any, seconds: number): Mob
 	local config = DeepConfig.Mobs[kind]
 	local plan = DeepConfig.Levels[level.Number]
 	-- The boss is made for its level already
-	local health = config.Health * (if config.Boss then 1 else plan.Tough)
+	local health = if config.Boss then bossHealth(level, kind) else config.Health * plan.Tough
 	level.NextId += 1
 	local angle = level.Dice.Range(0, math.pi * 2)
 	local mob: Mob = {
@@ -424,9 +431,13 @@ local function newMob(level: Level, kind: string, x: number, z: number, state: a
 end
 
 local function placeBoss(level: Level)
-	local arena, kind = level.Map.Arena, DeepConfig.Levels[level.Number].Boss
-	if arena and kind then
-		newMob(level, kind, arena.X, arena.Z, "Sleep", 0)
+	local arena, plan = level.Map.Arena, DeepConfig.Levels[level.Number]
+	local kinds = plan.Guardians or { plan.Boss :: any }
+	for index, kind in if arena then kinds else {} do
+		-- Two of them sleep side by side
+		local x = (arena :: DeepMap.Spot).X + (index - (#kinds + 1) / 2) * BOSS.Beside
+		local mob = newMob(level, kind, x, (arena :: DeepMap.Spot).Z, "Sleep", 0)
+		mob.Home = { X = mob.X, Z = mob.Z }
 	end
 end
 
@@ -449,8 +460,12 @@ function DeepSim.NewLevel(number: number, day: number, seed: number?): Level
 		Vents = {},
 		Fights = {},
 		Lamps = {},
+		Goal = nil,
 	}
 	local plan = DeepConfig.Levels[number]
+	if plan.Goal then
+		level.Goal = { Kind = plan.Goal.Kind, Done = 0, Need = plan.Goal.Need }
+	end
 	for index, site in map.Sites do
 		level.Sites[index] = {
 			Kind = site.Kind,
@@ -593,6 +608,21 @@ local function removeMark(level: Level, id: number)
 	end
 end
 
+-- Something was done that the goal of a floor may ask for.
+local function advance(level: Level, kind: string, x: number, z: number)
+	local goal = level.Goal
+	if goal and goal.Kind == kind and goal.Done < goal.Need then
+		goal.Done += 1
+		report(level, { Kind = "Goal", Name = kind, Amount = goal.Done, Left = goal.Need - goal.Done, X = x, Z = z })
+	end
+end
+
+-- Whether the goal of a floor is reached; the levels above have none.
+function DeepSim.IsGoalDone(level: Level): boolean
+	local goal = level.Goal
+	return goal == nil or goal.Done >= goal.Need
+end
+
 -- Moves as far as there is open ground, sliding along walls.
 local function slide(level: Level, mob: Mob, dx: number, dz: number)
 	local map = level.Map
@@ -641,13 +671,24 @@ local function face(mob: Mob, x: number, z: number)
 	end
 end
 
--- Loot goes to everyone who did a fair part of the work and is still on this level.
-local function share(level: Level, helpers: { [number]: number }, whole: number, loot: Goods, x: number, z: number)
+-- Loot goes to everyone who did a fair part of the work and is still on this level. `own`: it was theirs before, so there is
+-- not more of it on a richer floor.
+local function share(
+	level: Level,
+	helpers: { [number]: number },
+	whole: number,
+	loot: Goods,
+	x: number,
+	z: number,
+	own: boolean?
+)
+	local rich = if own then 1 else DeepConfig.Levels[level.Number].Loot or 1
 	-- One throw of the dice for all, so that friends get the same
 	local goods: Goods = {}
 	for _, good in DeepConfig.Worth do
 		local amount = loot[good]
 		if amount then
+			amount *= rich
 			local count = math.floor(amount)
 			if amount > count and level.Dice.Range(0, 1) < amount - count then
 				count += 1
@@ -752,7 +793,7 @@ local function beat(level: Level, index: number)
 	if taken then
 		-- Back to whom it belongs; if they have left, to those who caught the thief
 		local owner = if level.Miners[taken.Id] then { [taken.Id] = math.huge } else mob.Helpers
-		share(level, owner, mob.MaxHealth, taken.Goods, mob.X, mob.Z)
+		share(level, owner, mob.MaxHealth, taken.Goods, mob.X, mob.Z, true)
 	end
 	if config.Bursts then
 		announce(level, addMark(level, config.Bursts, mob.X, mob.Z, 0, 0), config.Bursts.Warning, nil)
@@ -772,8 +813,11 @@ local function beat(level: Level, index: number)
 	end
 	if config.Boss then
 		spoils(level, mob.Helpers, mob.MaxHealth, "Guardian", mob.X, mob.Z)
-		level.BossAt = level.Clock + BOSS.BackSeconds
+		if level.Goal == nil then
+			level.BossAt = level.Clock + BOSS.BackSeconds
+		end
 	end
+	advance(level, if config.Boss then "Guardian" else "Hunt", mob.X, mob.Z)
 end
 
 local function hitMob(level: Level, miner: Miner, mob: Mob, damage: number, big: boolean, dx: number, dz: number)
@@ -865,6 +909,7 @@ local function hitVein(level: Level, miner: Miner, index: number, damage: number
 		end
 		share(level, vein.Helpers, config.Toughness, config.Loot, vein.X, vein.Z)
 		vein.Helpers = {}
+		advance(level, "Dig", vein.X, vein.Z)
 	end
 end
 
@@ -999,6 +1044,9 @@ local function useSite(level: Level, site: Site, index: number, by: number)
 		spoils(level, site.Helpers, whole, "Room", site.X, site.Z)
 	end
 	found(level, site.Helpers, whole, config.Find)
+	if site.Kind == Endless.Seal then
+		advance(level, "Seals", site.X, site.Z)
+	end
 	if all then
 		local helpers: { [number]: number } = {}
 		local group: { Site } = {}
@@ -1071,6 +1119,7 @@ local function stepFights(level: Level)
 		if does.Gear then
 			spoils(level, fight.Helpers, fight.Whole, "Room", site.X, site.Z)
 		end
+		advance(level, "Waves", site.X, site.Z)
 	end
 end
 
@@ -1546,7 +1595,7 @@ end
 local function attack(level: Level, mob: Mob, target: { X: number, Z: number }, with: DeepConfig.Attack)
 	face(mob, target.X, target.Z)
 	local pace = 1
-	if mob.Kind == DeepConfig.Levels[level.Number].Boss and mob.Health < mob.MaxHealth * BOSS.Angry then
+	if DeepConfig.Mobs[mob.Kind].Boss and mob.Health < mob.MaxHealth * BOSS.Angry then
 		pace = BOSS.AngryPause
 	end
 	local like = likeOf(with)
@@ -1869,14 +1918,15 @@ local function stepBoss(level: Level, mob: Mob)
 			end
 		end
 		if near > 0 then
-			mob.MaxHealth = DeepConfig.Mobs[mob.Kind].Health * (1 + BOSS.PerHelper * (near - 1))
+			mob.MaxHealth = bossHealth(level, mob.Kind) * (1 + BOSS.PerHelper * (near - 1))
 			mob.Health = mob.MaxHealth
 			wake(level, mob, 2.2)
 		end
 	elseif mob.Lonely > BOSS.ForgetSeconds then
 		mob.State = "Sleep"
 		mob.Lonely = 0
-		mob.X, mob.Z = arena.X, arena.Z
+		local home = mob.Home or arena
+		mob.X, mob.Z = home.X, home.Z
 		mob.Health = mob.MaxHealth
 		mob.Helpers = {}
 		report(level, { Kind = "Slept", Mob = mob.Id })
@@ -1994,8 +2044,11 @@ end
 local function sendMobs(level: Level, miner: Miner, danger: number)
 	local rule = RULES.Danger
 	local room = math.min(
-		math.floor(rule.Mobs[1] + rule.Mobs[2] * danger + PartyConfig.MorePerMate * #miner.Mates + 0.5)
-			- mobsNear(level, miner),
+		math.floor(
+			(rule.Mobs[1] + rule.Mobs[2] * danger + PartyConfig.MorePerMate * #miner.Mates)
+					* (DeepConfig.Levels[level.Number].Crowd or 1)
+				+ 0.5
+		) - mobsNear(level, miner),
 		rule.Together - #level.Mobs
 	)
 	if room <= 0 then
@@ -2053,7 +2106,7 @@ local function stepMiner(level: Level, miner: Miner, dt: number)
 		report(level, { Kind = "BlessOver", For = miner.Id, Id = miner.Id })
 	end
 	local before = math.floor(DeepSim.Danger(miner))
-	miner.Out += dt
+	miner.Out += dt * (DeepConfig.Levels[level.Number].Haste or 1)
 	local danger = DeepSim.Danger(miner)
 	if math.floor(danger) > before then
 		report(level, { Kind = "Danger", For = miner.Id, Id = miner.Id, Amount = math.floor(danger) })
