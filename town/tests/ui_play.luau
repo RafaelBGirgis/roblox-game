@@ -591,10 +591,14 @@ local function playGap()
 	frames(60)
 	check(not City.IsOpen(), "the view is closed")
 	local said = textOn("TownHud", "cut off")
-	if said == nil then
-		-- The screen also looks for warnings every two real seconds, whatever this clock says. When that falls into the
-		-- minute that was skipped above, the warning counts as read and rests: then it comes back after its rest.
-		clock += Loader.Require("src/shared/Config/CityUiConfig.luau").WarnEvery + 1
+	-- The screen also looks for warnings every two real seconds, whatever this clock says. When that falls into the minute
+	-- that was skipped above, the warning counts as read and rests, or as new and not lasting yet. In the game the next look
+	-- comes two seconds later; here it is asked for, until the longest rest is over.
+	for _ = 1, 20 do
+		if said then
+			break
+		end
+		clock += 5
 		fire("TownState", server)
 		frames(5)
 		said = textOn("TownHud", "cut off")
