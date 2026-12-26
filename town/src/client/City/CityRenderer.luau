@@ -1899,7 +1899,7 @@ local function drawLinks(town: Town)
 					or not (town.Seen[config.A] or town.Seen[config.B])
 				)
 			then
-				concealed = concealed or {}
+				concealed = concealed or {};
 				(concealed :: { [string]: boolean })[link] = true
 			end
 		end
