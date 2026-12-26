@@ -12,23 +12,32 @@ function ViewMath.WalkFactor(size: Vector2, narrow: number, most: number): numbe
 	return math.clamp(narrow * size.Y / size.X, 1, most)
 end
 
--- Which way a camera looks that stands `distance` from a golem's head, `pitch` degrees above it, and sees a place over his
--- shoulder, `aside` degrees right of the middle. `place` counts from the head. For screens too narrow for both beside
--- each other.
-function ViewMath.OverShoulder(place: Vector3, distance: number, pitch: number, aside: number): Vector3
+-- Which way a camera looks that stands `distance` from a golem's head and sees a place over his shoulder, for screens too
+-- narrow for both beside each other. `place` counts from the head. Angles in degrees: the camera looks down by `pitch`,
+-- and the place is `aside` right of the middle. From there a place far off in body lengths, as for a small golem, would
+-- be near the top, under the bars. So the camera looks down less, until the place is no more than `rise` above the
+-- middle; then it is over the head and not beside it, and needs less of `aside` as well.
+function ViewMath.OverShoulder(place: Vector3, distance: number, pitch: number, aside: number, rise: number): Vector3
 	local far = math.sqrt(place.X * place.X + place.Z * place.Z)
 	if far < 1 then
 		return Vector3.new(0, 0, -1)
 	end
-	local cos, sin = math.cos(math.rad(pitch)), math.sin(math.rad(pitch))
-	local turn = 0
-	for _ = 1, 4 do -- how deep the place lies in the picture depends on the turn, a little
-		local depth = distance + far * math.cos(turn) * cos - place.Y * sin
-		turn = math.asin(math.clamp(math.tan(math.rad(aside)) * depth / far, 0, 1))
+	local most = math.rad(pitch)
+	local high = math.tan(math.rad(rise))
+	local down, turn = most, 0
+	for _ = 1, 8 do -- the two depend on each other, a little
+		local ahead = far * math.cos(turn)
+		-- The pitch at which the place is exactly `rise` above the middle: a * sin - b * cos = high * distance
+		local a, b = ahead + high * place.Y, high * ahead - place.Y
+		local share = high * distance / math.sqrt(a * a + b * b)
+		down = if share < 1 then math.clamp(math.asin(share) + math.atan2(b, a), 0, most) else most
+		local depth = distance + ahead * math.cos(down) - place.Y * math.sin(down)
+		local side = math.rad(aside) * down / most
+		turn = math.asin(math.clamp(math.tan(side) * depth / far, 0, 1))
 	end
 	local x, z = place.X / far, place.Z / far
-	local a, b = math.cos(turn), math.sin(turn)
-	return Vector3.new((x * a + z * b) * cos, -sin, (z * a - x * b) * cos)
+	local a, b, flat = math.cos(turn), math.sin(turn), math.cos(down)
+	return Vector3.new((x * a + z * b) * flat, -math.sin(down), (z * a - x * b) * flat)
 end
 
 -- How far away the camera must stand for every point to land inside the free part of the screen.

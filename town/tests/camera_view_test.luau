@@ -723,26 +723,36 @@ return function(h)
 					-- The head is about 4.5 above the ground for each unit of scale
 					local at = v(math.cos(angle) * far, -4.5 * scale, math.sin(angle) * far)
 					local distance = UiConfig.WalkDistance * scale * factor
-					local look = ViewMath.OverShoulder(at, distance, UiConfig.ArrivePitch, UiConfig.ArriveAside)
+					local look = ViewMath.OverShoulder(
+						at,
+						distance,
+						UiConfig.ArrivePitch,
+						UiConfig.ArriveAside,
+						UiConfig.ArriveRise
+					)
 					check(math.abs(look.Magnitude - 1) < 1e-6, `{id}: not a direction`)
 					local camera = CFrame.lookAt(look * -distance, v())
 					local away = at - camera.Position
 					local depth = away:Dot(camera.LookVector)
 					local x, y = away:Dot(camera.RightVector) / depth, away:Dot(camera.UpVector) / depth
 					local name = `{id} at size {scale}`
-					check(
-						math.abs(math.deg(math.atan(x)) - UiConfig.ArriveAside) < 0.5,
-						`{name}: not Aside to the right`
-					)
+					local aside, rise = math.deg(math.atan(x)), math.deg(math.atan(y))
+					check(aside > 2 and aside < UiConfig.ArriveAside + 0.1, `{name}: {aside} degrees to the right`)
 					check(x < wide * 0.6, `{name}: too near the edge of the screen`)
-					check(y > 0 and y < tall * 0.6, `{name}: not in the upper half of the screen ({y})`)
+					-- The bars and the request card reach 29 % down
+					local row = 50 - 50 * y / tall
+					check(row > 35 and row < 55, `{name}: {row} % down the screen`)
+					if rise < UiConfig.ArriveRise - 0.1 then -- beside the head: he needs all of the room
+						check(math.abs(aside - UiConfig.ArriveAside) < 0.1, `{name}: {aside} degrees, behind the head`)
+					end
 					count += 1
 				end
 			end
 		end
 		check(count >= 35 * 24, "places are missing")
 		-- A place right under the golem has no direction, and must not break the camera
-		local under = ViewMath.OverShoulder(v(0, -9, 0), 50, UiConfig.ArrivePitch, UiConfig.ArriveAside)
+		local under =
+			ViewMath.OverShoulder(v(0, -9, 0), 50, UiConfig.ArrivePitch, UiConfig.ArriveAside, UiConfig.ArriveRise)
 		check(under.Magnitude == 1, "not a direction over the place itself")
 	end)
 end

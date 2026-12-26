@@ -101,6 +101,7 @@ local UiConfig = {
 	-- its shoulder: degrees, and Aside to the right of the middle
 	ArrivePitch = 45,
 	ArriveAside = 8,
+	ArriveRise = 8, -- the place is at most this far above the middle: 40 % from the top, below the bars; Pitch gives way
 	ArriveReach = 500, -- studs: a place further away than this is not what the golem came to
 
 	-- Shake: share of the camera's distance at strength 1. Kept tiny: 0.012 is about 7 pixels on a screen 780 high.

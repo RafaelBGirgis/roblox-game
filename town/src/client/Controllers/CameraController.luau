@@ -507,7 +507,13 @@ local function stepArrival(camera: Camera)
 	local direction = (flatFacing(root).LookVector - Vector3.new(0, 0.35, 0)).Unit
 	local place = bound
 	if place and walkFactor > 1 and (place - head).Magnitude < UiConfig.ArriveReach then
-		direction = ViewMath.OverShoulder(place - head, distance, UiConfig.ArrivePitch, UiConfig.ArriveAside)
+		direction = ViewMath.OverShoulder(
+			place - head,
+			distance,
+			UiConfig.ArrivePitch,
+			UiConfig.ArriveAside,
+			UiConfig.ArriveRise
+		)
 	end
 	camera.CFrame = CFrame.lookAt(head - direction * distance, head)
 end
