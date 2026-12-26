@@ -26,6 +26,16 @@ function Rules.Casts(level: string, longest: number): boolean
 	return longest >= (DetailConfig.ShadowFrom[level] or 0)
 end
 
+-- Whether the server gives scenery of this size its mesh for a player so far away (Shared/Models): all of it near by, and what
+-- is drawn on Medium
+function Rules.Dresses(distance: number, longest: number): boolean
+	if distance <= DetailConfig.DressNear then
+		return true
+	end
+	return distance <= DetailConfig.DressFar
+		and distance <= Rules.Reach(longest, Rules.FactorOf(DetailConfig.Degrees.Medium))
+end
+
 -- The factor for a quality of Ui/Settings; phones are one step lower.
 function Rules.Factor(quality: string, touch: boolean): number
 	local level = if touch then DetailConfig.TouchStep[quality] or quality else quality

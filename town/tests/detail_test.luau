@@ -34,6 +34,24 @@ return function(h)
 		check(Config.Degrees.Auto == Config.Degrees.High, "Auto is High")
 	end)
 
+	h.test("the server dresses all that is near, and far away what Medium draws", function()
+		check(Rules.Dresses(0, 0.1) and Rules.Dresses(Config.DressNear, 0.1), "near by even the smallest")
+		check(not Rules.Dresses(Config.DressNear + 1, 0.1), "but not far away")
+		check(
+			Rules.Dresses(Config.DressFar, 200) and not Rules.Dresses(Config.DressFar + 1, 200),
+			"as far as streaming"
+		)
+		local factor = Rules.FactorOf(Config.Degrees.Medium)
+		for _, longest in { 0.5, 2, 9, 40, 300 } do
+			for distance = 1, Config.DressFar, 13 do
+				check(
+					Rules.Hides(true, distance, longest, factor) or Rules.Dresses(distance, longest),
+					`{longest} is bare at {distance}`
+				)
+			end
+		end
+	end)
+
 	h.test("Auto goes by what the device manages", function()
 		expect(Rules.Level("Auto", "Low", true), "Low")
 		expect(Rules.Level("Auto", "Medium", true), "Medium")

@@ -210,12 +210,14 @@ Measured in Studio on the Mac, one player, no phone (2026-12-25):
 - **First look.** On Windows a shape holds the picture up the first time it comes into the world, by the log also when the camera looks away
   (Rafael's PC, Studio 0.751: 13 to 33 frames a second while the land's shapes came in one after the other, for 40 seconds). Making
   shapes costs little there. The Mac shows nothing of it, so never call a start smooth because the Mac is. So:
-  - A set that reaches a client goes to `Reveal.Arrive` first, which puts all its new shapes into the world in one frame, together
-    with other sets that arrive then. `Meshes.Find`, `Get` and `When` know the set only after that. City sets are let through at
-    once in a small town, which needs few of their shapes.
-  - The server dresses the land with all its meshes at once when the last one is made (`Models.HoldLand`, `HeadStart` and `HoldMost`
-    in LoadingConfig).
-  - `LoadingController` keeps its cover, and the drawn picture turned to the sky, until the land stands.
+  - It costs about 0.1 s for each shape, however many come in one frame (Rafael's PC, build e2984b9: 8 to 26 frames a second for
+    60 seconds while about 530 shapes came in). Grouping them gains nothing, so the only way is to bring in fewer.
+  - The server gives scenery its mesh only where a golem can see it (`Models.Dress`, `DetailRules.Dresses`): all of it within
+    `DressNear`, big things up to `DressFar`. Until then its invisible holder stands there. It looks again every `DressEvery`
+    seconds, begins when all of the land's meshes are made (`Models.HoldLand`, `HoldMost`), and dresses a far land before a
+    teleport shows it. What is dressed stays so.
+  - `LoadingController` keeps its cover, and the drawn picture turned to the sky, until the land around the golem is dressed and
+    30 frames in a row were quick, 40 s at most.
   - Pictures on cards are filled one shape at a time, only on cards that can be seen. Golems start in their Light meshes.
   - `RenderFidelity.Automatic` took 16 ms a shape, `Precise` 32. Every new shape costs, however few triangles it has: prefer turning,
     scaling and tinting one shape over modelling another. A new set that can be seen from the start belongs in `LoadingConfig.Far`.

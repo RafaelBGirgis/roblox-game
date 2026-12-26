@@ -60,10 +60,6 @@ end
 
 function LoadingController.Init(_, loaded: { [string]: any })
 	controllers = loaded
-	Reveal.CountWith(function(): number
-		local state = controllers.TownStore.Mine()
-		return if state and state.Buildings then #state.Buildings else 0
-	end)
 	local gui: ScreenGui = Kit.new("ScreenGui", {
 		Name = "Loading",
 		DisplayOrder = ORDER,
@@ -154,15 +150,14 @@ function LoadingController.Start()
 	local began = os.clock()
 	local lookBack = lookAtSky()
 	local full = 0
-	local stage = 0 -- making, showing, done
+	local stage, shownFrom = 0, 0 -- making, showing, done
 	local sets = #LoadingConfig.Sets + #LoadingConfig.Far
 	while true do
 		local passed = os.clock() - began
 		local mine, mineOf = own()
 		local near, far = arrived(LoadingConfig.Sets), arrived(LoadingConfig.Far)
-		local seen, seenOf = Reveal.Warmed()
-		local looks = if stage == 2 then 1 elseif seenOf == 0 then 0 else seen / seenOf
-		full = math.max(full, 0.6 * (mine + near + far) / (mineOf + sets) + 0.4 * looks) -- never back
+		local looks = if stage == 2 then 1 elseif stage == 0 then 0 else (passed - shownFrom) / LoadingConfig.LookSeconds
+		full = math.max(full, 0.6 * (mine + near + far) / (mineOf + sets) + 0.4 * math.min(looks, 1)) -- never back
 		bar.Set(full)
 		local word = math.floor(passed / LoadingConfig.WordSeconds) % #LoadingConfig.Words + 1
 		words.Text = LoadingConfig.Words[word]
@@ -173,9 +168,10 @@ function LoadingController.Start()
 			and (near == #LoadingConfig.Sets or passed > LoadingConfig.MostForWorld)
 			and ((far == #LoadingConfig.Far and Meshes.Placed()) or passed > LoadingConfig.MostForFar)
 		then
-			stage = 1
+			stage, shownFrom = 1, passed
 			task.spawn(function()
-				Reveal.Warm(began + LoadingConfig.MostForLook, LoadingConfig.Soon)
+				task.wait(LoadingConfig.LookLeast) -- the first of it is on its way from the server
+				Reveal.Settle(LoadingConfig.MostForLook - passed, LoadingConfig.LookFrames)
 				stage = 2
 			end)
 		end
@@ -184,9 +180,8 @@ function LoadingController.Start()
 		end
 		task.wait(LOOK_EVERY)
 	end
-	Reveal.Uncover()
 	lookBack()
-	Reveal.Settle(LoadingConfig.Calm)
+	Reveal.Settle(LoadingConfig.Calm, 10)
 	LoadingController.Open = false
 	bar.Set(1)
 	Kit.Tween(cover, LoadingConfig.Fade, { GroupTransparency = 1 })

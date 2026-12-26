@@ -10,6 +10,7 @@
 local RunService = game:GetService("RunService")
 
 local LoadingConfig = require(script.Parent.Config.LoadingConfig)
+local DetailRules = require(script.Parent.DetailRules)
 local Meshes = require(script.Parent.Meshes)
 
 export type Data = {
@@ -74,41 +75,81 @@ local function showPlain(holder: Part, data: Data, options: Options)
 	holder.Color = data.Color
 end
 
-local function exchange(set: string)
-	local queue = queues[set]
-	queues[set] = nil
-	for index, one in queue or {} do
-		local holder = one.Holder
-		local mesh = Meshes.Get(set, one.Name)
-		if holder.Parent and mesh then
-			-- Whoever built it may have made the holder bigger or given it another colour since
-			local part = fromMesh(mesh, Models.Data(set, one.Name), holder.CFrame, Vector3.one, one.Options)
-			part.Size = holder.Size
-			if holder.Color ~= one.Color then
-				part.Color = holder.Color :: Color3
-			end
-			part.Name = holder.Name
-			part.Transparency = one.Options.Transparency or 0
-			part.Material = holder.Material -- a rune that sleeps is no neon
-			for key, value in holder:GetAttributes() do
-				part:SetAttribute(key, value)
-			end
-			for _, child in holder:GetChildren() do
-				child.Parent = part
-			end
-			part.Parent = holder.Parent
-			holder:Destroy()
-		end
+-- The mesh takes the holder's place
+local function exchange(one: Waiting)
+	local holder = one.Holder
+	local mesh = Meshes.Get(one.Set, one.Name)
+	if holder.Parent == nil or mesh == nil then
+		return
+	end
+	-- Whoever built it may have made the holder bigger or given it another colour since
+	local part = fromMesh(mesh, Models.Data(one.Set, one.Name), holder.CFrame, Vector3.one, one.Options)
+	part.Size = holder.Size
+	if holder.Color ~= one.Color then
+		part.Color = holder.Color :: Color3
+	end
+	part.Name = holder.Name
+	part.Transparency = one.Options.Transparency or 0
+	part.Material = holder.Material -- a rune that sleeps is no neon
+	for key, value in holder:GetAttributes() do
+		part:SetAttribute(key, value)
+	end
+	for _, child in holder:GetChildren() do
+		child.Parent = part
+	end
+	part.Parent = holder.Parent
+	holder:Destroy()
+end
+
+local function exchangeAll(list: { Waiting })
+	for index, one in list do
+		exchange(one)
 		if index % BATCH == 0 then
 			task.wait()
 		end
 	end
 end
 
--- On Windows a mesh holds the picture up when it comes into the world for the first time. So the land's meshes come together,
--- once all are made and the clients have had a moment to show each of them behind the cover (client/Town/Reveal).
+-- On Windows every new mesh that comes into the world holds the picture up for about a tenth of a second (Rafael's PC), however
+-- many come together. So the land is dressed only where players can see it: big things from far away, small ones near by.
+-- What is dressed stays so. Until then its invisible holders stand there. It begins when all of the land's meshes are made,
+-- because a picture that is held up slows the making as well.
 local land: { [string]: boolean } = {}
+local bare: { Waiting } = {} -- whose meshes are made
 local released = isClient
+local eyes: () -> { Vector3 } = function()
+	return {}
+end
+
+local function longestOf(size: Vector3): number
+	return math.max(size.X, size.Y, size.Z)
+end
+
+-- Dresses what can be seen from these places. Yields.
+function Models.Dress(places: { Vector3 })
+	local due: { Waiting }, rest: { Waiting } = {}, {}
+	for _, one in bare do
+		local at, longest = one.Holder.Position, longestOf(one.Holder.Size)
+		local seen = false
+		for _, place in places do
+			local x, z = at.X - place.X, at.Z - place.Z
+			if DetailRules.Dresses(math.sqrt(x * x + z * z), longest) then
+				seen = true
+				break
+			end
+		end
+		table.insert(if seen then due else rest, one)
+	end
+	bare = rest
+	exchangeAll(due)
+end
+
+local function undress(set: string)
+	for _, one in queues[set] or {} do
+		table.insert(bare, one)
+	end
+	queues[set] = nil
+end
 
 local function release()
 	if released then
@@ -117,10 +158,17 @@ local function release()
 	released = true
 	for set in land do
 		if Meshes.Find(set) then
-			exchange(set)
+			undress(set)
 		end
 	end
+	Models.Dress(eyes())
 	Meshes.SetPlaced()
+	while true do
+		task.wait(LoadingConfig.DressEvery)
+		if #bare > 0 then
+			Models.Dress(eyes())
+		end
+	end
 end
 
 local function landMade()
@@ -129,11 +177,12 @@ local function landMade()
 			return
 		end
 	end
-	task.delay(LoadingConfig.HeadStart, release)
+	task.spawn(release)
 end
 
--- For SculptService, when it starts to make them
-function Models.HoldLand()
+-- For SculptService, when it starts to make them. `from`: where players see the land from.
+function Models.HoldLand(from: () -> { Vector3 })
+	eyes = from
 	for _, sets in { LoadingConfig.Sets, LoadingConfig.Far } do
 		for _, set in sets do
 			land[set] = true
@@ -153,11 +202,18 @@ local function wait(one: Waiting)
 	end
 	queues[one.Set] = { one }
 	Meshes.When(one.Set, function()
-		if released or not land[one.Set] then
-			exchange(one.Set)
+		if not land[one.Set] then
+			local list = queues[one.Set] or {}
+			queues[one.Set] = nil
+			exchangeAll(list)
+		elseif released then
+			undress(one.Set)
 		end
 	end)
 	task.delay(PATIENCE, function()
+		if Meshes.Find(one.Set) then
+			return
+		end
 		for _, late in queues[one.Set] or {} do
 			showPlain(late.Holder, Models.Data(late.Set, late.Name), late.Options)
 			late.Color = late.Holder.Color -- not a colour somebody gave it: the mesh must not be tinted with it

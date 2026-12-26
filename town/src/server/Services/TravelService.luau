@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage.Shared
 local Body = require(Shared.Body)
 local Destinations = require(Shared.Destinations)
 local Land = require(Shared.World.Land)
+local Models = require(Shared.Models)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local Remotes = require(Shared.Remotes)
 local TravelConfig = require(Shared.Config.TravelConfig)
@@ -176,6 +177,7 @@ local function travel(player: Player, id: string): boolean
 	table.insert(reserved, place)
 	Remotes.FireClient("Travelled", player, "Go", id)
 	task.wait(TravelConfig.FadeSeconds)
+	Models.Dress({ spot.Position }) -- while the picture is dark
 	-- The land there first, or the golem would fall through it on the player's own machine
 	pcall(function()
 		player:RequestStreamAroundAsync(spot.Position, TravelConfig.StreamSeconds)
