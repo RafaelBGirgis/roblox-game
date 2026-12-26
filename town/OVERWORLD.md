@@ -13,6 +13,13 @@ are the little kingdoms and the stair to the Deep. Each opens by going there onc
 `TravelService` decides and finds dry, free ground beside the place in the same region; how close counts as found is `TravelConfig.SiteReach`.
 A new kind of place needs only an entry in Destinations.
 
+**Walking by itself.** The map's Walk key sends the golem to a place or to any spot touched on the map, found or not.
+`WalkService` finds the way (`World/WalkRoute`: roads and bridges first, round cliffs, water, walls and other golems, never into
+mist that is still shut), because only the server holds everything solid; `WalkController` walks it by telling `HeftController.Steer`
+where to go. The player's own hand, a fight or a teleport ends the walk; while the player builds, the golem sits and the walk waits.
+Where a new place stands is in `World/WalkTargets`, all numbers in `Config/WalkConfig`. `tests/walk_ways` walks to every place, so run
+it after changing land, roads or anything solid.
+
 - `Config/RegionConfig`: regions, coast, peaks, rivers, roads. `Config/WorldConfig`: gather places, clouds, lake, mountain.
   `Config/DiscoveryConfig`: places to find, each with the region that builds it. Positions are on the ground; the land is flattened there.
 - `Shared/World/Land` (pure): `HeightAt(x, z)`, `StandAt(x, z)` (where feet go: the Terrain shows `HeightAt` up to 2 studs higher, see `WorldConfig.TerrainLift`; for what client code stands on the ground), `SlopeAt`, `GroundAt`, `RegionAt`, `RoadAt` (studs to a road's edge), `WaterAt`, `IsInside`, `WayAt` (see the end).

@@ -38,7 +38,9 @@ export type Sign = {
 export type Glow = { Name: string, At: Layout.Rect, Look: "Moment" | "Next" | "Chosen" }
 export type Walker = { Id: number, Name: string, X: number, Y: number, Look: "Me" | "Player", Turn: number }
 -- `More`: what the key that turns the card's pages says, when there are more
-export type Card = { Name: string, Text: string, Go: string?, CanGo: boolean, More: string? }
+-- `Walk`: what the key that sets the golem walking says, or stops it
+export type Card = { Name: string, Text: string, Go: string?, CanGo: boolean, More: string?, Walk: string? }
+export type Dot = { X: number, Y: number, Along: number }
 export type Tone = "Info" | "Good" | "Bad"
 export type Actions = {
 	Close: () -> (),
@@ -46,6 +48,7 @@ export type Actions = {
 	Sign: (id: string) -> (), -- a sign chosen with a gamepad
 	Look: (x: number, y: number) -> (), -- a tap beside the stones, in shares of the map
 	Go: () -> (),
+	Walk: () -> (),
 	More: () -> (), -- the next page of the card
 }
 
@@ -138,6 +141,7 @@ function MapView.new(root: Frame, actions: Actions)
 	end
 	local land, lines, glowLayer = layer("Land", 1), layer("Lines", 2), layer("Glows", 3)
 	local signLayer, stoneLayer, walkers = layer("Signs", 4), layer("Stones", 5), layer("Walkers", 6)
+	local wayLayer = layer("Way", 4) -- after the signs' layer, so over them
 
 	-- Beside the title: gold stars, and what goes on in the world
 	local starBox = Kit.Box({ Name = "Stars", Parent = panel })
@@ -190,6 +194,9 @@ function MapView.new(root: Frame, actions: Actions)
 	local more =
 		Kit.Key({ Name = "More", Text = "More", TextSize = 16, Color = Theme.Sky, Parent = card }, actions.More)
 	more.Root.Visible = false
+	local walk =
+		Kit.Key({ Name = "Walk", Text = "Walk", TextSize = 20, Color = Theme.Leaf, Parent = card }, actions.Walk)
+	walk.Root.Visible = false
 
 	-- The land ---------------------------------------------------------------------------------------------------------
 
@@ -582,14 +589,75 @@ function MapView.new(root: Frame, actions: Actions)
 		end
 	end
 
+	-- The way of a golem that walks by itself: dots on the land, gone when they are behind it. `flag`: where it goes, or the
+	-- spot that was tapped.
+	local dots: { { Along: number, Frame: Frame } } = {}
+	local dotted: { Dot }? = nil
+	local pin: Frame? = nil
+	function view.SetWay(list: { Dot }, along: number)
+		if list ~= dotted then
+			dotted = list
+			for _, dot in dots do
+				dot.Frame:Destroy()
+			end
+			table.clear(dots)
+			for _, dot in list do
+				local frame = round(wayLayer, "Dot", 5, Theme.Persimmon)
+				frame.Position = UDim2.fromScale(dot.X, dot.Y)
+				Kit.Stroke(frame, Theme.OnColor, 1)
+				table.insert(dots, { Along = dot.Along, Frame = frame })
+			end
+		end
+		for _, dot in dots do
+			dot.Frame.Visible = dot.Along > along
+		end
+	end
+	function view.SetFlag(flag: { X: number, Y: number }?)
+		if flag == nil then
+			if pin then
+				pin.Visible = false
+			end
+			return
+		end
+		local mark = pin
+		if mark == nil then
+			local new = round(wayLayer, "Flag", 16, Theme.Persimmon)
+			Kit.Stroke(new, Theme.OnColor, 3)
+			local heart = round(new, "Heart", 6, Theme.OnColor)
+			heart.Position = UDim2.fromScale(0.5, 0.5)
+			new.ZIndex = 2
+			pin, mark = new, new
+		end
+		local shown = mark :: Frame
+		shown.Position = UDim2.fromScale(flag.X, flag.Y)
+		shown.Visible = true
+	end
+
 	-- The sheet ----------------------------------------------------------------------------------------------------------
 
-	local hasGo, hasMore = false, false
+	local hasGo, hasMore, hasWalk = false, false, false
 	local function placeCard()
 		local now = sheet
 		if now then
+			-- Side by side: at once, on foot, more to read
+			local shown: { Kit.Key } = {}
+			for _, entry in { { go, hasGo }, { walk, hasWalk }, { more, hasMore } } :: { { any } } do
+				if entry[2] then
+					table.insert(shown, entry[1])
+				end
+			end
+			for index, where in MapLayout.Keys(now, #shown) do
+				local key = shown[index]
+				if key then
+					Layout.Place(key.Root, where)
+					local label = key.Label
+					if label then
+						label.TextSize = if where.W < 74 then 14 elseif key == more then 16 else 20
+					end
+				end
+			end
 			local text = table.clone(now.CardText)
-			if not (hasGo or hasMore) then
+			if #shown == 0 then
 				text.H += now.Go.H + 6
 			end
 			Layout.Place(cardText, text)
@@ -666,8 +734,6 @@ function MapView.new(root: Frame, actions: Actions)
 		Layout.Place(close.Root, now.Close)
 		Layout.Place(card, now.Card)
 		Layout.Place(cardName, now.CardName)
-		Layout.Place(go.Root, if hasMore then now.GoPart else now.Go)
-		Layout.Place(more.Root, if hasGo then now.MorePart else now.Go)
 		Layout.Place(starBox, now.Stars)
 		Layout.Place(banner, now.Moment)
 		banner.Visible = banner.Visible and now.Moment.H > 0
@@ -692,6 +758,12 @@ function MapView.new(root: Frame, actions: Actions)
 		cardText.Text = new.Text
 		hasGo = new.Go ~= nil
 		hasMore = new.More ~= nil
+		hasWalk = new.Walk ~= nil
+		walk.Root.Visible = hasWalk
+		if new.Walk then
+			walk.SetText(new.Walk)
+			walk.SetColor(if new.Walk == "Stop" then Theme.Persimmon else Theme.Leaf)
+		end
 		go.Root.Visible = hasGo
 		more.Root.Visible = hasMore
 		if hasMore then
@@ -700,11 +772,6 @@ function MapView.new(root: Frame, actions: Actions)
 		if new.Go then
 			go.SetText(new.Go)
 			go.SetEnabled(new.CanGo)
-		end
-		local now = sheet
-		if now then
-			Layout.Place(go.Root, if hasMore then now.GoPart else now.Go)
-			Layout.Place(more.Root, if hasGo then now.MorePart else now.Go)
 		end
 		placeCard()
 		if chosen ~= stone then
@@ -717,6 +784,8 @@ function MapView.new(root: Frame, actions: Actions)
 	function view.First(stone: string?): GuiObject
 		if hasGo then
 			return go.Root
+		elseif hasWalk then
+			return walk.Root
 		elseif hasMore then
 			return more.Root
 		elseif stone and buttons[stone] then

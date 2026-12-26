@@ -120,6 +120,12 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- How that goes: "Go", soon the golem jumps; "There", it stands beside the stone; "Stay", it did not work out.
 	-- (step: string, id: string)
 	Travelled = { Kind = "Event", Direction = "ToClient" },
+	-- Look for the way to a spot, for a golem that walks there by itself. (ask: number, sent back with the answer; x: number,
+	-- z: number; again: boolean, it got stuck on the last one)
+	WalkTo = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	-- (ask: number, way: { number }?, x and z in turn (WalkRoute.Pack), nil when there is none; text: string?, why, or that it
+	-- ends short of the spot)
+	WalkWay = { Kind = "Event", Direction = "ToClient" },
 	-- A deed in the overworld, sent when something changes. (id: string, a key of DeedConfig.Deeds; step: number;
 	-- share: number, 0..1 of that step; state: "Going" | "Done" | "Dropped" | "Resting"; seconds: number, left for this step, or for the rest)
 	Deed = { Kind = "Event", Direction = "ToClient" },

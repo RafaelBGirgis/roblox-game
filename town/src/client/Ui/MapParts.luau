@@ -86,6 +86,9 @@ function MapParts.Region(root: Frame)
 		width = where.W
 		Layout.Place(box, where)
 	end
+	function region.IsShown(): boolean
+		return box.Visible
+	end
 	function region.Hide()
 		shown += 1
 		box.Visible = false
@@ -110,6 +113,54 @@ function MapParts.Region(root: Frame)
 		end
 	end
 	return region
+end
+
+-- Where the golem walks by itself, how long it still takes, and the key that stops it.
+function MapParts.Walk(root: Frame, onStop: () -> ())
+	local note =
+		Kit.Panel({ Name = "Walk", Piece = "Note", BackgroundColor3 = Theme.Paper, Visible = false, Parent = root })
+	local name = Kit.Label({
+		Name = "Name",
+		Heading = true,
+		TextSize = 15,
+		TextColor3 = Theme.Ink,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = note,
+	})
+	local time = Kit.Label({ Name = "Time", TextSize = 13, TextColor3 = Theme.Ink, Parent = note })
+	local stop =
+		Kit.Key({ Name = "Stop", Text = "Stop", TextSize = 15, Color = Theme.Persimmon, Parent = root }, onStop)
+	stop.Root.Visible = false
+	local where: Layout.Rect = { X = 0, Y = 0, W = 300, H = 52 }
+	local walk = {}
+	function walk.Apply(new: Layout.Rect)
+		where = new
+	end
+	function walk.Hide()
+		note.Visible, stop.Root.Visible = false, false
+	end
+	-- `going`: there is something to stop. Without it these are the last words about a walk.
+	function walk.Show(title: string, left: string, going: boolean)
+		local narrow = where.W < 220
+		local key = if going then 62 else 0
+		note.Visible = not (narrow and going)
+		stop.Root.Visible = going
+		if narrow and going then
+			Layout.Place(stop.Root, where)
+			stop.SetText(`Stop\n{left}`)
+			return
+		end
+		Layout.Place(note, where)
+		Layout.Place(stop.Root, { X = where.X + where.W - key - 5, Y = where.Y + 4, W = key, H = 45 })
+		stop.SetText("Stop")
+		name.Text, time.Text = title, left
+		name.TextWrapped = left == ""
+		name.TextSize = if narrow then 12 else 15
+		local width = where.W - 20 - (if going then key + 4 else 0)
+		Layout.Place(name, { X = 12, Y = if left == "" then 4 else 6, W = width, H = if left == "" then 44 else 20 })
+		Layout.Place(time, { X = 12, Y = 27, W = width, H = 18 })
+	end
+	return walk
 end
 
 -- Covers the whole screen while a golem jumps from stone to stone.

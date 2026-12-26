@@ -21,6 +21,8 @@ local Trade = require(Shared.Sim.Trade)
 local TradeConfig = require(Shared.Config.TradeConfig)
 local TravelConfig = require(Shared.Config.TravelConfig)
 local Unlocks = require(Shared.Unlocks)
+local WalkRoute = require(Shared.World.WalkRoute)
+local WalkTargets = require(Shared.World.WalkTargets)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
@@ -52,6 +54,7 @@ local chosen: string? = nil -- a waystone
 local looked: string? = nil -- another sign
 local about: string? = nil -- a region
 local page = 1 -- of its card
+local spot: { number }? = nil -- x, z of the land that was tapped
 -- Deeds as this machine saw them since joining, which is as long as DeedService remembers its waits
 local seen: MapGuide.Deeds = { Going = nil, Until = {} }
 local shownSigns = "" -- what the signs were made from
@@ -113,6 +116,42 @@ end
 local function destination(): string?
 	local id = chosen or looked
 	return if id and canTravel(id) then id else nil
+end
+
+-- Where the key to walk would lead: what it is called, x and z. Not under the mist, and not out to sea.
+local function walkGoal(): (string?, number, number)
+	local state = mine()
+	local id = chosen or looked
+	local to: any = if id then WalkTargets.Of(id) elseif about then spot else nil
+	if state == nil or to == nil or controllers.WalkController == nil then
+		return nil, 0, 0
+	end
+	local over = Land.RegionAt(to[1], to[2])
+	if over == nil or not Unlocks.IsRegionOpen(state, over) then
+		return nil, 0, 0
+	end
+	local name = RegionConfig.Regions[over].Name
+	if id then
+		local place = DiscoveryConfig[id]
+		local index = tonumber(string.match(id, "^Gather(%d+)$"))
+		if place and not place.Waystone then
+			name = if isFound(id) then place.Name else "something hidden"
+		elseif index then
+			name = `the {string.lower(GoodsConfig[WorldConfig.Gathers[index].Good].Name)}`
+		elseif id == MOSS then
+			name = WorldConfig.OldMoss.Name
+		elseif Destinations.Sites[id] then
+			name = Destinations.Sites[id].Name
+		elseif DeedConfig.Deeds[id] then
+			name = DeedConfig.Deeds[id].Name
+		end
+	end
+	return name, to[1], to[2]
+end
+
+-- What the key to walk says; nil where there is none.
+local function walkKey(): string?
+	return if walkGoal() then "Walk" else nil
 end
 
 -- What goes on in the world: MomentController knows, and without it the clock that it reads itself.
@@ -331,6 +370,7 @@ local function regionCard(id: string)
 		Text = pages[page] or "",
 		CanGo = false,
 		More = if #pages > 1 then `More  {page}/{#pages}` else nil,
+		Walk = walkKey(),
 	}, nil)
 end
 
@@ -340,7 +380,7 @@ local function goKey(): (string, boolean)
 	if asked then
 		return "...", false
 	end
-	return if left > 0 then `In {math.ceil(left)} s` else "Go!", left <= 0
+	return if left > 0 then `In {math.ceil(left)} s` else "Jump", left <= 0
 end
 
 local function refreshCard()
@@ -353,17 +393,39 @@ local function refreshCard()
 				if Destinations.Sites[looked] and not isFound(looked) then
 					text ..= " Go there once, and you can travel back."
 				end
-				view.SetCard({ Name = name, Text = text, CanGo = false, More = if inRegions then ABOUT else nil }, nil)
+				local walk = walkKey()
+				view.SetCard({
+					Name = name,
+					Text = text,
+					CanGo = false,
+					More = if not inRegions then nil elseif walk then ABOUT_SHORT else ABOUT,
+					Walk = walk,
+				}, nil)
 				return
 			end
 			local go, ready = goKey()
-			view.SetCard(
-				{ Name = name, Text = text, Go = go, CanGo = ready, More = if inRegions then ABOUT_SHORT else nil },
-				nil
-			)
+			view.SetCard({
+				Name = name,
+				Text = text,
+				Go = go,
+				CanGo = ready,
+				More = if inRegions then ABOUT_SHORT else nil,
+				Walk = walkKey(),
+			}, nil)
 			return
 		elseif about then
 			regionCard(about)
+			return
+		end
+		local walker: any = controllers.WalkController
+		local walking = if walker ~= nil then walker.Now() else nil
+		if walking then
+			view.SetCard({
+				Name = `Walking to {walking.Name}`,
+				Text = `{walker.LeftText()}. Your golem goes by itself. Move it by hand, and it is yours again.`,
+				CanGo = false,
+				Walk = "Stop",
+			}, nil)
 			return
 		end
 		local any = false
@@ -373,15 +435,22 @@ local function refreshCard()
 		view.SetCard({
 			Name = "Where to?",
 			Text = if any
-				then "Choose a place that glows to travel there. Tap the land to see what a region holds."
-				else "Find a place, and you can travel back to it. Look for a tall stone with a light. Tap the land to see what a region holds.",
+				then "Tap the land or a sign, and your golem can walk there by itself. Places that glow are only a jump away."
+				else "Tap the land, and your golem can walk there by itself. Look for a tall stone with a light: once found, you can jump back to it.",
 			CanGo = false,
 		}, nil)
 		return
 	end
 	local place = DiscoveryConfig[id]
 	if not isFound(id) then
-		view.SetCard({ Name = "Not found yet", Text = place.Hint, CanGo = false, More = ABOUT }, id)
+		local walk = walkKey()
+		view.SetCard({
+			Name = "Not found yet",
+			Text = place.Hint,
+			CanGo = false,
+			More = if walk then ABOUT_SHORT else ABOUT,
+			Walk = walk,
+		}, id)
 		return
 	end
 	local go, ready = goKey()
@@ -391,6 +460,7 @@ local function refreshCard()
 		Go = go,
 		CanGo = ready,
 		More = ABOUT_SHORT,
+		Walk = walkKey(),
 	}, id)
 end
 
@@ -468,6 +538,34 @@ local function refreshWalkers()
 	view.SetWalkers(list)
 end
 
+-- The way ahead of a golem that walks by itself, and a flag at its end or at the spot that was tapped --------------------
+
+local DOT = 90 -- studs between two dots
+local dots: { MapView.Dot } = {}
+local dotted: any = nil
+local function refreshWay()
+	local walker: any = controllers.WalkController
+	local walk = if walker ~= nil then walker.Now() else nil
+	local track: WalkRoute.Track? = if walk then walk.Track else nil
+	if track ~= dotted then
+		dotted, dots = track, {}
+		if track then
+			for along = DOT / 2, track.Length - DOT / 2, DOT do
+				local x, y = MapLayout.At(WalkRoute.At(track, along))
+				table.insert(dots, { X = x, Y = y, Along = along })
+			end
+		end
+	end
+	view.SetWay(dots, if walk then walk.Along else 0)
+	local at: { number }? = if about then spot elseif walk and not (chosen or looked) then { walk.X, walk.Z } else nil
+	if at then
+		local x, y = MapLayout.At(at[1], at[2])
+		view.SetFlag({ X = x, Y = y })
+	else
+		view.SetFlag(nil)
+	end
+end
+
 -- Opening and closing ---------------------------------------------------------------------------------------------------
 
 local function focus()
@@ -484,6 +582,7 @@ local function refresh()
 	refreshMoment()
 	refreshSub()
 	refreshWalkers()
+	refreshWay()
 end
 
 local function refreshKey()
@@ -521,6 +620,11 @@ function MapController.IsOpen(): boolean
 	return open
 end
 
+-- Whether a region's name stands over the world.
+function MapController.IsSaying(): boolean
+	return region.IsShown()
+end
+
 function MapController.Close()
 	if open then
 		open = false
@@ -541,7 +645,7 @@ function MapController.Open()
 		return
 	end
 	open = true
-	chosen, looked, about, page = nil, nil, nil, 1
+	chosen, looked, about, page, spot = nil, nil, nil, 1, nil
 	region.Hide()
 	refresh()
 	view.SetOpen(true)
@@ -567,6 +671,20 @@ local function go()
 	Remotes.FireServer("Travel", id)
 	Feel.Buzz("Place")
 	refreshCard()
+end
+
+-- The key to walk, or to stop walking.
+local function walk()
+	local name, x, z = walkGoal()
+	local walker = controllers.WalkController
+	if name then
+		Feel.Buzz("Place")
+		walker.Go(name, x, z)
+		MapController.Close()
+	elseif walker and not (chosen or looked or about) then
+		walker.Stop()
+		refresh()
+	end
 end
 
 -- The jump --------------------------------------------------------------------------------------------------------------
@@ -670,10 +788,13 @@ function MapController:Init(loaded: { [string]: any })
 		Look = function(x: number, y: number)
 			chosen, looked = nil, view.SignAt(x, y)
 			local before = about
-			about = if looked then nil else Land.RegionAt(MapLayout.World(x, y))
+			local wx, wz = MapLayout.World(x, y)
+			about = if looked then nil else Land.RegionAt(wx, wz)
+			spot = { wx, wz }
 			page = if about == before then page else 1
 			refreshCard()
 			refreshMoment()
+			refreshWay()
 		end,
 		Sign = function(id: string)
 			chosen, looked, about = nil, id, nil
@@ -682,12 +803,15 @@ function MapController:Init(loaded: { [string]: any })
 			focus()
 		end,
 		Go = go,
+		Walk = walk,
 		More = function()
 			local thing = chosen or looked
 			if thing then
 				-- From a sign or a stone to all of its region
+				spot = WalkTargets.Of(thing)
 				chosen, looked, about, page = nil, nil, regionOf(thing), 0
 				refreshMoment()
+				refreshWay()
 			end
 			page += 1
 			Feel.Buzz("Place")
@@ -786,6 +910,7 @@ function MapController:Start()
 				MapController.Close()
 			else
 				refreshWalkers()
+				refreshWay()
 				if now > refreshAt then
 					refreshAt = now + 0.5
 					refresh()
