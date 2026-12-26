@@ -466,14 +466,19 @@ function DeepMobs.Crowd(from: Vector3, within: number): Vector3?
 	return if count > 0 then sum / count else nil
 end
 
--- Where the guardian is, while it is awake.
-function DeepMobs.Guardian(): Vector3?
+-- Where the guardian is that is awake, the nearest one if there are two.
+function DeepMobs.Guardian(from: Vector3): Vector3?
+	local best: Vector3?, nearest = nil, math.huge
 	for _, mob in shown do
 		if DeepConfig.Mobs[mob.Kind].Boss and mob.State ~= "Sleep" then
-			return DeepPlace.ToWorld(level, mob.X, mob.Z)
+			local at = DeepPlace.ToWorld(level, mob.X, mob.Z)
+			local far = (at - from).Magnitude
+			if far < nearest then
+				best, nearest = at, far
+			end
 		end
 	end
-	return nil
+	return best
 end
 
 -- Name and health of the boss, while it is awake.

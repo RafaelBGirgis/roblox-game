@@ -852,7 +852,8 @@ local function toShaft()
 	for _ = 1, 90 do
 		here.Mobs = {}
 		for _, miner in here.Miners do
-			miner.Health, miner.NextFall = miner.Stats.Health, math.huge -- one rock is enough for a beginner down here
+			miner.Health = miner.Stats.Health
+			miner.SafeUntil = here.Clock + 1.5 -- one trap is enough for a beginner down here
 		end
 		goTo(shaft.X, shaft.Z, 6, 1)
 	end

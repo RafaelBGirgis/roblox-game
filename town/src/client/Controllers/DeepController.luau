@@ -170,7 +170,7 @@ local function tellWhere(from: Vector3)
 	local way = if vein then flat(vein - from) else nil
 	local far = if way then way.Magnitude else math.huge
 	local now = os.clock()
-	if DeepMobs.Nearest(from, RULES.Hit.Reach) or far < RULES.Hit.Reach + 12 then
+	if DeepMobs.Guardian(from) or DeepMobs.Nearest(from, RULES.Hit.Reach) or far < RULES.Hit.Reach + 12 then
 		misses = 0
 		return
 	end
@@ -766,7 +766,7 @@ local function step(dt: number)
 	local feet = if at then Vector3.new(at.X, DeepPlace.ToWorld(number, 0, 0).Y, at.Z) else nil
 	DeepCamera.Step(dt, feet, {
 		Lean = if feet and number > 0 then DeepMobs.Crowd(feet, Feel.Camera.Fight.Within) else nil,
-		Guardian = if number > 0 then DeepMobs.Guardian() else nil,
+		Guardian = if feet and number > 0 then DeepMobs.Guardian(feet) else nil,
 	})
 	DeepLight.Step(host())
 	DeepWorld.Step(dt, feet)
