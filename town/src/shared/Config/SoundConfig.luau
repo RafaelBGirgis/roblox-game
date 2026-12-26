@@ -174,6 +174,15 @@ local SoundConfig: { [string]: SoundDef } = {
 		Vary = 0.06,
 		Rest = 0.1,
 	},
+	-- After the step of a big golem
+	StepCrumbs = {
+		Layers = {
+			{ Id = BOULDER, Volume = 0.07, Speed = 0.5 },
+			{ Id = RUBBLE, Volume = 0.16, Speed = 0.9, Delay = 0.12 },
+		},
+		Vary = 0.08,
+		Rest = 0.2,
+	},
 	StepSoft = {
 		Layers = {
 			{ Id = PEBBLE, Or = PEBBLES, Volume = 0.12, Speed = 0.48 },

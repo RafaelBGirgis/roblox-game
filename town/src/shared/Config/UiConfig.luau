@@ -105,6 +105,9 @@ local UiConfig = {
 	-- The camera's push for big moments: share of its distance at strength 1
 	KickShare = 0.06,
 	KickSeconds = 0.5,
+	-- The picture drops as something heavy comes down, and rises again: share of the camera's distance at strength 1
+	ThudShare = 0.011,
+	ThudSeconds = 0.42,
 
 	-- HUD
 	RateSmoothing = 0.35, -- 0..1, how fast the "+1.2/s" follows new numbers
