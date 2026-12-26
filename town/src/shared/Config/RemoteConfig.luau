@@ -115,7 +115,7 @@ local definitions: { [string]: RemoteDefinition } = {
 	SettleCliff = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- Let the heart grow by one level; it needs heart shards from the caves and goods (INNER.md). No arguments.
 	GrowHeart = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
-	-- Travel to a waystone that was found. (id: string, a key of DiscoveryConfig)
+	-- Travel to a place that was found. (id: string, a key of Destinations.Places)
 	Travel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- How that goes: "Go", soon the golem jumps; "There", it stands beside the stone; "Stay", it did not work out.
 	-- (step: string, id: string)

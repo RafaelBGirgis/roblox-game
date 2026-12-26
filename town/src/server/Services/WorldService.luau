@@ -5,6 +5,7 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Destinations = require(ReplicatedStorage.Shared.Destinations)
 local DiscoveryConfig = require(ReplicatedStorage.Shared.Config.DiscoveryConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local Land = require(ReplicatedStorage.Shared.World.Land)
@@ -162,13 +163,13 @@ function WorldService:RegionAt(position: Vector3): RegionConfig.RegionId?
 	return Land.RegionAt(position.X, position.Z)
 end
 
--- Key of DiscoveryConfig for the place this position is at, if it can be found now.
+-- Key of DiscoveryConfig for the place this position is at, if it can be found now, or else the site there (Destinations).
 function WorldService:DiscoveryAt(position: Vector3): string?
 	local id = Layout.DiscoveryAt(position)
 	if id and DiscoveryConfig[id].NightOnly and not WorldService:IsNight() then
 		return nil
 	end
-	return id
+	return id or Destinations.SiteAt(position)
 end
 
 -- Where fighter `index` (1..8, counting round after that) starts on Battle Isle. The position is on the ground: give

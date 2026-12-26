@@ -57,7 +57,7 @@ function FoundWords.Discovery(id: string): Found?
 		}
 	end
 	return {
-		Over = "A hidden place!",
+		Over = "New place on your map!",
 		Title = place.Name,
 		Sub = place.Story,
 		Icon = icon,

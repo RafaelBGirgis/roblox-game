@@ -1109,7 +1109,7 @@ return function(h)
 				if bot.Place == "Run" then
 					s.Speed, bot.Still = 0.9, 0
 				elseif distance > 20 then
-					local step = math.min(distance, WorldConfig.RunSpeed * 0.75 * DT)
+					local step = math.min(distance, WorldConfig.RunSpeed * WorldConfig.StrollShare * 0.75 * DT)
 					bot.X += dx / distance * step
 					bot.Z += dz / distance * step
 					bot.Think += DT

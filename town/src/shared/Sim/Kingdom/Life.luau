@@ -4,6 +4,7 @@
 local Carve = require(script.Parent.Parent.Parent.Carve)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
+local Destinations = require(script.Parent.Parent.Parent.Destinations)
 local DiscoveryConfig = require(script.Parent.Parent.Parent.Config.DiscoveryConfig)
 local Economy = require(script.Parent.Economy)
 local GolemConfig = require(script.Parent.Parent.Parent.Config.GolemConfig)
@@ -480,6 +481,13 @@ function Life.Explore(state: KingdomState, memory: Core.Memory, sensors: Sensors
 		Core.Legend(state, discovery.Story)
 		table.insert(events, { Kind = "Discovery", Id = place, Text = discovery.Story })
 	end
+	local site = if place then Destinations.Sites[place] else nil
+	if place and site and not state.Discoveries[place] then
+		state.Discoveries[place] = true
+		if not site.Quiet then
+			table.insert(events, { Kind = "SiteFound", Id = place, Text = site.Name })
+		end
+	end
 end
 
 -- Residents and dreams -------------------------------------------------------------------------------------------
@@ -507,8 +515,8 @@ local function hasReason(state: KingdomState, resident: ResidentConfig.Resident)
 	elseif when.Kind == "Building" then
 		amount = Core.Count(state, when.Id or "")
 	elseif when.Kind == "Discovery" then
-		for _ in state.Discoveries do
-			amount += 1
+		for id in state.Discoveries do
+			amount += if DiscoveryConfig[id] then 1 else 0 -- a site is no hidden place
 		end
 	elseif when.Kind == "Quakes" then
 		amount = state.Totals.Quakes

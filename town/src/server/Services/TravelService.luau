@@ -1,17 +1,18 @@
 --!strict
--- Travelling between waystones: whoever has found one can jump to it from anywhere in the overworld. Clients only send
--- which stone; everything else is decided here, twice: when they ask, and again just before the jump.
+-- Travelling to found places: whoever has been at one (Shared/Destinations) can jump to it from anywhere in the overworld.
+-- Clients only send which; everything else is decided here, twice: when they ask, and again just before the jump.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Body = require(Shared.Body)
-local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
+local Destinations = require(Shared.Destinations)
 local Land = require(Shared.World.Land)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local Remotes = require(Shared.Remotes)
 local TravelConfig = require(Shared.Config.TravelConfig)
+local UiConfig = require(Shared.Config.UiConfig)
 local Unlocks = require(Shared.Unlocks)
 local Validate = require(Shared.Util.Validate)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -49,9 +50,9 @@ local function refusal(player: Player, id: string): string?
 	if state == nil then
 		return "Your golem is not ready yet."
 	elseif not state.Discoveries[id] then
-		return "Walk to that stone once. Then it knows you."
+		return "Walk there once. Then you can travel to it."
 	end
-	local step = Unlocks.OfRegion(DiscoveryConfig[id].Region)
+	local step = Unlocks.OfRegion(Destinations.Places[id].Region)
 	return if step then Unlocks.Refusal(state, step.Id) else nil
 end
 
@@ -100,21 +101,33 @@ local function isBlocked(at: Vector3, scale: number): boolean
 	return false
 end
 
--- Where a body of this scale arrives: beside the stone on the side of its region's middle, on dry and fairly level
--- ground, clear of `others`, facing the stone. `blocked` says no to a place for reasons of its own. nil when there is no
--- room at all.
+-- A body at `at`, turned so far to the left of `place` that the camera behind it sees the place beside its arm.
+local function lookPast(at: Vector3, place: Vector3, scale: number): CFrame
+	local x, z = place.X - at.X, place.Z - at.Z
+	local far = math.max(1, math.sqrt(x * x + z * z))
+	local aside = math.rad(TravelConfig.Aside)
+	-- The triangle of camera, body and place
+	local behind = UiConfig.WalkDistance * scale
+	local turn = aside + math.asin(math.min(1, behind * math.sin(aside) / far))
+	local cos, sin = math.cos(turn), math.sin(turn)
+	return CFrame.lookAt(at, Vector3.new(at.X + x * cos + z * sin, at.Y, at.Z + z * cos - x * sin))
+end
+
+-- Where a body of this scale arrives: beside the place on the side of its region's middle, in the same region (the next
+-- one may be shut), on dry and fairly level ground, clear of `others`, looking past the place (TravelConfig.Aside). `blocked`
+-- says no to a place for reasons of its own. nil when there is no room at all.
 function TravelService.Spot(
 	id: string,
 	scale: number,
 	others: { Standing },
 	blocked: ((at: Vector3, scale: number) -> boolean)?
 ): CFrame?
-	local stone = DiscoveryConfig[id]
-	local region = RegionConfig.Regions[stone.Region]
-	local center = stone.Position
+	local place = Destinations.Places[id]
+	local region = RegionConfig.Regions[place.Region]
+	local center = place.Position
 	local inside = math.atan2(region.Z - center.Z, region.X - center.X)
 	for ring = 0, TravelConfig.Rings - 1 do
-		local out = stone.Radius + TravelConfig.Gap * scale + ring * TravelConfig.RingStep
+		local out = place.Radius + TravelConfig.Gap * scale + ring * TravelConfig.RingStep
 		for index = 0, TravelConfig.PlacesOnRing - 1 do
 			-- 0, 1, -1, 2, -2: the best side first
 			local turn = if index % 2 == 1 then (index + 1) / 2 else -index / 2
@@ -128,20 +141,20 @@ function TravelService.Spot(
 					break
 				end
 			end
-			if not free or Land.SlopeAt(x, z) > TravelConfig.SteepMost then
+			if not free or Land.SlopeAt(x, z) > TravelConfig.SteepMost or Land.RegionAt(x, z) ~= place.Region then
 				continue
 			end
 			local height = Land.HeightAt(x, z)
 			local at = Vector3.new(x, height + TravelConfig.Lift, z)
 			if height >= WorldConfig.WaterLevel + TravelConfig.DryAbove and not (blocked and blocked(at, scale)) then
-				return CFrame.lookAt(at, Vector3.new(center.X, at.Y, center.Z))
+				return lookPast(at, center, scale)
 			end
 		end
 	end
 	return nil
 end
 
--- The jump itself. True once the golem stands at the stone.
+-- The jump itself. True once the golem stands there.
 local function travel(player: Player, id: string): boolean
 	local host: Model? = services.BodyService:GetHost(player)
 	if host == nil then
@@ -150,7 +163,7 @@ local function travel(player: Player, id: string): boolean
 	local scale = Body.Scale(host)
 	local spot = TravelService.Spot(id, scale, othersOf(player, os.clock()), isBlocked)
 	if spot == nil then
-		notify(player, "It is too crowded at that stone. Try again soon.")
+		notify(player, "It is too crowded there. Try again soon.")
 		return false
 	end
 	local place: Reserved = {
@@ -185,13 +198,11 @@ local function travel(player: Player, id: string): boolean
 end
 
 local function onTravel(player: Player, id: unknown)
-	if not Validate.String(id, 40) or not Validate.Key(id, DiscoveryConfig) then
+	if not Validate.String(id, 40) or not Validate.Key(id, Destinations.Places) then
 		return
 	end
 	local key = id :: string
-	if DiscoveryConfig[key].Waystone ~= true then
-		return
-	elseif travelling[player] then
+	if travelling[player] then
 		notify(player, "Hold tight, you are already on your way!")
 		return
 	end

@@ -129,8 +129,9 @@ local function sizeFactor(scale: number): number
 	return (scale / BASE_SCALE) ^ BodyConfig.SpeedPower
 end
 
+-- Outside fights
 local function runSpeed(scale: number): number
-	return WorldConfig.RunSpeed * sizeFactor(scale)
+	return WorldConfig.RunSpeed * WorldConfig.StrollShare * sizeFactor(scale)
 end
 
 local function standHeight(body: Body): number
@@ -153,7 +154,7 @@ local function applySpeed(body: Body)
 		* sizeFactor(body.Scale)
 		* body.Share
 		* (weights[body.Player] or 1)
-		* (if fighting[body.Player] then 1 else 1 + (runeSpeed[body.Player] or 0))
+		* (if fighting[body.Player] then 1 else WorldConfig.StrollShare * (1 + (runeSpeed[body.Player] or 0)))
 	if math.abs(body.Humanoid.WalkSpeed - speed) > 0.25 then
 		body.Humanoid.WalkSpeed = speed
 	end

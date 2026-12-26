@@ -492,8 +492,27 @@ look("TeaTable")
 tap("More")
 check(text("CardName") == "Waking Meadow", "no way from a place to its region")
 look("DeepDoor")
+check(find("TownMap", "Go") == nil and string.find(text("CardText"), "Go there once"), "a stair nobody has been to")
 tap("More")
 check(text("CardName") == "Waking Meadow", "no way from the stair to its region")
+look("HatStump")
+check(find("TownMap", "Go") == nil, "a key to a place nobody has found")
+town.Discoveries.DeepDoor, town.Discoveries.Harrowmead = true, true
+push()
+for _, id in { "TeaTable", "DeepDoor", "Harrowmead" } do
+	look(id)
+	check(find("TownMap", "Go") and find("TownMap", "More"), `{id}: found, but no key to go there`)
+end
+tap("Go")
+check(#asked == 1 and asked[1][2] == "Harrowmead", "a kingdom should be asked for")
+table.clear(asked)
+heard.Travelled("Go", "Harrowmead")
+check(find("TownTravel", "Words").Object.Text == "Off to Harrowmead...", "the curtain names another place")
+heard.Travelled("Stay", "Harrowmead")
+wait(1)
+Controller.Open()
+town.Discoveries.DeepDoor, town.Discoveries.Harrowmead = nil, nil
+push()
 tap("WayFrostcrown")
 check(text("CardName") == "Not found yet", text("CardName"))
 tap("More")
@@ -590,6 +609,10 @@ press("ButtonL1")
 check(Controller.IsOpen() and focusOf.SelectedObject.Name == "WayHome", "a gamepad needs somewhere to start")
 tap("WayElderwood")
 check(focusOf.SelectedObject.Name == "Go", "the key to go should be next")
+Stub.Tap(find("TownMap", "TeaTable").Object:FindFirstChild("SignKey"))
+check(text("CardName") == Discoveries.TeaTable.Name, "a gamepad cannot choose a found place")
+check(focusOf.SelectedObject.Name == "Go", "no key to go to a place with a gamepad")
+tap("WayElderwood")
 press("ButtonB")
 check(Controller.IsOpen() and focusOf.SelectedObject.Name == "WayElderwood", "B goes one step back")
 press("ButtonB")
@@ -796,6 +819,9 @@ for _, all in { false, true } do
 		for id in Discoveries do
 			town.Discoveries[id] = true
 		end
+		for id in Loader.Require("src/shared/Destinations.luau").Sites do
+			town.Discoveries[id] = true
+		end
 		push()
 	end
 	for _, size in SIZES do
@@ -805,6 +831,11 @@ for _, all in { false, true } do
 		most = math.max(most, inspect(name))
 		tap("WayElderwood")
 		most = math.max(most, inspect(name))
+		if all then
+			look("Harrowmead")
+			check(find("TownMap", "Go"), `{name}: no key to travel to a kingdom`)
+			most = math.max(most, inspect(name))
+		end
 		shoot(`map_{name}`, "TownMap")
 		-- A region's card, every page of it; the richest regions
 		local named = table.find({ 667, 844, 1024, 1920 }, W) ~= nil

@@ -7,6 +7,7 @@ local Carving = require(script.Parent.Carving)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
 local Inner = require(script.Parent.Parent.Parent.Inner)
+local Destinations = require(script.Parent.Parent.Parent.Destinations)
 local Digging = require(script.Parent.Digging)
 local Gear = require(script.Parent.Parent.Gear)
 local GearConfig = require(script.Parent.Parent.Parent.Config.GearConfig)
@@ -792,6 +793,9 @@ function Save.Import(state: KingdomState, data: any): boolean
 	end
 	local discoveries = asTable(saved.Discoveries)
 	for id in DiscoveryConfig do
+		state.Discoveries[id] = if discoveries[id] == true then true else nil
+	end
+	for id in Destinations.Sites do
 		state.Discoveries[id] = if discoveries[id] == true then true else nil
 	end
 	state.Helped = HamletRules.Clean(saved.Helped) -- old saves have none

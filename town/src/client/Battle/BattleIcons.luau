@@ -1,7 +1,10 @@
 --!strict
 -- Icons of the fight screen, drawn from rounded frames like Ui/Icons:
 -- { x, y, width, height, colour, corner (share of the short side), rotation? } in a 0..1 box.
-local Theme = require(script.Parent.Parent:WaitForChild("Ui").Theme)
+local Ui = script.Parent.Parent:WaitForChild("Ui")
+local Icons = require(Ui.Icons)
+local Skin = require(Ui.Skin)
+local Theme = require(Ui.Theme)
 
 type Shape = { any }
 
@@ -62,7 +65,23 @@ local shapes: { [string]: { Shape } } = {
 
 local BattleIcons = {}
 
+-- The modelled pictures (art/ui) of the same things
+local PICTURES = {
+	Heart = "Heart",
+	Shove = "Shove",
+	Stomp = "Stomp",
+	Volley = "Volley",
+	Dash = "Dash",
+	Brace = "Shield",
+	Leave = "Leave",
+}
+
 function BattleIcons.Draw(name: string, holder: Frame)
+	local picture = PICTURES[name]
+	if picture and Skin.Has("Icon", picture) then
+		Icons.Draw(holder, picture)
+		return
+	end
 	for index, shape in shapes[name] or {} do
 		local part = Instance.new("Frame")
 		part.BorderSizePixel = 0

@@ -10,7 +10,7 @@ export type Discovery = {
 	Radius: number,
 	NightOnly: boolean?,
 	Region: RegionConfig.RegionId, -- whose module in World/Regions builds it
-	-- A waystone: whoever has found it can travel to it from the map, from wherever they are
+	-- A waystone: a tall stone that stands for its region on the map
 	Waystone: boolean?,
 	-- Given by a deed (a rune, see RuneConfig) and not found by walking there: nothing stands at Position, the land is
 	-- not flattened, and the map does not show it

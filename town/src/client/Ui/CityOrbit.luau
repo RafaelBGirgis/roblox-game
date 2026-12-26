@@ -29,7 +29,12 @@ export type Screen = {
 }
 
 -- How the camera stands: degrees and body units. Yaw 0 looks from the front of the body part (-Z) to its back.
-export type Aim = { Yaw: number, Pitch: number, Distance: number, Pan: Vector2 }
+-- Rise: how much higher than Target it looks. Zooming at a place on a steep mountain needs it for a while (pin); it goes
+-- away as the view slides.
+export type Aim = { Yaw: number, Pitch: number, Distance: number, Pan: Vector2, Rise: number? }
+
+-- A place that zooming keeps at a pixel, and the goal it left: anything else that moves the view forgets it.
+export type Held = { Place: Vector3, Pixel: Vector2, Goal: Aim }
 
 export type Orbit = {
 	Id: GridId,
@@ -44,7 +49,9 @@ export type Orbit = {
 	Work: number, -- the distance to put things on cells from, and the tilt PitchFirst with it
 	-- How much steeper and nearer than Now asks for the eye stands because something is in its way (Clear), gliding too
 	Eased: { Lift: number, Pull: number }?,
+	Held: Held?, -- what the last zoom held, for the next one at the same place of the screen
 	Roof: ((x: number, z: number) -> number)?, -- how high a building stands over the ground there, in body units
+	Shape: ((x: number, z: number) -> number)?, -- the same as a pointer meets it, without the empty corners of its box
 }
 
 -- Two fingers: what they have done since they came down.
@@ -102,6 +109,12 @@ function CityOrbit.Target(id: GridId, pan: Vector2): Vector3
 	local middle = CityMath.Middle(id)
 	local x, z = middle.X + pan.X, middle.Z + pan.Y
 	return Vector3.new(x, CityMath.Level(id) - sunk(id, z) + CityMath.Climb(id, x, z), z)
+end
+
+-- What the camera of an aim looks at.
+function CityOrbit.Looked(orbit: Orbit, aim: Aim?): Vector3
+	local at: Aim = aim or orbit.Now
+	return CityOrbit.Target(orbit.Id, at.Pan) + Vector3.new(0, at.Rise or 0, 0)
 end
 
 -- Limits -------------------------------------------------------------------------------------------------------------
@@ -216,8 +229,8 @@ local function inBody(id: GridId, eye: Vector3): boolean
 	return false
 end
 
--- Whether the eye is in the ground of the grid, or in a roof.
-local function inGround(orbit: Orbit, eye: Vector3): boolean
+-- Whether the eye is in the ground of the grid, or in a roof; `bare`: roofs don't count.
+local function inGround(orbit: Orbit, eye: Vector3, bare: boolean?): boolean
 	local id = orbit.Id
 	local grid = GridConfig.Grids[id]
 	local column, row = cellsAt(id, eye.X, eye.Z)
@@ -226,7 +239,7 @@ local function inGround(orbit: Orbit, eye: Vector3): boolean
 	end
 	local floor = CityOrbit.Ground(id, eye.X, eye.Z)
 	local roof = orbit.Roof
-	if roof then
+	if roof and not bare then
 		floor += math.max(0, roof(eye.X, eye.Z))
 	end
 	return eye.Y < floor + RULES.Clear
@@ -265,7 +278,7 @@ end
 -- The tilt and the distance at which the eye is clear of the ground, of roofs and of the golem's own stone beside the
 -- deck: pulled in before the stone, lifted over the ground. Nothing changes where the way is free.
 function CityOrbit.Clear(orbit: Orbit, aim: Aim): (number, number)
-	local target = CityOrbit.Target(orbit.Id, aim.Pan)
+	local target = CityOrbit.Looked(orbit, aim)
 	local pitch, distance = aim.Pitch, aim.Distance
 	local id = orbit.Id
 	local function eye(tilt: number, far: number): Vector3
@@ -336,16 +349,16 @@ end
 function CityOrbit.Frame(orbit: Orbit, aim: Aim?): CFrame
 	local at: Aim = aim or orbit.Now
 	local screen = orbit.Screen
-	local target = CityOrbit.Target(orbit.Id, at.Pan)
+	local target = CityOrbit.Looked(orbit, at)
 	local eased = orbit.Eased
 	local pitch, distance: number
 	if aim == nil and eased then
 		pitch, distance = math.min(at.Pitch + eased.Lift, RULES.PitchOver), at.Distance * eased.Pull
 		local function ground(place: Vector3): boolean
-			return inGround(orbit, place)
+			return inGround(orbit, place, true)
 		end
 		if ground(target + away(at.Yaw, pitch) * distance) then
-			-- On its way round the golem's stone it still stays over the roofs
+			-- On its way it still stays over the land. Roofs begin all at once: over those it glides, or the view would leap
 			pitch = lowestFree(target, at.Yaw, pitch, distance, ground)
 		end
 	else
@@ -391,7 +404,7 @@ function CityOrbit.Under(orbit: Orbit, aim: Aim, pixel: Vector2): Vector3
 	local grid = GridConfig.Grids[id]
 	local frame = CityOrbit.Frame(orbit, aim)
 	local from, along = CityOrbit.Ray(orbit, frame, pixel)
-	local target = CityOrbit.Target(id, aim.Pan)
+	local target = CityOrbit.Looked(orbit, aim)
 	local found: Vector3? = nil
 	local hit = CityMath.Hit(id, from, along, false)
 	if hit then
@@ -426,6 +439,8 @@ local level: (orbit: Orbit, pixels: Vector2) -> number
 -- as it slides, and a low ray then meets the ground quite elsewhere: so the way is found as Newton would, by trying.
 local function bring(orbit: Orbit, place: Vector3, pixel: Vector2, plain: number)
 	local goal = orbit.Goal
+	-- Sliding on, the camera comes back to its height over the land
+	goal.Rise = (goal.Rise or 0) * math.exp(-plain / (RULES.RiseCells * CELL))
 	local trial: Aim = table.clone(goal)
 	local function miss(pan: Vector2): Vector2
 		trial.Pan = pan
@@ -504,7 +519,9 @@ function CityOrbit.new(id: GridId, screen: Screen): Orbit
 		First = 1,
 		Work = 1,
 		Eased = nil,
+		Held = nil,
 		Roof = nil,
+		Shape = nil,
 	}
 	measure(orbit)
 	orbit.Goal.Distance = orbit.First
@@ -516,6 +533,7 @@ end
 -- A new size of the screen, or of its free part. Until the player has zoomed the view stays as it opens.
 function CityOrbit.SetScreen(orbit: Orbit, screen: Screen)
 	orbit.Screen = screen
+	orbit.Held = nil -- its pixel is another one now
 	measure(orbit)
 	if not orbit.Touched then
 		orbit.Goal.Distance = orbit.First
@@ -572,49 +590,122 @@ local function approach(orbit: Orbit, factor: number)
 	limit(orbit)
 end
 
--- Slides the goal until `held` is seen at `pixel`, `most` body units from where it is now at the furthest. Unlike `bring` it
--- never asks what else the pixel shows, so a brow or a brink in between does not mislead it.
-local function pin(orbit: Orbit, held: Vector3, pixel: Vector2, most: number)
-	local trial: Aim = table.clone(orbit.Goal)
-	local function miss(pan: Vector2): Vector2?
-		trial.Pan = pan
-		local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit, trial), held)
-		return if seen then seen - pixel else nil
-	end
-	local start = orbit.Goal.Pan
-	local pan, off = start, miss(start)
-	local nudge = CELL / 4
-	for _ = 1, 8 do
-		if off == nil or off.Magnitude < 0.005 then -- pixels: what is left adds up over many turns of the wheel
-			break
+-- Has the goal see `place` at `pixel`, with the eye about `far` from it. Every eye on the line through the pixel does that;
+-- the one is taken at which the camera looks at the land as it does by itself (CityOrbit.Target), if there is one no more
+-- than `most` nearer or further. On a mountain steeper than the look there may be none, or one far off that the view
+-- would leap to: then the one that comes closest, and Rise is what is missing.
+local function pin(orbit: Orbit, place: Vector3, pixel: Vector2, far: number, most: number)
+	local goal = orbit.Goal
+	local best: Aim?, bestOff = nil, math.huge
+	local trial: Aim = table.clone(goal)
+	-- More than once, because the eye makes way for land and roofs (Clear) otherwise from another place
+	for _ = 1, 4 do
+		local frame = CityOrbit.Frame(orbit, trial)
+		local _, along = CityOrbit.Ray(orbit, frame, pixel)
+		local toEye = frame.Position - CityOrbit.Looked(orbit, trial)
+		local function looked(length: number): Vector3
+			return place - along * length - toEye
 		end
-		local x, z = miss(pan + Vector2.new(nudge, 0)), miss(pan + Vector2.new(0, nudge))
-		if x == nil or z == nil then
-			break
+		local middle = CityMath.Middle(orbit.Id)
+		local function over(length: number): number
+			local at = looked(length)
+			return at.Y - CityOrbit.Target(orbit.Id, Vector2.new(at.X - middle.X, at.Z - middle.Z)).Y
 		end
-		local a, b = (x.X - off.X) / nudge, (z.X - off.X) / nudge
-		local c, d = (x.Y - off.Y) / nudge, (z.Y - off.Y) / nudge
-		local size = a * d - b * c
-		if math.abs(size) < 1e-6 then
-			break
-		end
-		local step = Vector2.new(-(d * off.X - b * off.Y) / size, -(a * off.Y - c * off.X) / size)
-		local better = false
-		for _ = 1, 5 do
-			local way = pan + step - start
-			local there = start + (if way.Magnitude > most then way.Unit * most else way)
-			local left = miss(there)
-			if left and left.Magnitude < off.Magnitude then
-				pan, off, better = there, left, true
+		local length: number, least: number = far, math.abs(over(far))
+		-- From the middle outwards: the first change of sign is the nearest place where nothing is missing
+		local steps = 16
+		local low, high = over(far), over(far)
+		for count = 1, steps do
+			local wide = most * count / steps
+			local a: number, b: number = over(far - wide), over(far + wide)
+			local from: number?, to = nil, 0
+			if (a < 0) ~= (low < 0) then
+				from, to = far - wide, far - wide + most / steps
+			elseif (b < 0) ~= (high < 0) then
+				from, to = far + wide, far + wide - most / steps
+			end
+			if from then
+				local one, other = from :: number, to
+				local below = over(one) < 0
+				for _ = 1, 24 do
+					local half = (one + other) / 2
+					if (over(half) < 0) == below then
+						one = half
+					else
+						other = half
+					end
+				end
+				length, least = one, 0
 				break
 			end
-			step /= 2
+			if math.abs(a) < least then
+				length, least = far - wide, math.abs(a)
+			end
+			if math.abs(b) < least then
+				length, least = far + wide, math.abs(b)
+			end
+			low, high = a, b
 		end
-		if not better then
+		local at = looked(length)
+		trial = table.clone(goal)
+		trial.Pan, trial.Rise = Vector2.new(at.X - middle.X, at.Z - middle.Z), over(length)
+		local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit, trial), place)
+		local off = if seen then (seen - pixel).Magnitude else math.huge
+		if off < bestOff then
+			best, bestOff = trial, off
+		end
+		if off < 0.005 then
 			break
 		end
 	end
-	orbit.Goal.Pan = pan
+	if best then
+		goal.Pan, goal.Rise = best.Pan, best.Rise
+	end
+end
+
+-- What a pixel shows, houses and all, where the ground at `found` is seen or would be behind them. The view tips as it
+-- comes nearer, and a roof then moves a good way against the ground behind it: so the roof itself must be held.
+local function touched(orbit: Orbit, aim: Aim, pixel: Vector2, found: Vector3): Vector3
+	local roof = orbit.Shape or orbit.Roof
+	if roof == nil then
+		return found
+	end
+	local id = orbit.Id
+	local from, along = CityOrbit.Ray(orbit, CityOrbit.Frame(orbit, aim), pixel)
+	local length = (found - from):Dot(along)
+	if (from + along * length - found).Magnitude > CELL / 2 then
+		-- The sky, or land too far away: the ground there was only made up, but a house may still stand before it
+		length = aim.Distance + RULES.RoofCells / 2 * CELL
+	end
+	local function built(far: number): boolean
+		local at = from + along * far
+		local high = roof(at.X, at.Z)
+		return high > 0 and at.Y <= CityOrbit.Ground(id, at.X, at.Z) + high
+	end
+	-- Back from the ground towards the eye: the last house on the way is the one that is seen
+	local step = CELL / 4
+	local first: number? = nil
+	for count = 1, RULES.RoofCells * 4 do
+		local far = length - count * step
+		if far <= 0 then
+			break
+		elseif built(far) then
+			first = far
+		end
+	end
+	if first == nil then
+		return found
+	end
+	local inside, free = first, math.max(0, first - step)
+	for _ = 1, 8 do
+		local middle = (inside + free) / 2
+		if built(middle) then
+			inside = middle
+		else
+			free = middle
+		end
+	end
+	return from + along * inside
 end
 
 -- From what the camera looks at to `held`, over level ground.
@@ -623,16 +714,38 @@ local function besideTarget(orbit: Orbit, held: Vector3): Vector2
 	return Vector2.new(held.X - target.X, held.Z - target.Z)
 end
 
+local function sameAim(a: Aim, b: Aim): boolean
+	return a.Yaw == b.Yaw
+		and a.Pitch == b.Pitch
+		and a.Distance == b.Distance
+		and a.Pan == b.Pan
+		and (a.Rise or 0) == (b.Rise or 0)
+end
+
 -- Nearer (below 1) or further away. What is seen at `at` stays there; without it, the middle of the free part.
 function CityOrbit.Zoom(orbit: Orbit, factor: number, at: Vector2?)
 	local goal = orbit.Goal
 	if at == nil then
 		approach(orbit, factor)
+		goal.Rise = (goal.Rise or 0) / math.max(1, factor)
 		return
 	end
-	local held = CityOrbit.Under(orbit, goal, at)
+	local before = orbit.Held
+	local place: Vector3, pixel: Vector2 = Vector3.zero, at
+	if
+		before
+		and sameAim(before.Goal, goal)
+		and (before.Pixel - at).Magnitude <= RULES.HoldPixels * orbit.Screen.Scale
+	then
+		-- One more turn of the wheel: what was zoomed at, even when a brow has come before it as the view tipped
+		place, pixel = before.Place, before.Pixel
+	else
+		place = touched(orbit, goal, at, CityOrbit.Under(orbit, goal, at))
+	end
 	local pan, distance = goal.Pan, goal.Distance
-	local beside = besideTarget(orbit, held)
+	local beside = besideTarget(orbit, place)
+	local eyeFar = (CityOrbit.Frame(orbit, goal).Position - place).Magnitude
+	local _, stood = CityOrbit.Clear(orbit, goal)
 	approach(orbit, factor)
 	-- How far the view slides over level ground. The sky and land far away count as nearer than they are: the view would
 	-- else fly to the edge of the district
@@ -640,9 +753,11 @@ function CityOrbit.Zoom(orbit: Orbit, factor: number, at: Vector2?)
 	local far = beside.Magnitude > most
 	goal.Pan = pan + (if far then beside.Unit * most else beside) * (1 - goal.Distance / distance)
 	if not far then
-		pin(orbit, held, at, math.abs(distance - goal.Distance) * RULES.ZoomStray)
+		local share = if goal.Distance == distance then 1 else goal.Distance / stood
+		pin(orbit, place, pixel, eyeFar * share, math.abs(distance - goal.Distance) * RULES.ZoomStray)
 	end
 	limit(orbit)
+	orbit.Held = if far then nil else { Place = place, Pixel = pixel, Goal = table.clone(goal) }
 end
 
 -- A finger slid from one pixel to another: the ground under it comes along. Returns the pixels there was no room for.
@@ -679,6 +794,8 @@ function CityOrbit.Pinch(orbit: Orbit, fingers: Fingers, a0: Vector2, b0: Vector
 	local before, after = (a0 + b0) / 2, (a1 + b1) / 2
 	local held = CityOrbit.Under(orbit, goal, before)
 	local far = besideTarget(orbit, held).Magnitude > goal.Distance * RULES.ZoomReach
+	local zoomed = false
+	local apart = far or not fingers.Turning -- zoomed first, then slid; a twist needs both at once
 	local was, is = (b0 - a0).Magnitude, (b1 - a1).Magnitude
 	local least = RULES.PinchApart * orbit.Screen.Scale
 	if was > least and is > least then
@@ -690,14 +807,20 @@ function CityOrbit.Pinch(orbit: Orbit, fingers: Fingers, a0: Vector2, b0: Vector
 			fingers.Twist += turned
 			fingers.Turning = math.abs(fingers.Twist) > RULES.TwistFrom
 		end
-		if far then
+		if apart then
+			zoomed = true
 			CityOrbit.Zoom(orbit, was / is, before)
 		else
 			approach(orbit, was / is)
 		end
 	end
-	if far then
+	if apart then
 		CityOrbit.Drag(orbit, before, after)
+		local kept = if zoomed then orbit.Held else nil
+		if kept then
+			-- The fingers took it along: the next move goes on with the same place
+			kept.Pixel, kept.Goal = after, table.clone(goal)
+		end
 	else
 		bring(orbit, held, after, level(orbit, after - before))
 	end
@@ -713,7 +836,7 @@ function CityOrbit.Show(orbit: Orbit, place: Vector2, share: number)
 	local there = Vector3.new(x, CityOrbit.Ground(orbit.Id, x, z), z)
 	local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit, goal), there)
 	if seen == nil then
-		goal.Pan = place
+		goal.Pan, goal.Rise = place, 0
 		limit(orbit)
 		return
 	end
@@ -731,7 +854,7 @@ function CityOrbit.Show(orbit: Orbit, place: Vector2, share: number)
 			or math.abs(now.Y - screen.Center.Y) > reach.Y + 2
 		then
 			-- A terrace's brink lay in the way: then the place itself is looked at
-			goal.Pan = place
+			goal.Pan, goal.Rise = place, 0
 			limit(orbit)
 		end
 	end
@@ -751,7 +874,7 @@ end
 
 -- Looks at a place of the grid, from `distance` if one is given.
 function CityOrbit.LookAt(orbit: Orbit, place: Vector2, distance: number?)
-	orbit.Goal.Pan = place
+	orbit.Goal.Pan, orbit.Goal.Rise = place, 0
 	if distance then
 		orbit.Goal.Distance = distance
 	end
@@ -776,7 +899,7 @@ end
 
 -- All of the district and what lies around it.
 function CityOrbit.Whole(orbit: Orbit)
-	orbit.Goal.Pan = Vector2.zero
+	orbit.Goal.Pan, orbit.Goal.Rise = Vector2.zero, 0
 	orbit.Goal.Distance = orbit.Far
 	orbit.Touched = true
 	limit(orbit)
@@ -812,6 +935,7 @@ function CityOrbit.Step(orbit: Orbit, share: number)
 	local alpha = math.clamp(share, 0, 1)
 	if alpha >= 1 then
 		now.Yaw, now.Pitch, now.Distance, now.Pan = goal.Yaw, goal.Pitch, goal.Distance, goal.Pan
+		now.Rise = goal.Rise
 		ease(orbit, 1)
 		return
 	end
@@ -825,6 +949,8 @@ function CityOrbit.Step(orbit: Orbit, share: number)
 		then math.clamp((now.Distance - goal.Distance) / before, 0, 1)
 		else 1 - alpha
 	now.Pan = goal.Pan:Lerp(now.Pan, left)
+	local risen = goal.Rise or 0
+	now.Rise = risen + ((now.Rise or 0) - risen) * left
 	ease(orbit, alpha)
 	if math.abs(goal.Yaw - now.Yaw) < 0.01 and math.abs(goal.Yaw) > 720 then
 		-- Round and round: the numbers stay small

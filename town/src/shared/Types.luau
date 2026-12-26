@@ -61,7 +61,7 @@ export type Sensors = {
 	Gathering: string?, -- key of TownConfig.Kingdom.Gather while standing at a grove, an outcrop or another such place
 	Wind: number?, -- 0..1: blows on a body that stands still, too. It is no movement
 	Friend: boolean, -- a bridge to another town is open
-	At: string?, -- key of DiscoveryConfig while the body stands there
+	At: string?, -- key of DiscoveryConfig, or a site of Destinations, while the body stands there
 	GatherShare: number?, -- by how much gathering by hand counts here: more near a hamlet that grew (HamletRules)
 }
 

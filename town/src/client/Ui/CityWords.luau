@@ -144,6 +144,9 @@ end
 
 -- A rate per minute: "4", "0.5".
 function CityWords.Rate(value: number): string
+	if math.abs(value) >= 100 then
+		return CityWords.Number(math.abs(value) + 0.5)
+	end
 	local tenths = math.floor(math.abs(value) * 10 + 0.5)
 	return if tenths % 10 == 0 then tostring(tenths // 10) else `{tenths // 10}.{tenths % 10}`
 end

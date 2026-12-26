@@ -16,10 +16,10 @@ local Rest: { Types.Deed } = {
 		Steps = {
 			{ Kind = "Reach", Text = "Touch the Runner's stone", X = -26, Z = 1206, Radius = 30 },
 			-- Round the open river meadow south of him. The times are about twice what a golem at scale 4 needs.
-			{ Kind = "Reach", Text = "Run to the mark by the river", X = -96, Z = 1280, Radius = 28, Within = 9 },
-			{ Kind = "Reach", Text = "On, to the mark in the south", X = -50, Z = 1374, Radius = 28, Within = 9 },
-			{ Kind = "Reach", Text = "The third, under the slope", X = -6, Z = 1296, Radius = 28, Within = 9 },
-			{ Kind = "Reach", Text = "Back to his stone!", X = -26, Z = 1206, Radius = 30, Within = 10 },
+			{ Kind = "Reach", Text = "Run to the mark by the river", X = -96, Z = 1280, Radius = 28, Within = 18 },
+			{ Kind = "Reach", Text = "On, to the mark in the south", X = -50, Z = 1374, Radius = 28, Within = 18 },
+			{ Kind = "Reach", Text = "The third, under the slope", X = -6, Z = 1296, Radius = 28, Within = 18 },
+			{ Kind = "Reach", Text = "Back to his stone!", X = -26, Z = 1206, Radius = 30, Within = 20 },
 			{ Kind = "Stand", Text = "Stand still and get your breath", X = -26, Z = 1206, Radius = 30, Seconds = 4 },
 		},
 		Reward = { Stone = 30 },
