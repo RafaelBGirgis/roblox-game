@@ -101,6 +101,26 @@ return function(h)
 		end
 	end)
 
+	test(
+		"shelves: the back opens with its first shelf, so that its steps lead somewhere in a small town too",
+		function()
+			local state = KingdomSim.new(7, "Small")
+			state.MostPeople = 40
+			state.Goods.Stone, state.Limits.Stone = 90000, 100000
+			check(not state.Open.Back, "closed at first")
+			pack(state, "Back", 2)
+			KingdomSim.Step(state, CALM, 1)
+			check(state.Open.Back and state.Open.BackCliff1, "both are open")
+			expect(state.Links.BackCliff1).toBe(1)
+			local saved = KingdomSim.Export(state)
+			check(KingdomSim.Import(saved, 7, "Small").Open.Back, "and after a save")
+			check(KingdomSim.PackMass(state, "Back", false))
+			KingdomSim.Step(state, CALM, 1)
+			check(state.Open.Back and not state.Open.BackCliff1, "land once found stays when the rock is taken off")
+			check(KingdomSim.Import(KingdomSim.Export(state), 7, "Small").Open.Back, "and after a save")
+		end
+	)
+
 	test("shelves: houses and roads as on any land, and rock with houses on it stays", function()
 		local state = rich()
 		pack(state, "LeftArm", 2)

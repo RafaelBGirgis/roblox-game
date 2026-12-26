@@ -1824,7 +1824,7 @@ local function dances(crowd: Crowd, person: Person, activity: Walks.Activity): b
 end
 
 -- Over a bridge or stairs, in plain sight; false when there is nothing on the other side any more.
-local function cross(crowd: Crowd, person: Person, pace: number, dt: number): boolean
+local function cross(crowd: Crowd, person: Person, pace: number, now: number, dt: number): boolean
 	local over = person.Cross :: { Link: string, Share: number }
 	local errand = person.Errand
 	local onward = if errand then errand.Next else nil
@@ -1837,6 +1837,12 @@ local function cross(crowd: Crowd, person: Person, pace: number, dt: number): bo
 	local w = person.Walker
 	local place, long = Links.Walk(over.Link, level, person.Grid, over.Share, near.Part, far.Part, crowd.Scale)
 	w.X, w.Y, w.Z = place.X, place.Y, place.Z
+	if Links.IsConcealed(crowd.State.TownId, over.Link) then
+		-- The steps are out of sight, so they are too, for as long as the rest of the way takes
+		person.Cross = nil
+		person.WaitUntil = now + (1 - over.Share) * long / math.max(pace, 1e-3)
+		return true
+	end
 	over.Share += pace * dt / long
 	if over.Share >= 1 then
 		person.Cross = nil
@@ -1856,7 +1862,7 @@ local function live(crowd: Crowd, person: Person, activity: Walks.Activity, now:
 	end
 	local pace = PEOPLE.Walk * (0.85 + 0.3 * w.Taste)
 	if person.Cross then
-		return cross(crowd, person, if activity == "Panic" then pace * PEOPLE.PanicSpeedup else pace, dt)
+		return cross(crowd, person, if activity == "Panic" then pace * PEOPLE.PanicSpeedup else pace, now, dt)
 	end
 	if activity == "Panic" then
 		pace *= PEOPLE.PanicSpeedup

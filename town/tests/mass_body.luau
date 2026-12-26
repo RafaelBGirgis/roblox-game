@@ -198,7 +198,8 @@ end
 Golem.Shade(shell, false)
 check(not arm.CastShadow, "no shadow when the golem has none")
 Golem.Shade(shell, true)
-check(arm.CastShadow, "and one when he has")
+check(not arm.CastShadow, "a lump on the body never has one: nobody would see it")
+check(rockOf(shell).MassLeftArm2 == arm and shell.LowerTorso.CastShadow, "the body has, when it is on")
 
 GolemMass.Show(model, SCALE, { Head = 2 })
 check(count(rockOf(shell)) == 1, "taken off again")

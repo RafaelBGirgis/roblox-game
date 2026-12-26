@@ -1202,12 +1202,24 @@ end
 
 -- Whether a district is there for a golem on which so many people have lived at most, with so much rock packed on (key of
 -- MassConfig.Parts → level). Storeys never are: their stairs open them.
+-- The land from which steps lead to the first shelf of a part opens with that shelf: nobody could get there otherwise
+local shelfFrom: { [GridId]: GridId } = {}
+for _, link in LinkConfig.Links do
+	if link.Own and GridConfig.Grids[link.A].Pack == nil then
+		shelfFrom[link.A] = link.B
+	end
+end
+
 function Grid.Earned(id: GridId, people: number, mass: { [string]: number }?): boolean
 	local config = GridConfig.Grids[id]
 	if config.Pack then
 		return mass ~= nil and (mass[config.Pack.Part] or 0) >= config.Pack.Level
 	end
-	return config.Storey == nil and people >= config.People
+	if config.Storey then
+		return false
+	end
+	local shelf = shelfFrom[id]
+	return people >= config.People or (shelf ~= nil and Grid.Earned(shelf, people, mass))
 end
 
 local function closed(id: GridId): string

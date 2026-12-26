@@ -55,7 +55,7 @@ const cliffTop = { eye: [-20, 14, -12], look: [-8, -3.4, -4], fov: 30 };
 const cliffFall = { eye: [3, 1, 19], look: [1.5, -2, 6], fov: 32 };
 const views = { cliffTop, cliffFall, cliffLeft, cliffBack, cliffWhole, cliffClose, front, back, top, above, chest, room, crown, left, right, hunch, aside, seam, seamSide, linkLeft, linkRight, gate, arm, leg, skull };
 const shots = {};
-for (const scene of ["moat", "moat3", "moat2", "moat1", "moatWide", "moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "outside", "linked", "empty", "marks", "shelves", "shelf1"])
+for (const scene of ["moat", "moat3", "moat2", "moat1", "moatWide", "moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "outside", "linked", "empty", "marks", "shelves", "shelvesFar", "shelf1"])
 	for (const [name, view] of Object.entries(views)) shots[`${scene}_${name}`] = [scene, { ...view, night: scene === "night" }];
 
 const scenes = JSON.parse(await readFile(join(out, "scenes.json")));

@@ -392,6 +392,13 @@ local makers = {
 		Paved = true,
 		Shelves = { LeftArm = 8, RightArm = 8, LeftLeg = 8, RightLeg = 8, Belly = 8, Head = 8, Back = 8 },
 	},
+	shelvesFar = { -- from afar: the least land
+		Level = 0,
+		Detail = "Simple",
+		Moss = true,
+		Paved = true,
+		Shelves = { LeftArm = 8, RightArm = 8, LeftLeg = 8, RightLeg = 8, Belly = 8, Head = 8, Back = 8 },
+	},
 	shelf1 = {
 		Level = 4,
 		Detail = "Full",

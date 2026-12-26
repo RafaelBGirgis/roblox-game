@@ -536,7 +536,7 @@ function Golem.Shade(shell: Instance, on: boolean)
 			and part:GetAttribute(Golem.Sculpted) == true
 			and part:GetAttribute("ShutAt") == nil
 		then
-			part.CastShadow = on
+			part.CastShadow = on and part:GetAttribute("Shadeless") ~= true
 		end
 	end
 end
