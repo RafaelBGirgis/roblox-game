@@ -90,6 +90,7 @@ local UiConfig = {
 	-- as is missing, or a grown golem fills it from side to side; at most so many times as far
 	WalkNarrow = 0.83,
 	WalkNarrowMost = 1.8,
+	WalkRoot = 3, -- the middle of the hips, above the ground
 	WalkHeight = 1.5, -- what the camera looks at, above the middle of the hips
 	RobloxCameraHeight = 2, -- studs; where Roblox's camera looks by itself when the Humanoid does not scale the body
 	WalkHoldSeconds = 0.2, -- the distance stays put this long after it was set
@@ -102,6 +103,8 @@ local UiConfig = {
 	ArrivePitch = 45,
 	ArriveAside = 8,
 	ArriveRise = 8, -- the place is at most this far above the middle: 40 % from the top, below the bars; Pitch gives way
+	ArriveRoom = 3, -- studs that scenery and ground stay away from the line between that camera and the golem
+	ArriveSteps = 12, -- places on that line where the height of the ground is looked at
 	ArriveReach = 500, -- studs: a place further away than this is not what the golem came to
 
 	-- Shake: share of the camera's distance at strength 1. Kept tiny: 0.012 is about 7 pixels on a screen 780 high.

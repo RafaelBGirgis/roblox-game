@@ -11,6 +11,7 @@ return function(h)
 	local LandStyle = h.load("Config/LandStyle")
 	local BodyConfig = h.load("Config/BodyConfig")
 	local ViewMath = h.load("Client/ViewMath")
+	local ArrivalView = table.clone(h.load("ArrivalView"))
 	local test, check = h.test, h.check
 
 	-- Vector3 and CFrame, as much as the camera needs ------------------------------------------------------------
@@ -147,9 +148,11 @@ return function(h)
 		local right = look:Cross(up or v(0, 1, 0)).Unit
 		return frame(at, right, right:Cross(look), -look)
 	end
-	for _, member in ViewMath do
-		if type(member) == "function" then
-			setfenv(member, setmetatable({ Vector3 = Vector3, CFrame = CFrame }, { __index = getfenv(member) }))
+	for _, module in { ViewMath, ArrivalView } do
+		for _, member in module do
+			if type(member) == "function" then
+				setfenv(member, setmetatable({ Vector3 = Vector3, CFrame = CFrame }, { __index = getfenv(member) }))
+			end
 		end
 	end
 
@@ -723,7 +726,7 @@ return function(h)
 					-- The head is about 4.5 above the ground for each unit of scale
 					local at = v(math.cos(angle) * far, -4.5 * scale, math.sin(angle) * far)
 					local distance = UiConfig.WalkDistance * scale * factor
-					local look = ViewMath.OverShoulder(
+					local look = ArrivalView.OverShoulder(
 						at,
 						distance,
 						UiConfig.ArrivePitch,
@@ -752,7 +755,7 @@ return function(h)
 		check(count >= 35 * 24, "places are missing")
 		-- A place right under the golem has no direction, and must not break the camera
 		local under =
-			ViewMath.OverShoulder(v(0, -9, 0), 50, UiConfig.ArrivePitch, UiConfig.ArriveAside, UiConfig.ArriveRise)
+			ArrivalView.OverShoulder(v(0, -9, 0), 50, UiConfig.ArrivePitch, UiConfig.ArriveAside, UiConfig.ArriveRise)
 		check(under.Magnitude == 1, "not a direction over the place itself")
 	end)
 end

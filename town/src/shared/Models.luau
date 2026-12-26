@@ -58,6 +58,7 @@ local function dress(part: BasePart, data: Data, options: Options)
 	part.CastShadow = options.Shadow == true
 	part.Material = if data.Neon then Enum.Material.Neon else Enum.Material.Plaster -- like the golem; SmoothPlastic shines like porcelain
 	part.Transparency = options.Transparency or 0
+	part:SetAttribute("Sheer", if part.Transparency > 0.5 then true else nil) -- hides nothing: Shared/ArrivalView
 end
 
 local function fromMesh(mesh: MeshPart, data: Data, frame: CFrame, scale: Vector3, options: Options): BasePart

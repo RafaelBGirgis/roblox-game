@@ -16,6 +16,7 @@ local TravelConfig = {
 	RingStep = 30,
 	PlacesOnRing = 16,
 	DryAbove = 1.5, -- over the water's surface
+	SceneryReach = 45, -- scenery this near to the place can be in the way, for each unit of scale
 	SteepMost = 0.55, -- rise over run
 	Lift = 1, -- the body is let down onto the ground from here
 	ReserveSeconds = 3, -- a place stays taken this long for a body that is on its way

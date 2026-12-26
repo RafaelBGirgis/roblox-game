@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local ArrivalView = require(Shared.ArrivalView)
 local Body = require(Shared.Body)
 local Destinations = require(Shared.Destinations)
 local Land = require(Shared.World.Land)
@@ -116,13 +117,16 @@ end
 
 -- Where a body of this scale arrives: beside the place on the side of its region's middle, in the same region (the next
 -- one may be shut), on dry and fairly level ground, clear of `others`, looking past the place (TravelConfig.Aside). `blocked`
--- says no to a place for reasons of its own. nil when there is no room at all.
+-- says no to a place for reasons of its own. A spot where the camera would stand in `scenery` or in a hill is taken only if
+-- there is no other. nil when there is no room at all.
 function TravelService.Spot(
 	id: string,
 	scale: number,
 	others: { Standing },
-	blocked: ((at: Vector3, scale: number) -> boolean)?
+	blocked: ((at: Vector3, scale: number) -> boolean)?,
+	scenery: { ArrivalView.Box }?
 ): CFrame?
+	local hidden: CFrame? = nil
 	local place = Destinations.Places[id]
 	local region = RegionConfig.Regions[place.Region]
 	local center = place.Position
@@ -148,11 +152,18 @@ function TravelService.Spot(
 			local height = Land.HeightAt(x, z)
 			local at = Vector3.new(x, height + TravelConfig.Lift, z)
 			if height >= WorldConfig.WaterLevel + TravelConfig.DryAbove and not (blocked and blocked(at, scale)) then
-				return lookPast(at, center, scale)
+				local spot = lookPast(at, center, scale)
+				if
+					scenery == nil
+					or ArrivalView.IsClear(scenery, Land.HeightAt, at, spot.LookVector, center, scale)
+				then
+					return spot
+				end
+				hidden = hidden or spot
 			end
 		end
 	end
-	return nil
+	return hidden
 end
 
 -- The jump itself. True once the golem stands there.
@@ -162,7 +173,11 @@ local function travel(player: Player, id: string): boolean
 		return false
 	end
 	local scale = Body.Scale(host)
-	local spot = TravelService.Spot(id, scale, othersOf(player, os.clock()), isBlocked)
+	local island = workspace:FindFirstChild("Island")
+	local scenery = if island
+		then ArrivalView.List(island, Destinations.Places[id].Position, TravelConfig.SceneryReach * scale)
+		else nil
+	local spot = TravelService.Spot(id, scale, othersOf(player, os.clock()), isBlocked, scenery)
 	if spot == nil then
 		notify(player, "It is too crowded there. Try again soon.")
 		return false
