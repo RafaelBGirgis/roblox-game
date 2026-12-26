@@ -930,6 +930,13 @@ for w = 540, 1500, 20 do
 				check(not overlaps(region, others[name]), `{where}: a region's name lies on {name}`)
 			end
 			check(not overlaps(region, key), `{where}: a region's name lies on the map's key`)
+			-- A deed's card and the walking golem's Stop key are up together
+			local deed = MapLayout.Deed(w, h, touch, 250, 84)
+			local roomy = w >= 800 or (w >= 600 and h >= 360 and h < 520) -- a phone sideways, a tablet, a desktop
+			check(not overlaps(deed, MapLayout.Walk(w, h, touch)), `{where}: a deed's card lies on the walking sign`)
+			for _, name in { "Request", "Goods", "Build", "Inside", "Slot1", "Slot2", "Slot3", "Slot4" } do
+				check(not roomy or not overlaps(deed, others[name]), `{where}: a deed's card lies on {name}`)
+			end
 			local pin = MapLayout.Marker(w, h, touch)
 			check(pin.W >= 90 and pin.H >= 80, `{where}: no room for the pin`)
 		end
@@ -940,6 +947,13 @@ for _, size in { { 320, 480 }, { 360, 640 }, { 375, 650 }, { 390, 720 }, { 430, 
 	local key = MapLayout.Key(size[1], size[2], true)
 	for _, rect in { hud.Request, hud.Warning, hud.Build, hud.Inside, hud.Stick, hud.Jump, hud.Slots[1], hud.Slots[4] } do
 		check(not overlaps(key, rect), `{size[1]}x{size[2]}: the map's key is covered`)
+	end
+	local deed = MapLayout.Deed(size[1], size[2], true, 250, 84)
+	check(not overlaps(deed, MapLayout.Walk(size[1], size[2], true)), `{size[1]}x{size[2]}: a deed's card hides Stop`)
+	if size[2] >= 600 then
+		for _, rect in { hud.Build, hud.Inside, hud.Stick, hud.Jump } do
+			check(not overlaps(deed, rect), `{size[1]}x{size[2]}: a deed's card lies on a key`)
+		end
 	end
 end
 

@@ -15,7 +15,9 @@ local WalkConfig = {
 	SwimWeight = 4,
 	LedgeUnits = 1.8, -- a wall in the ground, no higher than its hips, it steps onto
 	WadeUnits = 2,
-	Guess = 1, -- how eagerly it searches straight for the goal
+	-- How eagerly it searches straight for the goal. With 1 the ways are the best there are, but the longest take three
+	-- times as long to find
+	Guess = 1.8,
 	-- The box a body bumps with, over the ground: half its width (at least LeastHalf, or thin walls slip between two looks),
 	-- from what it steps over to its crown
 	HalfUnits = 1,
@@ -29,7 +31,7 @@ local WalkConfig = {
 	MistRoom = 14, -- kept from shut land
 	BodyRoom = 1.1, -- units, between the middles of two golems for each of their scales
 	StraightMost = 260, -- the longest piece without a corner
-	BudgetSeconds = 0.003, -- of one server frame
+	BudgetSeconds = 0.004, -- of one server frame
 
 	-- Walking it
 	AheadUnits = 1.2, -- it aims for a point of the way this far ahead, plus Ahead
@@ -43,7 +45,7 @@ local WalkConfig = {
 	StuckStuds = 5,
 	MostTries = 4, -- new ways in a row, without getting TryStuds further, before it gives up
 	TryStuds = 80,
-	AnswerSeconds = 12, -- longest wait for the server's way
+	AnswerSeconds = 25, -- longest wait for the server's way
 	HudSeconds = 0.25,
 }
 
