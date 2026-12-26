@@ -71,6 +71,35 @@ for degrees = 0, 330, 30 do
 	check(sunk(Land.HeightAt, at, look, raise, low) < 1e-3, `(160, 150), {degrees}: shelves in the ground`)
 end
 
+-- Rock packed on while it sits turns it once at most, and it looks down the slope: uphill the houses on its legs go under
+for degrees = 0, 330, 30 do
+	for name, ground in
+		{
+			slope = slope,
+			island = Land.HeightAt,
+			steep = function(x: number)
+				return 20 + x * 0.5
+			end,
+		}
+	do
+		local x, z = if name == "island" then 160 else 0, if name == "island" then 150 else 0
+		local at = Vector3.new(x, ground(x, z) + BodyConfig.SitUnits * SCALE, z)
+		local look, turns, most = way(degrees), 0, 0
+		for _, levels in { { 2, 0 }, { 2, 2 }, { 5, 2 }, { 5, 5 }, { 8, 5 }, { 8, 8 } } do
+			local new, raise = Seat.Settle(ground, at, look, SCALE, Seat.Low(levels[1]), Seat.Low(levels[2]))
+			if new ~= look then
+				turns += 1
+			end
+			look, most = new, math.max(most, raise / SCALE)
+		end
+		local ahead = at + look * 1.6 * SCALE
+		local drop = (ground(x, z) - ground(ahead.X, ahead.Z)) / SCALE
+		check(turns <= 1, `{name}, {degrees}: turns {turns} times`)
+		check(drop > -0.3, `{name}, {degrees}: feet {-drop} in the hill`)
+		check(most < 0.3, `{name}, {degrees}: raised {most}`)
+	end
+end
+
 print(`seat_run: {passed} passed, {failed} failed`)
 if failed > 0 then
 	process.exit(1)

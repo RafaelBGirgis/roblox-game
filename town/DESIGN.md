@@ -381,7 +381,8 @@ Rock on an arm or on the back opens shelves at levels 2, 5 and 8, from the upper
   All falls of the back hang in one plane, in front of the shelf that sticks out most, so each ends in the arc of the next one; the last,
   and one whose next shelf is closed or has its stream filled in, goes on to the ground (`Mountain`, `LandStyle.Mountain.FallGround`).
 - **Sitting** (`Shared/Seat`): where the terrain would reach the open shelves on its arms, a golem turns as it sits down until its arms lie
-  along the slope. What that leaves is made up by sitting higher, up to `BodyConfig.SitRaise`; more would look like floating. On level
+  along the slope and it looks down it; uphill the houses on its legs would go under. It turns as if all shelves were open, so that more
+  rock doesn't turn it again. What that leaves is made up by sitting higher, up to `BodyConfig.SitRaise`; more would look like floating. On level
   ground it sits as it stands. `tests/seat_run` tries it on the island, `tests/mass_body` holds `SitShelves` against the land.
 - **City view**: `CityFloors` leads from shelf to shelf like from floor to floor, the golem to tap has a sign for each part with shelves.
   While one plans on a lower shelf, those over it and their rock are out of sight on that screen (`CityRenderer`, `GolemMass.Uncover`).

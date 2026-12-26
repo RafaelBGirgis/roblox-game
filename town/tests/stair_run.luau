@@ -60,6 +60,17 @@ for _, part in stair:GetDescendants() do
 		table.insert(piers, part)
 	end
 end
+for _, pier in piers do
+	local foot, lowest = pier.CFrame.Position.Y - pier.Size.Y / 2, math.huge
+	for _, x in { -0.5, 0, 0.5 } do
+		for _, z in { -0.5, 0, 0.5 } do
+			local corner = pier.CFrame:PointToWorldSpace(Vector3.new(x * pier.Size.X, 0, z * pier.Size.Z))
+			lowest = math.min(lowest, Land.HeightAt(corner.X, corner.Z))
+		end
+	end
+	local at = pier.CFrame.Position
+	check(foot < lowest, `the pier at {at.X // 1}, {at.Z // 1} ends {foot - lowest} over the ground`)
+end
 check(piles == 13, `{piles} stone piles`)
 
 for index, ramp in Land.Stair do

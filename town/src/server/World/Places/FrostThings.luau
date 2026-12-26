@@ -130,6 +130,8 @@ function FrostThings.WayCairn(folder: Instance, x: number, z: number, dice: Kit.
 	put(folder, "WayCairn", CFrame.new(bestX, foot, bestZ) * CFrame.Angles(0, angle, 0), size)
 end
 
+local PIER_REACH = 15 -- from a pier's middle to its corners
+
 -- A stretch of the giants' stair (Land.Stair), on piers where the ground falls away under it. One walks on it.
 function FrostThings.Ramp(folder: Instance, line: Land.Ramp)
 	local from, to = line.From, line.To
@@ -159,7 +161,8 @@ function FrostThings.Ramp(folder: Instance, line: Land.Ramp)
 		)
 	end
 	local flat = CFrame.lookAt(Vector3.new(from.X, 0, from.Z), Vector3.new(to.X, 0, to.Z)).Rotation
-	local function pier(at: Vector3, foot: number)
+	local function pier(at: Vector3)
+		local foot = under(at.X, at.Z, PIER_REACH) - 2
 		local high = at.Y - 6 - foot
 		if high > 9 then
 			local frame = flat + Vector3.new(at.X, foot, at.Z)
@@ -168,15 +171,15 @@ function FrostThings.Ramp(folder: Instance, line: Land.Ramp)
 		end
 	end
 	if line.Landing then
-		-- One pier, right under its outer end, down to the lowest ground there
+		-- One pier, right under its outer end
 		local at = to + (to - from).Unit * (tail - 5.5)
-		pier(at, FrostThings.Facing(at.X, at.Z, at.X, at.Z - 1, 14).Position.Y - 2)
+		pier(at)
 		return
 	end
 	local piers = math.max(1, math.floor(long / 24))
 	for index = 1, piers do
 		local at = from:Lerp(to, (index - 0.5) / piers)
-		pier(at, Land.HeightAt(at.X, at.Z) - 7)
+		pier(at)
 	end
 end
 
