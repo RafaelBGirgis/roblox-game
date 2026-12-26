@@ -104,6 +104,7 @@ type Dock = { Slots: { Rect }, Map: Rect, Inside: Rect, Outside: Rect }
 
 local DOCK_GAP = 6
 local DOCK_LEAST = 46 -- narrower keys can't hold their word
+local DOCK_ROOM = 282 -- the least a row of five needs. Screens are narrower for a moment while a phone is turned
 
 local function dockRow(from: number, to: number, bottom: number, small: boolean, most: number, last: Rect?): Dock?
 	local room = to - from
@@ -158,9 +159,10 @@ local function dockRow(from: number, to: number, bottom: number, small: boolean,
 end
 
 local function dock(w: number, h: number, touch: boolean): Dock
+	local right = math.max(w - EDGE, EDGE + DOCK_ROOM)
 	if not touch then
 		local low = h < 430
-		return dockRow(EDGE, w - EDGE, h - EDGE, low, if low then 62 else 82, nil) :: Dock
+		return dockRow(EDGE, right, h - EDGE, low, if low then 62 else 82, nil) :: Dock
 	end
 	local stick, jump = thumbs(w, h)
 	local most = if math.min(w, h) <= 500 then 62 else 74
@@ -175,7 +177,7 @@ local function dock(w: number, h: number, touch: boolean): Dock
 			rect(jump.X, jump.Y, w - EDGE - jump.X, 0)
 		)
 		else nil
-	return between or dockRow(EDGE, w - EDGE, stick.Y - 8, true, most, nil) :: Dock
+	return between or dockRow(EDGE, right, stick.Y - 8, true, most, nil) :: Dock
 end
 
 -- `castle`: whether there is one to show already.

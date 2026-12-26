@@ -5,6 +5,7 @@
 -- his chest. Golems far from the camera show only their big stones (GolemConfig.DetailWithin). All of it is drawn on this
 -- screen only.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -21,6 +22,7 @@ local KingdomTypes = require(Shared.KingdomTypes)
 local Types = require(Shared.Types)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
+local Heft = require(script.Parent.Parent:WaitForChild("Juice"):WaitForChild("Heft"))
 local Settings = require(script.Parent.Parent:WaitForChild("Ui"):WaitForChild("Settings"))
 local LimbDoors = require(script.Parent.Parent:WaitForChild("City"):WaitForChild("LimbDoors"))
 
@@ -67,6 +69,8 @@ local random = Random.new()
 local store: any = nil
 local battle: any = nil
 local stage: any = nil
+local feet: any = nil
+local view: any = nil
 
 -- Parts of a shell may arrive one after the other, so whatever is missing is looked up again.
 local function find(life: Life, now: number)
@@ -373,6 +377,12 @@ end
 -- Every frame --------------------------------------------------------------------------------------------------
 
 local function step(dt: number)
+	Heft.Undo()
+	if feet then
+		feet.PlantFeet()
+	end
+	local mine = Players.LocalPlayer.Character
+	local building = view ~= nil and view.Focused() ~= nil -- the towns ride on the body: they hold still for that
 	local camera = workspace.CurrentCamera
 	local now = os.clock()
 	for _, host in CollectionService:GetTagged(HOST_TAG) do
@@ -402,6 +412,9 @@ local function step(dt: number)
 			joy = math.clamp(fighter.Courage / fighter.MaxCourage, 0, 1)
 		end
 		holdLimbs(host, life, dt)
+		if far <= GolemConfig.DetailWithin * scale then
+			Heft.Step(host, scale, life.Sit == 0 and not torso.Anchored and not (host == mine and building), dt)
+		end
 		moveDoors(host, life, scale, dt)
 		moveLimbs(host, life, scale, dt)
 		beatHeart(life, scale, effort(host, scale), joy, dt)
@@ -423,6 +436,8 @@ function GolemController:Init(controllers: { [string]: any })
 	store = controllers.TownStore
 	battle = controllers.BattleController
 	stage = controllers.StageController
+	feet = controllers.BodyController
+	view = controllers.CameraController
 end
 
 function GolemController:Start()

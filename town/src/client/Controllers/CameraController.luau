@@ -67,9 +67,11 @@ local walkingFov: number? = nil -- Roblox's own field of view, while it is chang
 local leaving = false
 local arriving = false -- Roblox's camera rests, because the body has just jumped
 local arrivedAt = -math.huge -- when the body last jumped to another place
+local bound: Vector3? = nil -- the place it travels to
 
 local shakeStrength, shakeUntil = 0, 0
 local kickStrength, kickedAt = 0, -math.huge
+local thudStrength, thudAt = 0, -math.huge
 local touches: { [InputObject]: Vector2 } = {}
 local mouseDrag: Vector2? = nil
 local mouseButton: Enum.UserInputType? = nil
@@ -93,6 +95,7 @@ local fightUnits: number? = nil -- instead of it during a fight
 local nearSince: number? = nil -- since when the camera has been nearer than that: a wall, or the player zoomed in
 local bodyScale: number? = nil -- as last seen
 local walkScale = 1 -- glides after it, because a body grows in steps
+local walkFactor = 1 -- further back on a narrow screen
 local heldUntil = 0 -- the distance is not the player's to change before this
 local lastRoot: Vector3? = nil
 local leavingTown = false -- it goes back from a district, whose side of him is anywhere
@@ -101,6 +104,11 @@ local cameOut = false -- the hero has been inside, and the camera has not been p
 local function hostRoot(host: Model): BasePart?
 	local root = host:FindFirstChild("HumanoidRootPart") or host.PrimaryPart
 	return if root and root:IsA("BasePart") then root else nil
+end
+
+-- Studs from the golem while walking, for a distance in body units
+local function walkStuds(units: number, scale: number): number
+	return units * scale * walkFactor
 end
 
 local function handBack()
@@ -138,7 +146,7 @@ local function walkingView(root: BasePart, camera: Camera, scale: number): CFram
 	flat = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
 	local direction = (flat - Vector3.new(0, 0.35, 0)).Unit
 	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)
-	return CFrame.lookAt(head - direction * (fightUnits or walkUnits) * scale, head)
+	return CFrame.lookAt(head - direction * walkStuds(fightUnits or walkUnits, scale), head)
 end
 
 local function readSticks(dt: number)
@@ -434,6 +442,16 @@ local function stepKick(camera: Camera)
 	camera.CFrame *= CFrame.new(0, 0, -UiConfig.KickShare * viewDistance(camera) * kickStrength * push)
 end
 
+-- Drops at once and comes back up slowly
+local function stepThud(camera: Camera)
+	local share = (os.clock() - thudAt) / UiConfig.ThudSeconds
+	if share >= 1 then
+		return
+	end
+	local drop = if share < 0.18 then share / 0.18 else ((1 - share) / 0.82) ^ 2
+	camera.CFrame += Vector3.yAxis * -(UiConfig.ThudShare * viewDistance(camera) * thudStrength * drop)
+end
+
 -- Roblox's camera goes on after an arrival
 local function endArrival(camera: Camera)
 	if arriving then
@@ -484,9 +502,19 @@ local function stepArrival(camera: Camera)
 	end
 	cameOut = false
 	local scale = Body.Scale(character)
-	local distance = (fightUnits or walkUnits) * scale
+	local distance = walkStuds(fightUnits or walkUnits, scale)
 	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)
 	local direction = (flatFacing(root).LookVector - Vector3.new(0, 0.35, 0)).Unit
+	local place = bound
+	if place and walkFactor > 1 and (place - head).Magnitude < UiConfig.ArriveReach then
+		direction = ViewMath.OverShoulder(
+			place - head,
+			distance,
+			UiConfig.ArrivePitch,
+			UiConfig.ArriveAside,
+			UiConfig.ArriveRise
+		)
+	end
 	camera.CFrame = CFrame.lookAt(head - direction * distance, head)
 end
 
@@ -526,7 +554,7 @@ end
 -- Learns how far away the player likes the camera. A wall behind the body brings it nearer as well, so nearer counts only
 -- after a while.
 local function learnZoom(camera: Camera, scale: number, time: number)
-	local seen = (camera.CFrame.Position - camera.Focus.Position).Magnitude / scale
+	local seen = (camera.CFrame.Position - camera.Focus.Position).Magnitude / walkStuds(1, scale)
 	seen = math.clamp(seen, UiConfig.WalkDistanceMin, UiConfig.WalkDistanceMax)
 	if seen > walkUnits - 0.1 then
 		walkUnits, nearSince = math.max(seen, walkUnits), nil
@@ -568,10 +596,10 @@ local function stepWalking(camera: Camera, dt: number)
 		humanoid.CameraOffset = lift
 	end
 
-	local least, most = UiConfig.WalkDistanceMin * walkScale, UiConfig.WalkDistanceMax * walkScale
+	local least, most = walkStuds(UiConfig.WalkDistanceMin, walkScale), walkStuds(UiConfig.WalkDistanceMax, walkScale)
 	if time < heldUntil then
 		nearSince = nil
-		least = (fightUnits or walkUnits) * walkScale
+		least = walkStuds(fightUnits or walkUnits, walkScale)
 		most = least
 	elseif district == nil and not leaving and glance == nil and fightUnits == nil then
 		learnZoom(camera, scale, time)
@@ -597,6 +625,11 @@ local function step(dt: number)
 	if camera == nil then
 		return
 	end
+	local factor = ViewMath.WalkFactor(camera.ViewportSize, UiConfig.WalkNarrow, UiConfig.WalkNarrowMost)
+	if factor ~= walkFactor then
+		walkFactor = factor -- the phone was turned: the player's own zoom stays, in proportion
+		heldUntil = os.clock() + UiConfig.WalkHoldSeconds
+	end
 	local ok, problem = pcall(stepDistrict, camera, dt)
 	if not ok then
 		warn("[CameraController] " .. tostring(problem))
@@ -607,6 +640,7 @@ local function step(dt: number)
 	stepWalking(camera, dt)
 	stepShake(camera)
 	stepKick(camera)
+	stepThud(camera)
 end
 
 -- Glides to a district; nil gives the camera back.
@@ -714,6 +748,11 @@ function CameraController.Yaw(): number
 	return if CityCamera.Active() then CityCamera.Yaw() else aim.Yaw
 end
 
+-- The golem is about to travel to this place; nil when it stays or has been there for a while. See ArrivePitch.
+function CameraController.Bound(place: Vector3?)
+	bound = place
+end
+
 -- Looks at a place in the world for a moment, then hands the camera back. Walking on ends it at once.
 function CameraController.Glance(position: Vector3)
 	local camera = workspace.CurrentCamera
@@ -769,6 +808,17 @@ end
 function CameraController.Kick(strength: number)
 	if Settings.Get("Shake") and not GuiService.ReducedMotionEnabled then
 		kickStrength, kickedAt = math.clamp(strength, 0, 1), os.clock()
+	end
+end
+
+-- Something heavy came down, 0..1. A step does not cut short the thud of a landing.
+function CameraController.Thud(strength: number)
+	if not Settings.Get("Shake") or GuiService.ReducedMotionEnabled then
+		return
+	end
+	local left = math.clamp(1 - (os.clock() - thudAt) / UiConfig.ThudSeconds, 0, 1)
+	if strength >= thudStrength * left * left then
+		thudStrength, thudAt = math.clamp(strength, 0, 1), os.clock()
 	end
 end
 

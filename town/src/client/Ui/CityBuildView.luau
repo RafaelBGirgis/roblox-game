@@ -2069,6 +2069,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		end
 	end
 
+	-- Where the unfolded request lies over the city; nil while it is folded.
+	function view.OpenCard(): Layout.Rect?
+		return if headerOpen and layout and layout.City and header.Visible then layout.HeaderOpen else nil
+	end
+
 	function view.Apply(new: CityLayout.Build, newInput: "Touch" | "Gamepad" | "Keys")
 		layout, input = new, newInput
 		Layout.Place(figure.Root, new.Figure)

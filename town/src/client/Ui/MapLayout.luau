@@ -168,6 +168,29 @@ function MapLayout.Region(w: number, h: number, touch: boolean): Rect
 	return rect((w - width) / 2, y, width, 64)
 end
 
+-- What a golem that walks by itself is doing: at the top of the same place. Without room for words it is only a key.
+function MapLayout.Walk(w: number, h: number, touch: boolean): Rect
+	local place = MapLayout.Region(w, h, touch)
+	local width = math.min(place.W, 330)
+	return rect(place.X + (place.W - width) / 2, place.Y, width, 52)
+end
+
+-- The keys at the foot of the card, `count` of them side by side.
+function MapLayout.Keys(sheet: Sheet, count: number): { Rect }
+	if count <= 1 then
+		return { sheet.Go }
+	elseif count == 2 then
+		return { sheet.GoPart, sheet.MorePart }
+	end
+	local whole = sheet.Go
+	local width = (whole.W - 6 * (count - 1)) / count
+	local keys: { Rect } = {}
+	for index = 1, count do
+		keys[index] = rect(whole.X + (index - 1) * (width + 6), whole.Y, width, whole.H)
+	end
+	return keys
+end
+
 export type Sign = { X: number, Y: number, Half: number } -- pixels on the map
 
 -- Moves signs a little, so that they neither cover each other nor what is in `fixed`. Changes them in place.

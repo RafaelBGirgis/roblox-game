@@ -184,7 +184,7 @@ local Grids: { [GridId]: Grid } = {
 		Order = 5,
 	},
 	Back = { -- the green top of his round back, behind the head and the shoulders
-		Name = "Back",
+		Name = "Golem's Back", -- "Back" alone reads like a key that leads back
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
 		Center = v(0, 0.7, 1.122),

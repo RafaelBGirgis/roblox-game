@@ -1695,6 +1695,14 @@ local function inside(where, name, box, w, h)
 	)
 end
 
+-- While a phone is turned the screen has sizes nobody plays at: they must not break anything
+for w = 60, 560, 25 do
+	for _, touch in { true, false } do
+		local ok, hud = pcall(Layout.Hud, w, 785, touch, true)
+		check(ok and #hud.Slots == 4, `a screen {w} wide for a moment: {hud}`)
+	end
+end
+
 for _, size in SIZES do
 	local w, h = size[1], size[2]
 	for _, touch in { true, false } do
@@ -2974,6 +2982,7 @@ do
 		return nil
 	end
 	local worst = 0
+	local hands, crossed = 0, 0
 	for _, size in SIZES do
 		local w, h = size[1], size[2]
 		local build = Layout.Build(w, h)
@@ -3046,6 +3055,27 @@ do
 			marks.SetHint("These are your caves. Drag over the rock, and your people dig!", at, 0)
 			clear(where, "/Marks/Hint", early)
 			marks.SetHint(nil, nil, 0)
+			-- The hand strokes down to the left from there: the words stay off its way where there is room
+			local way = marks.HandWay({ at, at + Vector2.new(-50, 40) })
+			marks.SetHint("These are your caves. Drag over the rock, and your people dig!", at, 0, nil, way)
+			clear(where, "/Marks/Hint", early)
+			local words = rectOf(root, w, h, "/Marks/Hint")
+			hands += 1
+			if
+				words.X < way.X + way.W
+				and way.X < words.X + words.W
+				and words.Y < way.Y + way.H
+				and way.Y < words.Y + words.H
+			then
+				crossed += 1
+			end
+			marks.SetHint(nil, nil, 0)
+			-- And clear of the request while it is unfolded
+			if build.HeaderOpen then
+				marks.SetHint("These are your caves. Drag over the rock, and your people dig!", at, 0, build.HeaderOpen)
+				clear(where, "/Marks/Hint", { build.HeaderOpen })
+				marks.SetHint(nil, nil, 0)
+			end
 			marks.SetTaken(taken)
 		end
 		marks.SetTaken(early)
@@ -3053,6 +3083,8 @@ do
 		clear(`{w}x{h} without a place`, "/Marks/Hint", early)
 	end
 	same(worst, 0, "words that lie over a key of the view")
+	check(crossed <= hands * 0.15, `the hint is nearly always off the hand's way: {crossed} of {hands} times not`)
+	print(`Hint: {crossed} of {hands} times in the hand's way`)
 end
 
 -- The city view of the open districts ------------------------------------------------------------------------------------------

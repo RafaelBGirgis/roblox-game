@@ -267,6 +267,7 @@ Act.see = {
 	PlanAt = nil :: CityPlans.Seen?, -- and what it is, to find it again when the server has given it its own id
 	List = false, -- the list of plans is open
 	Check = false, -- check mode
+	Teaches = false, -- the hint of the first dig shows
 	NewFloor = nil :: GridId?, -- the floor the server was asked for, and when
 	AskedAt = 0,
 	PricedFloor = nil :: string?, -- the floor whose price was named last, and when
@@ -2759,6 +2760,7 @@ function Draw.paint(state: State, time: number)
 	local still = GuiService.ReducedMotionEnabled
 	local at = pointer
 	local handAt: Vector2?, pressed = nil, false
+	local handWay: any = nil
 	local hintAt: Vector2? = nil
 	-- What waits to be dug is chalk on the rock itself (City/CityRenderer, by way of StageController.Patch): no dots for it
 	if tool == "Dig" and not Act.isFree() then
@@ -2786,12 +2788,42 @@ function Draw.paint(state: State, time: number)
 			local before, after =
 				middleOf(cells[math.floor(index)]), middleOf(cells[math.min(#cells, math.floor(index) + 1)])
 			handAt = if before and after then before:Lerp(after, index % 1) else nil
+			local points = {}
+			for _, cell in cells do
+				local point = middleOf(cell)
+				if point then
+					table.insert(points, point)
+				end
+			end
+			handWay = if #points > 0 then marks.HandWay(points) else nil
 		end
 	end
+	local teaches = hintAt ~= nil and tool == "Dig" and CityLand.IsLearning(state)
+	if teaches and not Act.see.Teaches then
+		view.OpenHeader(false) -- one thing at a time: the request folds up for the hint
+	end
+	Act.see.Teaches = teaches
+	local card = view.OpenCard()
+	if
+		card
+		and handAt
+		and handAt.X > card.X - 20
+		and handAt.X < card.X + card.W
+		and handAt.Y > card.Y - 20
+		and handAt.Y < card.Y + card.H
+	then
+		handAt = nil
+	end
 	marks.SetHand(handAt, pressed)
-	if hintAt and tool == "Dig" and CityLand.IsLearning(state) then
+	if teaches then
 		local lift = if still then 0 else math.sin(time * 5) * 4
-		marks.SetHint("These are your caves. Drag over the rock, and your people dig!", hintAt, lift)
+		marks.SetHint(
+			"These are your caves. Drag over the rock, and your people dig!",
+			hintAt,
+			lift,
+			card,
+			if handAt then handWay else nil
+		)
 	else
 		marks.SetHint(nil, nil, 0)
 	end

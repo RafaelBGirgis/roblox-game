@@ -25,6 +25,7 @@ local Client = script.Parent.Parent
 local Juice = Client:WaitForChild("Juice")
 local Feel = require(Client:WaitForChild("Ui").Feel)
 local FootSense = require(Juice.FootSense)
+local Heft = require(Juice.Heft)
 local Puffs = require(Juice.Puffs)
 local Scraps = require(Juice.Scraps)
 local Settings = require(Client.Ui.Settings)
@@ -292,6 +293,7 @@ local function stepBody(host: Model, mine: boolean, dt: number)
 		local hard = (walker.Fall / ease - LANDING.Soft) / (LANDING.Hard - LANDING.Soft)
 		walker.Fall = 0
 		if hard > 0 then
+			Heft.Land(host, scale, math.min(1, hard))
 			local _, color = groundOf(humanoid, root)
 			if sounds then
 				sounds.Play("Landed", loud * (0.35 + 0.65 * math.min(1, hard)), mix(STEPS.Pitch, size))
@@ -301,6 +303,7 @@ local function stepBody(host: Model, mine: boolean, dt: number)
 			if mine then
 				Feel.Buzz("Quake")
 				camera.Shake(mix(LANDING.Shake, hard))
+				camera.Thud(mix(LANDING.Thud, hard))
 				if hard > 0.5 then
 					camera.Kick(LANDING.Kick * hard)
 				end
@@ -323,6 +326,9 @@ local function stepBody(host: Model, mine: boolean, dt: number)
 		walker.Feet[name] = foot
 		local height = root.CFrame:PointToObjectSpace(part.Position).Y / scale
 		local down = FootSense.Step(foot, height, dt, STEPS.LeastRest)
+		if down and not air and flat > STEPS.SlowSpeed then
+			Heft.Footfall(host, scale, math.clamp(flat / STEPS.RunSpeed, 0.5, 1))
+		end
 		if down and not air and flat > STEPS.SlowSpeed and loud > 0.03 then
 			local sound, color = groundOf(humanoid, root)
 			local pace = math.clamp(flat / STEPS.RunSpeed, 0.35, 1)
@@ -331,9 +337,13 @@ local function stepBody(host: Model, mine: boolean, dt: number)
 			end
 			local sole = CFrame.new(part.Position - Vector3.yAxis * part.Size.Y / 2)
 			Puffs.Burst(sole, scale * 0.9, STEPS.Dust * pace * share, 0, color)
-			if mine then
-				camera.Shake(mix(STEPS.Shake, size) * pace)
+			if sounds and size > STEPS.CrumbsFrom then
+				sounds.Play("StepCrumbs", loud * size * pace, mix(STEPS.Pitch, size))
 			end
+			-- The ground gives under others as well, the less the further away they are
+			local felt = if mine then 1 else loud
+			camera.Shake(mix(STEPS.Shake, size) * pace * felt)
+			camera.Thud(mix(STEPS.Thud, size) * pace * felt)
 		end
 	end
 end

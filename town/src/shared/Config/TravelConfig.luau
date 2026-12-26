@@ -32,6 +32,7 @@ local TravelConfig = {
 		FadeIn = 0.4,
 		FadeOut = 0.6,
 		Settle = 0.45, -- covered after arriving, while the camera finds its place
+		BoundSeconds = 1.5, -- after arriving the camera forgets where the golem went; longer than UiConfig.ArriveSeconds
 		MostCovered = 7, -- if the server never says that the golem is there
 		RegionSeconds = 3,
 		RegionPause = 60, -- before the same region is announced again

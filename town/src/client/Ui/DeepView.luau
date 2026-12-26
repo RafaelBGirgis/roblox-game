@@ -1486,8 +1486,8 @@ function DeepView.new(root: Frame, actions: Actions)
 			local row = lootViews[nextLoot]
 			row.Shown += 1
 			local mine = row.Shown
-			row.Dot.BackgroundColor3 = GoodsConfig[good].Color
-			row.Label.Text = `+{goods[good]} {good}`
+			DeepIcons.Draw(good, row.Dot)
+			row.Label.Text = `+{goods[good]} {GoodsConfig[good].Name}`
 			row.Root.Visible = true
 			-- From below up to the bag
 			local y = (nextLoot - 1) * DeepLayout.LootRow

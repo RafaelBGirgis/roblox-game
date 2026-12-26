@@ -144,17 +144,27 @@ local JuiceConfig = {
 		OthersMost = 3, -- how many others are listened to
 		SmallScale = 4,
 		BigScale = 14,
-		Loud = { 0.4, 1 }, -- of a small and of a big golem
-		Pitch = { 1.12, 0.78 },
-		Shake = { 0.05, 0.16 },
-		Dust = 8,
+		Loud = { 0.5, 1 }, -- of a small and of a big golem
+		Pitch = { 1, 0.66 },
+		Shake = { 0.05, 0.18 },
+		Thud = { 0.22, 0.5 }, -- how far the picture drops with it
+		Dust = 10,
+		CrumbsFrom = 0.2, -- from this size on, 0..1, crumbs fall after a step
 		SlowSpeed = 0.35, -- studs/s per unit of scale under which it stands
 		LeastRest = 0.16, -- seconds between two steps
 		RunSpeed = 3.75, -- studs/s per unit of scale at which a step is at its loudest
 	},
 	-- Falling speeds (studs/s, at scale 4) at which a landing is just felt and at its hardest
 	-- Gap: how far under the soles the ground is when it has landed and when it has left it, per unit of scale
-	Landing = { Soft = 22, Hard = 115, Shake = { 0.12, 0.8 }, Dust = { 14, 34 }, Kick = 0.5, Gap = { 0.2, 0.35 } },
+	Landing = {
+		Soft = 22,
+		Hard = 115,
+		Shake = { 0.12, 0.8 },
+		Thud = { 0.4, 1 },
+		Dust = { 14, 34 },
+		Kick = 0.5,
+		Gap = { 0.2, 0.35 },
+	},
 
 	-- What the ground sounds like, and the colour of its dust. Others are stone.
 	Soft = {

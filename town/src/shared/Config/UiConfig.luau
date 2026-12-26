@@ -86,6 +86,10 @@ local UiConfig = {
 	WalkDistance = 11,
 	WalkDistanceMin = 5,
 	WalkDistanceMax = 26,
+	-- On a screen narrower than this (width by height: a phone or tablet held upright) the camera stands further back by as much
+	-- as is missing, or a grown golem fills it from side to side; at most so many times as far
+	WalkNarrow = 0.83,
+	WalkNarrowMost = 1.8,
 	WalkHeight = 1.5, -- what the camera looks at, above the middle of the hips
 	RobloxCameraHeight = 2, -- studs; where Roblox's camera looks by itself when the Humanoid does not scale the body
 	WalkHoldSeconds = 0.2, -- the distance stays put this long after it was set
@@ -93,6 +97,12 @@ local UiConfig = {
 	WalkLearnSeconds = 2.5, -- nearer than before for this long: the player wants it so, it is not a wall
 	TeleportStuds = 100, -- a body that moves this far between two frames was teleported
 	ArriveSeconds = 0.35, -- so long the camera then stays right behind the body
+	-- On a narrow screen there is no room beside the golem for the place it travelled to. The camera then looks down over
+	-- its shoulder: degrees, and Aside to the right of the middle
+	ArrivePitch = 45,
+	ArriveAside = 8,
+	ArriveRise = 8, -- the place is at most this far above the middle: 40 % from the top, below the bars; Pitch gives way
+	ArriveReach = 500, -- studs: a place further away than this is not what the golem came to
 
 	-- Shake: share of the camera's distance at strength 1. Kept tiny: 0.012 is about 7 pixels on a screen 780 high.
 	ShakeShare = 0.012,
@@ -101,6 +111,9 @@ local UiConfig = {
 	-- The camera's push for big moments: share of its distance at strength 1
 	KickShare = 0.06,
 	KickSeconds = 0.5,
+	-- The picture drops as something heavy comes down, and rises again: share of the camera's distance at strength 1
+	ThudShare = 0.011,
+	ThudSeconds = 0.42,
 
 	-- HUD
 	RateSmoothing = 0.35, -- 0..1, how fast the "+1.2/s" follows new numbers
