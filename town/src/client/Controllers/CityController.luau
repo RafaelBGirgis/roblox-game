@@ -266,6 +266,7 @@ Act.see = {
 	PlanAt = nil :: CityPlans.Seen?, -- and what it is, to find it again when the server has given it its own id
 	List = false, -- the list of plans is open
 	Check = false, -- check mode
+	Teaches = false, -- the hint of the first dig shows
 	NewFloor = nil :: GridId?, -- the floor the server was asked for, and when
 	AskedAt = 0,
 	PricedFloor = nil :: string?, -- the floor whose price was named last, and when
@@ -2782,10 +2783,26 @@ function Draw.paint(state: State, time: number)
 			handAt = if before and after then before:Lerp(after, index % 1) else nil
 		end
 	end
+	local teaches = hintAt ~= nil and tool == "Dig" and CityLand.IsLearning(state)
+	if teaches and not Act.see.Teaches then
+		view.OpenHeader(false) -- one thing at a time: the request folds up for the hint
+	end
+	Act.see.Teaches = teaches
+	local card = view.OpenCard()
+	if
+		card
+		and handAt
+		and handAt.X > card.X - 20
+		and handAt.X < card.X + card.W
+		and handAt.Y > card.Y - 20
+		and handAt.Y < card.Y + card.H
+	then
+		handAt = nil
+	end
 	marks.SetHand(handAt, pressed)
-	if hintAt and tool == "Dig" and CityLand.IsLearning(state) then
+	if teaches then
 		local lift = if still then 0 else math.sin(time * 5) * 4
-		marks.SetHint("These are your caves. Drag over the rock, and your people dig!", hintAt, lift)
+		marks.SetHint("These are your caves. Drag over the rock, and your people dig!", hintAt, lift, card)
 	else
 		marks.SetHint(nil, nil, 0)
 	end

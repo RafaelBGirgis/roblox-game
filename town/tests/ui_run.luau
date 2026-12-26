@@ -3046,6 +3046,12 @@ do
 			marks.SetHint("These are your caves. Drag over the rock, and your people dig!", at, 0)
 			clear(where, "/Marks/Hint", early)
 			marks.SetHint(nil, nil, 0)
+			-- And clear of the request while it is unfolded
+			if build.HeaderOpen then
+				marks.SetHint("These are your caves. Drag over the rock, and your people dig!", at, 0, build.HeaderOpen)
+				clear(where, "/Marks/Hint", { build.HeaderOpen })
+				marks.SetHint(nil, nil, 0)
+			end
 			marks.SetTaken(taken)
 		end
 		marks.SetTaken(early)

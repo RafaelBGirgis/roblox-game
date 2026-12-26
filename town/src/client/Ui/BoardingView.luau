@@ -186,16 +186,16 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 	type LineView = { Root: Frame, Fill: Frame, Text: TextLabel, On: boolean }
 	local lines: { LineView } = {}
 	for index = 1, 2 do
-		local line = Kit.new("Frame", {
-			Name = "Line" .. index,
-			BackgroundColor3 = Theme.Shade,
-			ClipsDescendants = true,
-			Visible = false,
-			Parent = fight,
+		local line = Kit.Panel({ Name = "Line" .. index, Visible = false, Parent = fight })
+		-- It fills inside the wooden edge
+		local inside = Kit.Box({
+			Name = "Inside",
+			Position = UDim2.fromOffset(4, 4),
+			Size = UDim2.new(1, -8, 1, -8),
+			Parent = line,
 		})
-		Kit.Corner(line)
-		local fill = Kit.new("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), Parent = line })
-		Kit.Corner(fill)
+		local fill = Kit.new("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), Parent = inside })
+		Kit.Corner(fill, 5)
 		local gem = Kit.Box({
 			Name = "Gem",
 			Position = UDim2.new(0, 7, 0.5, -11),
