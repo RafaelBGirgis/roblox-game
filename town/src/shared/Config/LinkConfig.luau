@@ -85,11 +85,13 @@ local Links: { [string]: Link } = {
 
 -- To the shelves in packed rock: a gate from each shoulder into its arm, because arms swing, and steps over the rock from
 -- the back; then steps from shelf to shelf, now at the one end, now at the other
-for index, side in {
-	{ Id = "LeftCliff", Part = "LeftArm", From = "LeftShoulder", Look = "Gate", Column = 4, Row = 9 },
-	{ Id = "RightCliff", Part = "RightArm", From = "RightShoulder", Look = "Gate", Column = 27, Row = 9 },
-	{ Id = "BackCliff", Part = "Back", From = "Back", Look = "Stairs", Column = 14, Row = 13 },
-} do
+for index, side in
+	{
+		{ Id = "LeftCliff", Part = "LeftArm", From = "LeftShoulder", Look = "Gate", Column = 4, Row = 9 },
+		{ Id = "RightCliff", Part = "RightArm", From = "RightShoulder", Look = "Gate", Column = 27, Row = 9 },
+		{ Id = "BackCliff", Part = "Back", From = "Back", Look = "Stairs", Column = 14, Row = 13 },
+	}
+do
 	for number = 1, 3 do
 		local shelf = ShelfData[side.Part .. number]
 		local above = if number > 1 then ShelfData[side.Part .. (number - 1)].Down else nil

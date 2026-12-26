@@ -96,14 +96,15 @@ function CityFloors.List(state: State, here: GridId): { Floor }
 	if CityFloors.IsShelf(here) then
 		for number, id in all do
 			if state.Open[id] == true then
-				table.insert(list, {
+				local floor: Floor = {
 					Id = id,
 					Number = number,
 					Name = "Shelf",
 					Look = if id == here then "Here" else "Open",
 					Text = if id == here then "You are here" elseif number < at then "Above" else "Below",
 					Can = true,
-				})
+				}
+				table.insert(list, floor)
 			end
 		end
 		return if #list > 1 then list else {}

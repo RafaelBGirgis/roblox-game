@@ -220,7 +220,7 @@ local function floorsOf(state: State, id: GridId, here: GridId?): { CityFloors.F
 	local list = CityFloors.List(state, at)
 	if CityFloors.IsShelf(id) and #list > 1 then
 		-- The key with the name stands last and is the first shelf; the others go on from it
-		table.sort(list, function(a, b)
+		table.sort(list, function(a: CityFloors.Floor, b: CityFloors.Floor)
 			return a.Number > b.Number
 		end)
 	end

@@ -66,7 +66,7 @@ function Shelves.Settle(state: KingdomState): { GridId }
 			continue
 		end
 		state.Land[id].Cells = Grid.Start(id)
-		local links = table.clone(state.Links or {})
+		local links: { [string]: any } = table.clone(state.Links or {}) :: any
 		for _, link in OWN do
 			local config = LinkConfig.Links[link]
 			if config.A == id or config.B == id then

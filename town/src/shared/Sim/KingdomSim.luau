@@ -880,7 +880,12 @@ function KingdomSim.PackMass(state: KingdomState, part: string, more: boolean): 
 	for _, id in Shelves.Settle(state) do
 		local name = GridConfig.Grids[id].Name
 		table.insert(Core.Memory(state).Pending, { Kind = "DistrictUnlocked", Grid = id })
-		Core.TellOnce(state, Core.Memory(state).Pending, id, `The rock grew a shelf: the {string.lower(name)}. We can build there!`)
+		Core.TellOnce(
+			state,
+			Core.Memory(state).Pending,
+			id,
+			`The rock grew a shelf: the {string.lower(name)}. We can build there!`
+		)
 	end
 	Core.Refresh(state)
 	table.insert(Core.Memory(state).Pending, { Kind = "Packed", Id = part, Amount = level })

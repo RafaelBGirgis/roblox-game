@@ -314,11 +314,13 @@ local HasShelves: { [string]: boolean } = {} -- parts of MassConfig
 -- What is too tall to stand on a shelf with another one above it (`Roof`): tests/shelf_test measures the models
 local TooTall: { [string]: boolean } = { Keep = true }
 local SHELF_NAMES = { "Upper", "Middle", "Lower" }
-for _, side in {
-	{ Name = "Left Cliff", Id = "LeftCliff", Part = "LeftArm", On = "LeftLowerArm", Order = 20 },
-	{ Name = "Right Cliff", Id = "RightCliff", Part = "RightArm", On = "RightLowerArm", Order = 23 },
-	{ Name = "Back Cliff", Id = "BackCliff", Part = "Back", On = "UpperTorso", Order = 26 },
-} do
+for _, side in
+	{
+		{ Name = "Left Cliff", Id = "LeftCliff", Part = "LeftArm", On = "LeftLowerArm", Order = 20 },
+		{ Name = "Right Cliff", Id = "RightCliff", Part = "RightArm", On = "RightLowerArm", Order = 23 },
+		{ Name = "Back Cliff", Id = "BackCliff", Part = "Back", On = "UpperTorso", Order = 26 },
+	}
+do
 	HasShelves[side.Part] = true
 	for index, level in SHELF_LEVELS do
 		local shelf = ShelfData[side.Part .. index]
