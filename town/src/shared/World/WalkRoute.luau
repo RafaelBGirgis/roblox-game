@@ -30,6 +30,7 @@ local WalkRoute = {}
 local CELL: number = WalkConfig.Cell
 local HALF = CELL / 2
 local FINE = 3 -- studs between two looks at uneven ground
+local LONG = HALF -- studs of ground a rise is measured over at least
 local LEVEL: number = WorldConfig.WaterLevel
 local SIDE = 8192 -- keys of a lattice of HALF: column * SIDE + row, both moved up by OFF
 local OFF = 4096
@@ -71,6 +72,7 @@ local heights: { [number]: number } = {}
 local onRoad: { [number]: boolean } = {}
 local isRough: { [number]: boolean } = {}
 local steps: { [number]: number } = {} -- the highest step between two neighbours of it
+local rises: { [number]: number } = {} -- from the lowest to the highest ground between them
 
 local function isRoad(x: number, z: number): boolean
 	local edge = Land.RoadAt(x, z)
@@ -159,7 +161,7 @@ function WalkRoute.Find(asked: Asked): Way?
 		if not Land.IsInside(x, z) then
 			return nil
 		end
-		local ground = known or Land.WayAt(x, z)
+		local ground = known or Land.FootAt(x, z)
 		local y = max(ground, afloat) -- deeper than that it swims
 		if shut(x, z) or asked.Blocked(x, y, z) then
 			return nil
@@ -175,28 +177,32 @@ function WalkRoute.Find(asked: Asked): Way?
 		return { X = x, Z = z, Y = y, Weight = weight, Rough = if rough == nil then roughAt(x, z) else rough }
 	end
 
-	-- Whether the ground between two places near each other has no wall in it, like the side of a bridge's deck
+	-- Whether the ground between two places near each other has no wall in it: no step like the side of a bridge's deck, and
+	-- no rib that rises higher than a body gets up in one go. `edge` names two neighbours of the lattice.
 	local ledge = max(FINE * 1.7, scale * WalkConfig.LedgeUnits)
 	local function isEven(a: Look, b: Look, flat: number, edge: number?): boolean
-		local steepest = if edge then steps[edge] else nil
-		if steepest == nil then
+		local rise = if flat > LONG then flat * WalkConfig.SteepMost else LONG * WalkConfig.SteepMost
+		local steepest, highest = if edge then steps[edge] else nil, if edge then rises[edge] else nil
+		if steepest == nil or highest == nil then
 			local count = math.ceil(flat / FINE)
-			local y, most = Land.WayAt(a.X, a.Z), 0
+			local y, most = Land.FootAt(a.X, a.Z), 0
+			local low, high = y, y
 			for index = 1, count do
 				local share = index / count
-				local now = Land.WayAt(a.X + (b.X - a.X) * share, a.Z + (b.Z - a.Z) * share)
+				local now = Land.FootAt(a.X + (b.X - a.X) * share, a.Z + (b.Z - a.Z) * share)
 				most = max(most, abs(now - y))
-				if most > ledge and edge == nil then
+				low, high = math.min(low, now), max(high, now)
+				if edge == nil and (most > ledge or high - low > rise) then
 					return false
 				end
 				y = now
 			end
-			steepest = most
+			steepest, highest = most, high - low
 			if edge then
-				steps[edge] = most
+				steps[edge], rises[edge] = most, high - low
 			end
 		end
-		return steepest :: number <= ledge
+		return steepest :: number <= ledge and highest :: number <= rise
 	end
 
 	-- What one step between two places counts as; nil where it is too steep
@@ -247,7 +253,7 @@ function WalkRoute.Find(asked: Asked): Way?
 				local x, z = (id // SIDE - OFF) * HALF, (id % SIDE - OFF) * HALF
 				local height = heights[id]
 				if height == nil then
-					height = Land.WayAt(x, z)
+					height = Land.FootAt(x, z)
 					heights[id], onRoad[id], isRough[id] = height, isRoad(x, z), roughAt(x, z)
 				end
 				known = lookAt(x, z, height, onRoad[id], isRough[id]) or false
@@ -362,7 +368,7 @@ function WalkRoute.Find(asked: Asked): Way?
 	local first: Look = {
 		X = asked.From[1],
 		Z = asked.From[2],
-		Y = max(Land.WayAt(asked.From[1], asked.From[2]), afloat),
+		Y = max(Land.FootAt(asked.From[1], asked.From[2]), afloat),
 		Weight = 1,
 		Rough = true,
 	}

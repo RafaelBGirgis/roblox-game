@@ -69,6 +69,9 @@ local function lookout(player: Player, scale: number): (number, number, number) 
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local left: { Instance } = CollectionService:GetTagged("TownHost")
 	table.insert(left, workspace.Terrain)
+	for _, ramp in CollectionService:GetTagged("Stair") do
+		table.insert(left, ramp)
+	end
 	for _, other in Players:GetPlayers() do
 		if other.Character then
 			table.insert(left, other.Character)

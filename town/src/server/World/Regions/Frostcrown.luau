@@ -13,14 +13,6 @@ local FrostThings = require(World.Places.FrostThings)
 local Kit = require(World.Kit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 
--- { from x, z, to x, z, how much higher than the ground each end is }
-local STAIR = {
-	{ 985, -60, 1080, -138, 0, 6 },
-	{ 1080, -138, 1128, -88, 6, 1 },
-	{ 1128, -88, 1088, 52, 0, 0 },
-	{ 1086, 58, 1184, 42, 0, 0 },
-	{ 1206, 44, 1254, 66, 0, 0 },
-}
 -- Beside the way over the open snow, from the pass to the summit and to the Ice Gate
 local CAIRNS: { { number } } = {
 	{ 962, -34 },
@@ -172,9 +164,8 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 	end
 
 	local stair = Kit.Folder(folder, "Stair")
-	for _, row in STAIR do
-		local from = Field.At(row[1], row[2]) + Vector3.new(0, row[5], 0)
-		local to = Field.At(row[3], row[4]) + Vector3.new(0, row[6], 0)
+	for _, ramp in Land.Stair do
+		local from, to = ramp.From, ramp.To
 		FrostThings.Ramp(stair, from, to)
 		for step = 0, 6 do
 			local at = from:Lerp(to, step / 6)

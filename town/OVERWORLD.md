@@ -18,7 +18,8 @@ A new kind of place needs only an entry in Destinations.
 mist that is still shut), because only the server holds everything solid; `WalkController` walks it by telling `HeftController.Steer`
 where to go. The player's own hand, a fight or a teleport ends the walk; while the player builds, the golem sits and the walk waits.
 Where a new place stands is in `World/WalkTargets`, all numbers in `Config/WalkConfig`. `tests/walk_ways` walks to every place, so run
-it after changing land, roads or anything solid.
+it after changing land, roads or anything solid. `Land.FootAt` is where a golem sets its feet: ground, bridge, or a ramp of the giants'
+stair (`RegionConfig.Stair`), whose ramps are tagged `Stair` and keep the land below them.
 
 - `Config/RegionConfig`: regions, coast, peaks, rivers, roads. `Config/WorldConfig`: gather places, clouds, lake, mountain.
   `Config/DiscoveryConfig`: places to find, each with the region that builds it. Positions are on the ground; the land is flattened there.

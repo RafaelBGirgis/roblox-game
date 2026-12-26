@@ -146,6 +146,15 @@ RegionConfig.Peaks = {
 	{ X = -1700, Z = 1930, Radius = 330, Height = 130, Ridge = 0.3 },
 	{ X = 620, Z = 1930, Radius = 300, Height = 105, Ridge = 0.3 },
 } :: { Types.Peak }
+-- The giants' stair up the Frostcrown, ramps of stone: { from x, z, to x, z, how much higher than the ground each end is }
+RegionConfig.Stair = {
+	{ 985, -60, 1080, -138, 0, 6 },
+	{ 1080, -138, 1128, -88, 6, 1 },
+	{ 1128, -88, 1088, 52, 0, 0 },
+	{ 1086, 58, 1184, 42, 0, 0 },
+	{ 1206, 44, 1254, 66, 0, 0 },
+} :: { { number } }
+RegionConfig.StairHalf = 17 -- half as wide as a ramp
 RegionConfig.SnowFrom = 215 -- height of the ground
 RegionConfig.RockSlope = 0.85 -- steeper than this (rise over run) shows bare rock
 

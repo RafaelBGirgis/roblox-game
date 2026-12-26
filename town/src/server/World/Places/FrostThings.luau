@@ -93,8 +93,15 @@ end
 function FrostThings.Ramp(folder: Instance, from: Vector3, to: Vector3)
 	local long = (to - from).Magnitude
 	local way = CFrame.lookAt(from, to)
-	FrostThings.Solid(folder, way * CFrame.new(0, -2.4, -long / 2), Vector3.new(34, 6, long + 10)).Name = "Ramp"
-	FrostThings.Solid(folder, way * CFrame.new(0, -6.4, -long / 2), Vector3.new(29, 5, long + 4)).Name = "RampStone"
+	for name, solid in
+		{
+			Ramp = FrostThings.Solid(folder, way * CFrame.new(0, -2.4, -long / 2), Vector3.new(34, 6, long + 10)),
+			RampStone = FrostThings.Solid(folder, way * CFrame.new(0, -6.4, -long / 2), Vector3.new(29, 5, long + 4)),
+		}
+	do
+		solid.Name = name
+		solid:AddTag("Stair") -- to walk on, not in the way (WalkService, Land.FootAt)
+	end
 	local count = math.max(1, math.round(long / 44))
 	local each = (long + 8) / count
 	for index = 1, count do

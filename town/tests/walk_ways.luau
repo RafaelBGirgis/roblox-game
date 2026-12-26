@@ -26,7 +26,7 @@ end
 local SQUARE = 32
 local squares = {}
 for _, part in Stage.Build().Root:GetDescendants() do
-	if part.ClassName == "Part" and part.CanCollide then
+	if part.ClassName == "Part" and part.CanCollide and not part:HasTag("Stair") then
 		local frame, half = part.CFrame, part.Size / 2
 		local at = frame.Position
 		local up = math.abs(frame.RightVector.Y) * half.X
@@ -92,7 +92,7 @@ local function walk(name: string, way, scale: number)
 	local swum = 0
 	for along = 0, track.Length, 3 do
 		local x, z = WalkRoute.At(track, along)
-		local ground = Land.WayAt(x, z)
+		local ground = Land.FootAt(x, z)
 		local y = math.max(ground, WorldConfig.WaterLevel - WalkConfig.WadeUnits * scale)
 		if ground < y then
 			swum += 3
@@ -103,6 +103,10 @@ local function walk(name: string, way, scale: number)
 				last == nil or math.abs(y - last) <= math.max(3 * 1.7, scale * 2),
 				`{x // 1}, {z // 1}: a step of {y - (last or y)}`
 			)
+			-- A cliff that hides between two looks holds a full-grown golem
+			local aheadX, aheadZ = WalkRoute.At(track, along + 14)
+			local rise = Land.FootAt(aheadX, aheadZ) - ground
+			check(name, rise < 14 * 1.35, `{x // 1}, {z // 1}: rises {rise} in 14 studs`)
 			-- A little slimmer than it was planned for, as this looks between the planner's looks
 			local hit = bump(x, z, y + 2 * scale + 1, y + WalkConfig.HeightUnits * scale, scale * 0.8)
 			check(name, hit == nil, `{x // 1}, {z // 1}: into {hit}`)

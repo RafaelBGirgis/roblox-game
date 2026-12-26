@@ -4,8 +4,8 @@
 local WalkConfig = {
 	-- Finding the way (Shared/World/WalkRoute)
 	Cell = 24, -- squares of land that are looked at
-	SteepMost = 1.6, -- rise over run a golem still gets up
-	SteepFrom = 1, -- from here on it would rather go a long way round
+	SteepMost = 1.1, -- rise over run a golem gets up; full-grown ones got stuck where 1.6 was let through
+	SteepFrom = 0.7, -- from here on it would rather go a long way round
 	Pocket = 80, -- free ground of fewer squares than this, with no way out, is no place to go to
 	-- What a stud of the way counts as: roads are liked, slopes and water are gone round where that is not far
 	RoadWeight = 0.6,

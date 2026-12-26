@@ -78,8 +78,8 @@ Stub.Services.Players = {
 	PlayerRemoving = Stub.Signal(),
 }
 Stub.Services.CollectionService = {
-	GetTagged = function()
-		return { character }
+	GetTagged = function(_, tag)
+		return if tag == "TownHost" then { character } else {}
 	end,
 }
 local beat = Stub.Signal()
