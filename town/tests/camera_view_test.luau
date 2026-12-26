@@ -57,6 +57,17 @@ return function(h)
 	end
 	local Vector3 = { new = v, zero = v(0, 0, 0) }
 
+	test("walking: further back only on a narrow screen", function()
+		local function factor(x, y)
+			return ViewMath.WalkFactor({ X = x, Y = y }, UiConfig.WalkNarrow, UiConfig.WalkNarrowMost)
+		end
+		check(factor(844, 390) == 1 and factor(1920, 1080) == 1 and factor(1024, 768) == 1, "sideways nothing changes")
+		check(math.abs(factor(390, 844) - 1.8) < 0.02, "an upright phone")
+		check(factor(320, 900) == UiConfig.WalkNarrowMost, "never further than that")
+		check(factor(768, 1024) > 1 and factor(768, 1024) < 1.2, "an upright tablet a little")
+		check(factor(0, 0) == 1, "no screen yet")
+	end)
+
 	-- A position and three axes: right, up and back
 	local CF = {}
 	local function frame(at, right, up, back)

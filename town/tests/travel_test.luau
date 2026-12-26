@@ -271,7 +271,6 @@ return function(h)
 		local frame = server.Jumps[1].Frame
 		check(flat(frame, stone.Position) > stone.Radius, "stands in the stone")
 		check(flat(frame, stone.Position) < stone.Radius + 40, "far from the stone")
-		check(flat(frame.To, stone.Position) < 0.1, "looks somewhere else")
 		check(ann.Streamed ~= nil, "the land there was not sent ahead")
 	end)
 
@@ -400,6 +399,13 @@ return function(h)
 				expect(#server.Jumps, `{id} at {scale}`).toBe(8)
 				for index, jump in server.Jumps do
 					local at = jump.Frame
+					-- As the camera behind the golem sees it: beside the body, to the right, and in front
+					local long = flat(at.To, at)
+					local fx, fz = (at.To.X - at.X) / long, (at.To.Z - at.Z) / long
+					local behind = h.load("Config/UiConfig").WalkDistance * scale
+					local px, pz = stone.Position.X - at.X + fx * behind, stone.Position.Z - at.Z + fz * behind
+					local aside = math.deg(math.atan2(pz * fx - px * fz, px * fx + pz * fz))
+					check(math.abs(aside - Config.Aside) < 1, `{id}: {aside} degrees beside the golem at {scale}`)
 					check(Land.RegionAt(at.X, at.Z) == stone.Region, `{id}: in another region at {scale}`)
 					check(at.Y > World.WaterLevel, `{id}: in the water at {scale}`)
 					check(flat(at, stone.Position) >= stone.Radius + scale * 0.9, `{id}: too close at {scale}`)

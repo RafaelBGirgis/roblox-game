@@ -4,6 +4,14 @@ local ViewMath = {}
 
 export type Point = { Key: number, Base: Vector2, Top: Vector2 }
 
+-- How many times further back the camera stands while walking, on a screen of this size. `narrow` and `most` are of UiConfig.
+function ViewMath.WalkFactor(size: Vector2, narrow: number, most: number): number
+	if size.X < 1 or size.Y < 1 then
+		return 1 -- no screen yet
+	end
+	return math.clamp(narrow * size.Y / size.X, 1, most)
+end
+
 -- How far away the camera must stand for every point to land inside the free part of the screen.
 -- Points are relative to what the camera looks at, in the body's axes; the answer is in the same unit.
 function ViewMath.FitDistance(

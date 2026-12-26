@@ -12,6 +12,7 @@ local Land = require(Shared.World.Land)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local Remotes = require(Shared.Remotes)
 local TravelConfig = require(Shared.Config.TravelConfig)
+local UiConfig = require(Shared.Config.UiConfig)
 local Unlocks = require(Shared.Unlocks)
 local Validate = require(Shared.Util.Validate)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -100,9 +101,21 @@ local function isBlocked(at: Vector3, scale: number): boolean
 	return false
 end
 
+-- A body at `at`, turned so far to the left of `place` that the camera behind it sees the place beside its arm.
+local function lookPast(at: Vector3, place: Vector3, scale: number): CFrame
+	local x, z = place.X - at.X, place.Z - at.Z
+	local far = math.max(1, math.sqrt(x * x + z * z))
+	local aside = math.rad(TravelConfig.Aside)
+	-- The triangle of camera, body and place
+	local behind = UiConfig.WalkDistance * scale
+	local turn = aside + math.asin(math.min(1, behind * math.sin(aside) / far))
+	local cos, sin = math.cos(turn), math.sin(turn)
+	return CFrame.lookAt(at, Vector3.new(at.X + x * cos + z * sin, at.Y, at.Z + z * cos - x * sin))
+end
+
 -- Where a body of this scale arrives: beside the place on the side of its region's middle, in the same region (the next
--- one may be shut), on dry and fairly level ground, clear of `others`, facing the place. `blocked` says no to a place for reasons of its own. nil when there is no
--- room at all.
+-- one may be shut), on dry and fairly level ground, clear of `others`, looking past the place (TravelConfig.Aside). `blocked`
+-- says no to a place for reasons of its own. nil when there is no room at all.
 function TravelService.Spot(
 	id: string,
 	scale: number,
@@ -134,7 +147,7 @@ function TravelService.Spot(
 			local height = Land.HeightAt(x, z)
 			local at = Vector3.new(x, height + TravelConfig.Lift, z)
 			if height >= WorldConfig.WaterLevel + TravelConfig.DryAbove and not (blocked and blocked(at, scale)) then
-				return CFrame.lookAt(at, Vector3.new(center.X, at.Y, center.Z))
+				return lookPast(at, center, scale)
 			end
 		end
 	end
