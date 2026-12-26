@@ -317,5 +317,7 @@ bridge from shoulder to shoulder, and one from each shoulder to the crown. The p
   turn: with goods to a store or workshop, to a shop, or to a neighbour.
 - `KingdomMaker` gives Old Moss and rivals every link that their streets lead to.
 - Raiding soldiers (`BoardingSim`) don't use links yet.
+- Links with `Own` lead to the shelves in packed rock and come with them (DESIGN.md, "Shelves"). A `Gate` is a door at each end and a
+  way inside the rock: `DeckLand` draws the doors, and who goes through is not to be seen between them.
 
 Where the ways into the caves come out on a deck stands a stone gate with shut doors (`LinkShapes.Gate`).

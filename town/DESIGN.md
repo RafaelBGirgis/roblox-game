@@ -320,9 +320,9 @@ the ground falls under it (`Grid.Foot`).
 
 ## Rock packed onto the golem
 
-Players make parts of their golem bigger with stone: each arm, each leg, the belly and the head, `MassConfig.MostLevel` levels
+Players make parts of their golem bigger with stone: each arm, each leg, the belly, the head and the back, `MassConfig.MostLevel` levels
 each (`KingdomState.Mass`, `KingdomSim.PackMass`, remote `PackMass`, page "Your shape" in the town book). Taking a level off gives
-part of its stone back. `Shared/Mass` holds the arithmetic: arms shove harder, legs stand firmer against pushes, the belly gives
+part of its stone back. `Shared/Mass` holds the arithmetic: arms shove harder, legs stand firmer against pushes, belly and back give
 courage, the head a longer dash, and every level slows the golem a little (`BodyService:SetMass`). Land and caves keep their
 places and sizes. It opens at `UnlockConfig.Steps.Mass`; taking off and what is already there stay.
 
@@ -341,7 +341,7 @@ That writes `Mass<Kind>Light` as well, for phones and far away: `GolemController
 
 ## Cliff villages
 
-The packed rock opens ledges: one for each level on an arm, one for every second level on a leg or the belly, none on the head
+On legs and belly the packed rock opens ledges, one for every second level (arms and back have shelves, see below)
 (`CliffConfig.LevelsPerLedge`). On a free ledge the player puts homes (beds for settlers), a garden or a quarry
 (`CliffConfig.Kinds`; `KingdomState.Cliffs`, `KingdomSim.SettleCliff`, remote `SettleCliff`, page "Cliffs" in the town book). They
 stand at once, need no workers and no road, and are cleared from the last one on for half of the price. Rock whose ledge is
@@ -354,6 +354,25 @@ together; all of them have a light set as well. `tests/cliff_body.luau` keeps th
 
     python3 art/golem/cliffs.py town                         after a change of the houses in art/city
     python3 art/golem/cliffs.py ledges body.json Fieldstone   after a change of the body or of mass.py, for every kind
+
+## Shelves
+
+Rock on an arm or on the back opens shelves at levels 2, 5 and 8, from the uppermost down: three on each, `LeftCliff1..3`,
+`RightCliff1..3` and `BackCliff1..3`. They are decks of `GridConfig` with `Pack = { Part, Level }`: one plans on them as on any other land.
+
+- **Opening** (`Sim/Kingdom/Shelves`): rock opens them, never people (`Grid.Earned`, `Grid.Closed`); taken off, the shelf goes and its
+  land starts again. Rock whose shelf has a building on it can't be taken off. Growth and saves leave them to the rock as well. In a save
+  from before them the ledges on the arms are paid back in full.
+- **Way in** (`LinkConfig`, `Own`): a gate from each shoulder into its arm, because arms swing, steps from the back, and steps from shelf to
+  shelf. They come with the shelf as soon as both ends are free ground, cost nothing and are not on the page "Bridges".
+- **Height**: a shelf under another one has a `Roof`; what is in `GridConfig.TooTall`, the Keep, can't stand there. It fits on the uppermost
+  ones. `tests/shelf_test` measures the models.
+- **Water** falls down the back from shelf to shelf (`Fall` in `ShelfData`); a street across it is a bridge.
+- **City view**: `CityFloors` leads from shelf to shelf like from floor to floor, the golem to tap has a sign for each part with shelves.
+  While one plans on a lower shelf, those over it and their rock are out of sight on that screen (`CityRenderer`, `GolemMass.Uncover`).
+- **Rock** (`Mass<Kind>`, entries with `Level`): modelled with the land, there in full from its level on.
+
+Everything about their shape comes from `art/golem/shelves.py`; its head says what to run, and in which order, after a change.
 
 ## Screens
 
