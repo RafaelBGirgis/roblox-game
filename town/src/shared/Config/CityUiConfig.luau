@@ -83,8 +83,6 @@ local CityUiConfig = {
 		-- North of each district, and how it opens: turned a little, on the side away from the head
 		North = { LeftShoulder = 0, RightShoulder = 0, Back = 180, Crown = 0 } :: { [string]: number },
 		First = { LeftShoulder = -30, RightShoulder = 30, Back = 150, Crown = 30 } :: { [string]: number },
-		-- Under another shelf the camera stays lower, or that one would hide the houses next to the rock
-		Under = { First = 30, Far = 32, Most = 44 },
 		HouseCells = 3, -- a house, so many cells high,
 		HouseShare = 1 / 3, -- fills this much of the picture's height at street level
 		-- Layout pixels for a cell in the middle of the view as it opens: this share of the screen's shorter side, so that
@@ -235,7 +233,7 @@ for id, grid in GridConfig.Grids do
 		local z = (shelf.Axis.Row - (grid.Rows + 1) / 2) * GridConfig.Cell
 		local yaw = math.round(math.deg(math.atan2(-x, z)))
 		local wide = shelf.Wall * GridConfig.Cell * 0.7
-		CityUiConfig.Views[id] = deck(yaw, if grid.Roof then 40 else 50)
+		CityUiConfig.Views[id] = deck(yaw, 50)
 		CityUiConfig.Orbit.First[id] = yaw
 		CityUiConfig.Orbit.North[id] = if grid.Pack.Part == "Back" then 180 else 0
 		CityUiConfig.Orbit.Body[id] =

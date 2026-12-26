@@ -128,9 +128,7 @@ function CityOrbit.Tilt(orbit: Orbit, distance: number): number
 	local function share(from: number, to: number): number
 		return if to > from then math.clamp(math.log(distance / from) / math.log(to / from), 0, 1) else 0
 	end
-	if GridConfig.Grids[orbit.Id].Roof then
-		return RULES.Under.First + (RULES.Under.Far - RULES.Under.First) * share(orbit.Near, orbit.Far)
-	elseif distance <= orbit.Work then
+	if distance <= orbit.Work then
 		return RULES.PitchNear + (RULES.PitchFirst - RULES.PitchNear) * share(orbit.Near, orbit.Work)
 	end
 	return RULES.PitchFirst + (RULES.PitchFar - RULES.PitchFirst) * share(math.max(orbit.Work, orbit.First), orbit.Far)
@@ -200,7 +198,7 @@ local function limit(orbit: Orbit)
 	goal.Pitch = math.clamp(
 		if orbit.OwnTilt then goal.Pitch else CityOrbit.Tilt(orbit, goal.Distance),
 		RULES.PitchMin,
-		if GridConfig.Grids[orbit.Id].Roof then RULES.Under.Most else RULES.PitchMax
+		RULES.PitchMax
 	)
 	goal.Pan = Vector2.new(math.clamp(goal.Pan.X, -half.X, half.X), math.clamp(goal.Pan.Y, -half.Y, half.Y))
 end
@@ -509,7 +507,7 @@ end
 function CityOrbit.new(id: GridId, screen: Screen): Orbit
 	local first: Aim = {
 		Yaw = RULES.First[id] or RULES.Turned,
-		Pitch = if GridConfig.Grids[id].Roof then RULES.Under.First else RULES.PitchFirst,
+		Pitch = RULES.PitchFirst,
 		Distance = 1,
 		Pan = Vector2.zero,
 	}

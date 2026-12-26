@@ -27,6 +27,7 @@ local CavernStyle = require(Shared.Config.CavernStyle)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityStyle = require(Shared.Config.CityStyle)
 local Golem = require(Shared.Golem)
+local GolemMass = require(Shared.GolemMass)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local Grid = require(Shared.Grid)
 local Carve = require(Shared.Carve)
@@ -1705,6 +1706,20 @@ local function lookingInside(): boolean
 	return focus ~= nil and GridConfig.Grids[focus].Kind == "Cave"
 end
 
+-- Whether this shelf of packed rock hangs over the one that is planned: it is out of sight meanwhile, with its rock
+local function overhead(id: GridId): boolean
+	local pack, here = GridConfig.Grids[id].Pack, if focus then GridConfig.Grids[focus].Pack else nil
+	return pack ~= nil and here ~= nil and pack.Part == here.Part and pack.Level < here.Level
+end
+
+local function uncover(town: Town)
+	local shell, kind = town.Host:FindFirstChild(Golem.Folder), town.Host:GetAttribute("GolemKind")
+	if shell and typeof(kind) == "string" then
+		local here = if focus then GridConfig.Grids[focus].Pack else nil
+		GolemMass.Uncover(shell, kind, if here then here.Part else nil, if here then here.Level else 0)
+	end
+end
+
 -- Which grids are in sight of the camera
 local function look(town: Town, camera: Camera, now: number)
 	local frame = camera.CFrame
@@ -1754,7 +1769,7 @@ local function look(town: Town, camera: Camera, now: number)
 				near = stage or distance < LandStyle.OtherFar * (if town.Near then 1.1 else 1)
 			end
 			local slack = if before then 1.1 else 1
-			seen = stage or Detail.Faces(id, eye, before)
+			seen = stage or (Detail.Faces(id, eye, before) and not (town.Mine and overhead(id)))
 			local work = focus
 			if GridConfig.Caverns and stage and work then
 				seen = isWith(id, work)
@@ -1870,6 +1885,15 @@ local function drawLinks(town: Town)
 	end
 	local detail = if town.Mine then LandStyle.Links.Detail[quality] else 0
 	local built = if town.Mine or town.Near then town.State.Links else nil
+	if built and focus and GridConfig.Grids[focus].Roof and town.Mine then
+		-- No steps to a shelf that is out of sight
+		built = table.clone(built)
+		for link, config in LinkConfig.Links do
+			if overhead(config.A) or overhead(config.B) then
+				built[link] = nil
+			end
+		end
+	end
 	local changed = Links.Update(town.Links, built, detail, town.Scale, town.Folder, function(id: GridId)
 		return (carrierOf(town.Host, id))
 	end)
@@ -1933,6 +1957,9 @@ function CityRenderer.Step(dt: number)
 		if checking then
 			if not intact(town) then
 				clear(town) -- a new body, or its joints broke
+			end
+			if town.Mine then
+				uncover(town)
 			end
 			-- A sculpture takes a while to load; its land needs no earth of its own
 			if sculpted(town) ~= town.Sculpted then

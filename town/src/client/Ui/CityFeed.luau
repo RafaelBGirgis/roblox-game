@@ -219,8 +219,10 @@ local function floorsOf(state: State, id: GridId, here: GridId?): { CityFloors.F
 	local at: GridId = if here and CityFloors.Ground(here) == id then here else id
 	local list = CityFloors.List(state, at)
 	if CityFloors.IsShelf(id) and #list > 1 then
-		-- The key with the name stands last and is the first shelf
-		table.insert(list, table.remove(list, 1) :: CityFloors.Floor)
+		-- The key with the name stands last and is the first shelf; the others go on from it
+		table.sort(list, function(a, b)
+			return a.Number > b.Number
+		end)
 	end
 	if #list == 0 then
 		local ground: CityFloors.Floor = { Id = id, Number = 1, Look = "Open", Text = "", Can = true }

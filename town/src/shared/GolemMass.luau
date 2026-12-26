@@ -105,6 +105,20 @@ function GolemMass.Show(model: Model, scale: number, levels: Levels)
 	end
 end
 
+-- Takes the shelves of a part that are above the one opening at `level` out of sight on this screen, so that one can plan
+-- under them; without a part all are shown.
+function GolemMass.Uncover(shell: Instance, kind: string, part: string?, level: number)
+	for name, data in MassMeshData[kind] or {} do
+		if data.Level == nil then
+			continue
+		end
+		local rock = shell:FindFirstChild(name)
+		if rock and rock:IsA("BasePart") then
+			rock.LocalTransparencyModifier = if part == partOf(name) and data.Level < level then 1 else 0
+		end
+	end
+end
+
 -- Golem.Wear for the rock in a shell. True when nothing is left to do; false while the meshes are not there.
 function GolemMass.Wear(shell: Instance, kind: string, light: boolean): boolean
 	local meshes: Instance? = nil

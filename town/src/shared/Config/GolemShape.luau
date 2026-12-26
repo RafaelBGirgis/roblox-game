@@ -430,8 +430,8 @@ local GolemShape = {
 		Hip = v(88, -32, 0),
 		Ankle = v(-35, 0, 0),
 		Shoulder = v(-50, 0, 2),
-		Elbow = v(20, 0, 0), -- a little bent, or the hands would sink into the ground
-		Wrist = v(-50, 0, 0), -- the hand lies flat on the ground
+		Elbow = v(34, 0, 0), -- bent, or the hands and the lowest shelf in his packed rock would sink into the ground
+		Wrist = v(-64, 0, 0), -- the hand lies flat on the ground
 	} :: { [string]: Vector3 },
 	-- How far limbs may swing, in degrees, whatever the animation asks for; see Golem.Limit
 	-- The arms stay under the shoulders' tables, and a raised forearm's cave below them
