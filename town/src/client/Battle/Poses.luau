@@ -28,8 +28,9 @@ end
 
 local function set(host: Model, joint: string, goal: CFrame, weight: number)
 	local part = host:FindFirstChild(JOINTS[joint])
-	local motor = if part then part:FindFirstChild(joint) else nil
-	if motor and motor:IsA("Motor6D") then
+	local found = if part then part:FindFirstChild(joint) else nil
+	if found and (found:IsA("Motor6D") or found:IsA("AnimationConstraint")) then
+		local motor = found :: any
 		motor.Transform = motor.Transform:Lerp(goal, weight)
 	end
 end

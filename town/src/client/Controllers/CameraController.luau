@@ -70,6 +70,7 @@ local arrivedAt = -math.huge -- when the body last jumped to another place
 
 local shakeStrength, shakeUntil = 0, 0
 local kickStrength, kickedAt = 0, -math.huge
+local thudStrength, thudAt = 0, -math.huge
 local touches: { [InputObject]: Vector2 } = {}
 local mouseDrag: Vector2? = nil
 local mouseButton: Enum.UserInputType? = nil
@@ -440,6 +441,16 @@ local function stepKick(camera: Camera)
 	camera.CFrame *= CFrame.new(0, 0, -UiConfig.KickShare * viewDistance(camera) * kickStrength * push)
 end
 
+-- Drops at once and comes back up slowly
+local function stepThud(camera: Camera)
+	local share = (os.clock() - thudAt) / UiConfig.ThudSeconds
+	if share >= 1 then
+		return
+	end
+	local drop = if share < 0.18 then share / 0.18 else ((1 - share) / 0.82) ^ 2
+	camera.CFrame += Vector3.yAxis * -(UiConfig.ThudShare * viewDistance(camera) * thudStrength * drop)
+end
+
 -- Roblox's camera goes on after an arrival
 local function endArrival(camera: Camera)
 	if arriving then
@@ -618,6 +629,7 @@ local function step(dt: number)
 	stepWalking(camera, dt)
 	stepShake(camera)
 	stepKick(camera)
+	stepThud(camera)
 end
 
 -- Glides to a district; nil gives the camera back.
@@ -780,6 +792,17 @@ end
 function CameraController.Kick(strength: number)
 	if Settings.Get("Shake") and not GuiService.ReducedMotionEnabled then
 		kickStrength, kickedAt = math.clamp(strength, 0, 1), os.clock()
+	end
+end
+
+-- Something heavy came down, 0..1. A step does not cut short the thud of a landing.
+function CameraController.Thud(strength: number)
+	if not Settings.Get("Shake") or GuiService.ReducedMotionEnabled then
+		return
+	end
+	local left = math.clamp(1 - (os.clock() - thudAt) / UiConfig.ThudSeconds, 0, 1)
+	if strength >= thudStrength * left * left then
+		thudStrength, thudAt = math.clamp(strength, 0, 1), os.clock()
 	end
 end
 

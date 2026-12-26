@@ -76,6 +76,11 @@ belongs to which moment) and `Config/SoundConfig` (recordings).
   comes late), and `Level`, how loud it is. What is heard is `Level` times the layer's `Volume`, and `tests/juice_test`
   compares those: steps under building, building under unlocking. A new recording needs its line there. `For` on a layer
   fades it out after that many seconds.
+- The weight of a golem (`Config/HeftConfig`): `HeftController` stands between the player's stick and the Humanoid, so a golem
+  gets going, turns and stops slowly and crouches before a jump, outside fights (attribute `Fighting`). `Juice/Heft` lets every
+  golem near the camera sink into its knees, sway, lean and rock, on top of the animation and with the feet left in place; it
+  is told of steps and landings by `JuiceController`. While the player looks at their own towns the body holds still. Whoever
+  poses joints does it after `Heft.Step`, or before `Heft.Undo` in `GolemController`.
 - Shake and push are shares of how far away the camera is (`UiConfig.ShakeShare`, `KickShare`), so they look the same beside
   a house and behind a giant. They stay tiny and go with the player's Shake switch and Roblox's reduced motion. How much flies
   goes by `Settings.Particles()`.

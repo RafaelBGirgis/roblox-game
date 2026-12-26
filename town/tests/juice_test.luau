@@ -18,7 +18,7 @@ return function(h)
 		for event, name in Juice.Events do
 			check(Juice.Moments[name] ~= nil, `{event} leads to {name}`)
 		end
-		for _, name in { "StepStone", "StepSoft", "StepWater", "Landed", "Quake" } do
+		for _, name in { "StepStone", "StepSoft", "StepWater", "StepCrumbs", "Landed", "Quake" } do
 			check(Sounds[name] ~= nil, name)
 		end
 	end)
@@ -48,7 +48,7 @@ return function(h)
 	end
 
 	h.test("steps are quieter than building, building than unlocking, and nothing clips", function()
-		local step = math.max(level("StepStone"), level("StepSoft"), level("StepWater"))
+		local step = math.max(level("StepStone"), level("StepSoft"), level("StepWater"), level("StepCrumbs"))
 		for _, name in { "Place", "Built", "Rose" } do
 			check(level(name) > step * 1.4, `{name} drowns in steps`)
 			check(level("Unlocked") > level(name), `{name} is louder than an unlock`)

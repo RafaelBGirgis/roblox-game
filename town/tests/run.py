@@ -145,6 +145,7 @@ def main() -> int:
         shutil.copyfile(TESTS.parent / "src" / "client" / "Ui" / "ViewMath.luau", shared / "Client" / "ViewMath.luau")
         shutil.copyfile(TESTS.parent / "src" / "client" / "Ui" / "CityLand.luau", shared / "Client" / "CityLand.luau")
         shutil.copyfile(TESTS.parent / "src" / "client" / "Juice" / "FootSense.luau", shared / "Client" / "FootSense.luau")
+        shutil.copyfile(TESTS.parent / "src" / "client" / "Juice" / "HeftRules.luau", shared / "Client" / "HeftRules.luau")
         # The same sources with the caverns switched on
         caverns = root / "caverns"
         shutil.copytree(shared, caverns)
