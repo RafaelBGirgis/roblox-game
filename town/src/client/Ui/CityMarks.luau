@@ -381,7 +381,17 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		Parent = hint,
 	})
 	local arrow = Kit.Arrow(drawings, 6)
-	function view.SetHint(text: string?, at: Vector2?, lift: number)
+	-- Where the hand is on its whole way over these points
+	function view.HandWay(points: { Vector2 }): Layout.Rect
+		local low, high = points[1], points[1]
+		for _, point in points do
+			low, high = low:Min(point), high:Max(point)
+		end
+		return { X = low.X - 13, Y = low.Y - 3, W = high.X - low.X + 13 + 43, H = high.Y - low.Y + 3 + 58 }
+	end
+
+	-- `card` is what lies unfolded over the view, and `way` where the hand goes, if anything.
+	function view.SetHint(text: string?, at: Vector2?, lift: number, card: Layout.Rect?, way: Layout.Rect?)
 		local area = free
 		hint.Visible = text ~= nil and area ~= nil
 		arrow.Visible = hint.Visible and at ~= nil
@@ -389,19 +399,33 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 			return
 		end
 		hintText.Text = text
+		local taken = keys
+		if card then
+			taken = table.clone(keys)
+			table.insert(taken, card)
+		end
 		-- Over the place it points at, or under it; without one at the top of the view. Clear of the keys on the view
 		local width, tall = math.min(290, area.W - 6), 50
 		local x, y = 0, 0
 		if at then
-			x, y = CityMarks.Beside(area, keys, {
+			local places = {
 				Vector2.new(at.X - width / 2, math.max(area.Y + 38, at.Y - 98)),
 				Vector2.new(at.X - width / 2, at.Y + 40),
-			}, width, tall)
+			}
+			local clear = false
+			if way then
+				local more = table.clone(taken)
+				table.insert(more, way)
+				x, y, clear = CityMarks.Beside(area, more, places, width, tall)
+			end
+			if not clear then -- the keys matter more than the hand
+				x, y = CityMarks.Beside(area, taken, places, width, tall)
+			end
 			arrow.Visible = y + tall <= at.Y
 			arrow.Position = UDim2.fromOffset(at.X, math.max(at.Y - 4, y + tall + 42) + lift)
 		else
 			x, y =
-				CityMarks.Beside(area, keys, { Vector2.new(area.X + (area.W - width) / 2, area.Y + 38) }, width, tall)
+				CityMarks.Beside(area, taken, { Vector2.new(area.X + (area.W - width) / 2, area.Y + 38) }, width, tall)
 		end
 		hint.Position = UDim2.fromOffset(x + width / 2, y)
 		hint.Size = UDim2.fromOffset(width, tall)

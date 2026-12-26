@@ -26,7 +26,7 @@ function MomentView.new(root: Frame)
 	local banner = Kit.Box({ Name = "Banner", Visible = false, ZIndex = 6, Parent = root })
 	local ribbon = Kit.Panel({
 		Name = "Ribbon",
-		Edge = Theme.OnColor,
+		Edge = Theme.Honey,
 		Radius = 22,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -37,7 +37,7 @@ function MomentView.new(root: Frame)
 	local bannerScale = Kit.new("UIScale", { Parent = ribbon })
 	local portrait = Kit.new("Frame", {
 		Name = "Portrait",
-		BackgroundColor3 = Color3.fromRGB(255, 226, 160),
+		BackgroundColor3 = Theme.Paper,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Parent = ribbon,
 	})

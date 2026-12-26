@@ -32,9 +32,13 @@ return function(h)
 		for size = 1, 2 do
 			for _, fps in { 20, 60, 144 } do
 				local drive = { X = 0, Z = -1, Share = 0 }
-				local start = untilDone(drive, 0, -1, size, fps, function(d) return d.Share >= 1 end)
+				local start = untilDone(drive, 0, -1, size, fps, function(d)
+					return d.Share >= 1
+				end)
 				check(math.abs(start - Config.Move.StartSeconds[size]) < 0.12, `started in {start} at {fps}`)
-				local stop = untilDone(drive, 0, 0, size, fps, function(d) return d.Share <= 0 end)
+				local stop = untilDone(drive, 0, 0, size, fps, function(d)
+					return d.Share <= 0
+				end)
 				check(math.abs(stop - Config.Move.StopSeconds[size]) < 0.08, `stopped in {stop} at {fps}`)
 			end
 		end
@@ -55,7 +59,9 @@ return function(h)
 
 	h.test("a stick pushed halfway goes at half the pace", function()
 		local drive = { X = 1, Z = 0, Share = 0 }
-		untilDone(drive, 0.5, 0, 1, 60, function() return false end)
+		untilDone(drive, 0.5, 0, 1, 60, function()
+			return false
+		end)
 		check(math.abs(drive.Share - 0.5) < 1e-6, `{drive.Share}`)
 	end)
 
