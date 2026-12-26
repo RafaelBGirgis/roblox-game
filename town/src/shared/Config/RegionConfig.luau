@@ -150,7 +150,8 @@ RegionConfig.Peaks = {
 -- Without the last number it is a landing, level with its beginning.
 RegionConfig.Stair = {
 	{ 985, -60, 1080, -138, 0, 6 },
-	{ 1080, -138, 1128, -88, 6, 1 },
+	{ 1080, -138, 1101.6, -155.8, 6 },
+	{ 1098, -142, 1128, -88, 33.9, 1 },
 	{ 1128, -88, 1088, 52, 0, 0 },
 	{ 1088, 52, 1083, 70, 0 },
 	{ 1086, 58, 1184, 42, 0, 0 },

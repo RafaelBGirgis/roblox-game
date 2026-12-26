@@ -1,7 +1,7 @@
 --!strict
 -- The Frostcrown, the land of the Snowed-in One (THEME.md). At the foot of the mountain he sleeps on his arm; under his hand
 -- lies Rimehollow (client/Hamlets/Frostcrown), at his wrist the gem mine, over him the watch fires on his back. The highroad
--- climbs to the pass; from there the giants' stair leads to the summit: ramp (985, -60) to (1080, -138), over the dip to
+-- climbs to the pass; from there the giants' stair leads to the summit: ramp (985, -60) to (1080, -138), landing, over the dip to
 -- (1128, -88), ramp to (1088, 52), ramp to (1184, 42), ramp to (1254, 66), summit (1290, 90): RegionConfig.Stair.
 -- Firs stand in woods on the lower slopes; above them is open snow.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

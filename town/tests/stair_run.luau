@@ -71,6 +71,12 @@ for index, ramp in Land.Stair do
 		check(slope * ramp.Tail < 0, `ramp {index} sticks out of its landing`)
 		check(math.abs(slope) * -ramp.Tail < 3, `a high step up to the landing after ramp {index}`)
 	end
+	if ramp.Landing and next then
+		-- Nor does the next ramp begin above it
+		local away = (next.To - next.From) * Vector3.new(1, 0, 1)
+		local begins = next.From.Y - (next.To.Y - next.From.Y) / away.Magnitude * next.Head
+		check(begins < ramp.To.Y + 0.5, `ramp {index + 1} begins {begins - ramp.To.Y} over landing {index}`)
+	end
 	if ramp.Landing then
 		local out = ramp.To + flat.Unit * (ramp.Tail - 3)
 		local held = false

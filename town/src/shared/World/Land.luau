@@ -926,11 +926,12 @@ local ramps: { Ramp } = {}
 for index, row in RegionConfig.Stair do
 	local from = Land.HeightAt(row[1], row[2]) + row[5]
 	local to = if row[6] then Land.HeightAt(row[3], row[4]) + row[6] else from
-	local after = RegionConfig.Stair[index + 1]
+	local before, after = RegionConfig.Stair[index - 1], RegionConfig.Stair[index + 1]
+	local falls = before ~= nil and before[6] == nil and to < from -- its longer end would rise over the landing before it
 	ramps[index] = {
 		From = Vector3.new(row[1], from, row[2]),
 		To = Vector3.new(row[3], to, row[4]),
-		Head = if row[6] then RAMP_ENDS else JOINT,
+		Head = if row[6] == nil then JOINT elseif falls then -JOINT else RAMP_ENDS,
 		Tail = if after and not after[6] then -JOINT else RAMP_ENDS,
 		Landing = row[6] == nil,
 	}
