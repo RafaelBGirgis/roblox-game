@@ -32,6 +32,8 @@ export type Walk = {
 type Going = Walk & {
 	Ask: number,
 	AskedAt: number,
+	Made: number, -- studs along its ways, and the seconds they took
+	Walked: number,
 	Again: boolean, -- the way in hand is given up, a new one is asked for
 	Near: string?, -- said on arriving, when it is not quite there
 	Body: Model?,
@@ -96,7 +98,10 @@ function WalkController.Left(): number?
 		return nil
 	end
 	local pace = WorldConfig.RunSpeed * WorldConfig.StrollShare * (Body.Scale(character) / 4) ^ BodyConfig.SpeedPower
-	return (track.Length - walk.Along) / pace
+	-- What it made so far counts more the longer it walks: slopes, turns and water take their time
+	local prior = WalkConfig.PaceSeconds
+	local made = (pace * WalkConfig.PaceShare * prior + walk.Made) / (prior + walk.Walked)
+	return (track.Length - walk.Along) / made
 end
 
 function WalkController.Stop()
@@ -117,6 +122,8 @@ function WalkController.Go(name: string, x: number, z: number)
 		Waits = false,
 		Ask = 0,
 		AskedAt = 0,
+		Made = 0,
+		Walked = 0,
 		Again = true,
 		Near = nil,
 		Body = player.Character,
@@ -241,6 +248,8 @@ local function step(dt: number)
 		ask(walk, false)
 		return
 	end
+	walk.Made += math.max(0, along - walk.Along)
+	walk.Walked += dt
 	walk.Along = along
 	local goal = track.Points[#track.Points]
 	local flat = Vector3.new(goal[1] - at.X, 0, goal[2] - at.Z)
@@ -262,10 +271,10 @@ local function step(dt: number)
 	end
 end
 
--- 1:05, or less than a minute as seconds
+-- Whole minutes, or less than one as seconds
 local function clock(seconds: number): string
 	local whole = math.max(1, math.ceil(seconds))
-	return if whole < 60 then `{whole} s` else `{whole // 60} min`
+	return if whole < 60 then `{whole} s` else `{math.round(whole / 60)} min`
 end
 
 function WalkController.LeftText(): string

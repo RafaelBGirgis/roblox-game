@@ -47,6 +47,10 @@ local WalkConfig = {
 	TryStuds = 80,
 	AnswerSeconds = 25, -- longest wait for the server's way
 	HudSeconds = 0.25,
+	-- The time left: it makes about this share of its speed on the way (measured in Studio), until it has walked for longer
+	-- than PaceSeconds and its own pace counts more
+	PaceShare = 0.78,
+	PaceSeconds = 20,
 }
 
 return table.freeze(WalkConfig)

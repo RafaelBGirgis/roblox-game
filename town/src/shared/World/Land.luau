@@ -912,10 +912,9 @@ end
 -- The ends of the ramps lie on the land as it is without them
 local ramps: { Ramp } = {}
 for index, row in RegionConfig.Stair do
-	ramps[index] = {
-		From = Vector3.new(row[1], Land.HeightAt(row[1], row[2]) + row[5], row[2]),
-		To = Vector3.new(row[3], Land.HeightAt(row[3], row[4]) + row[6], row[4]),
-	}
+	local from = Land.HeightAt(row[1], row[2]) + row[5]
+	local to = if row[6] then Land.HeightAt(row[3], row[4]) + row[6] else from
+	ramps[index] = { From = Vector3.new(row[1], from, row[2]), To = Vector3.new(row[3], to, row[4]) }
 end
 local around = RegionConfig.StairHalf + RAMP_ENDS + BESIDE
 stairLand.West, stairLand.North = math.huge, math.huge

@@ -86,7 +86,10 @@ function FrostThings.House(folder: Instance, kind: string, x: number, z: number,
 end
 
 function FrostThings.WayCairn(folder: Instance, x: number, z: number, dice: Kit.Dice)
-	put(folder, "WayCairn", turned(x, z, dice, 0.3), dice.Range(1.2, 1.6))
+	local frame, size = turned(x, z, dice, 0.3), dice.Range(1.2, 1.6)
+	-- On the lowest ground under it, so that it doesn't hang in the air on a slope
+	local low = FrostThings.Facing(x, z, x, z - 1, 3.5 * size).Position.Y
+	put(folder, "WayCairn", frame + Vector3.new(0, math.min(0, low - Land.HeightAt(x, z)), 0), size)
 end
 
 -- A stretch of the giants' stair from one place up to another, on piers where the ground falls away under it. One walks on it.
