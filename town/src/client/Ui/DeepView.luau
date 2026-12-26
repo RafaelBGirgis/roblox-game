@@ -910,8 +910,7 @@ function DeepView.new(root: Frame, actions: Actions)
 
 	-- The lift: a shaft with a stop for the camp, one for each level and one for all floors below them
 	local ride: DeepLayout.Ride = { Current = 0, Deepest = 1, CanGoDown = false }
-	type StopRow =
-		{ Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
+	type StopRow = { Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
 	local rope = Kit.new("Frame", { Name = "Rope", BackgroundColor3 = Theme.TextSoft, ZIndex = 2, Parent = liftList })
 	local cage = Kit.new("Frame", { Name = "Cage", BackgroundColor3 = Theme.Persimmon, ZIndex = 4, Parent = liftList })
 	Kit.Corner(cage)
