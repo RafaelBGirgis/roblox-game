@@ -10,6 +10,7 @@ local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
+local MassConfig = require(Shared.Config.MassConfig)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 
@@ -217,6 +218,12 @@ end
 local function floorsOf(state: State, id: GridId, here: GridId?): { CityFloors.Floor }
 	local at: GridId = if here and CityFloors.Ground(here) == id then here else id
 	local list = CityFloors.List(state, at)
+	if CityFloors.IsShelf(id) and #list > 1 then
+		-- The key with the name stands last and is the first shelf; the others go on from it
+		table.sort(list, function(a, b)
+			return a.Number > b.Number
+		end)
+	end
 	if #list == 0 then
 		local ground: CityFloors.Floor = { Id = id, Number = 1, Look = "Open", Text = "", Can = true }
 		list = { ground }
@@ -244,9 +251,12 @@ function CityFeed.Places(state: State, goal: CityWords.Goal?, here: GridId?): { 
 	local list = {}
 	for _, id in CityWords.GridOrder do
 		local grid = GridConfig.Grids[id]
+		if grid.Pack and not state.Open[id] then
+			continue -- comes with the rock
+		end
 		table.insert(list, {
 			Id = id :: string,
-			Name = grid.Name,
+			Name = if grid.Pack then MassConfig.Parts[grid.Pack.Part].Shelves or grid.Name else grid.Name,
 			Open = state.Open[id] == true,
 			People = grid.People,
 			Alert = alerts[id] == true,

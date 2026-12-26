@@ -293,7 +293,7 @@ def ledges(body, kind="Fieldstone"):
 
     def meshes(set):
         text = open(f"{pack.ROOT}/src/shared/Config/{set}MeshData/{kind}.luau").read()
-        for name, on, at, more in re.findall(r'\t(\w+) = \{ On = "(\w+)", At = v\((.*?)\), Size = v\(.*?\)(.*)', text):
+        for name, on, at, more in re.findall(r'\t(\w+) = \{\s+On = "(\w+)",\s+At = v\((.*?)\),\s+Size = v\(.*?\)(.*?)\}', text, re.S):
             V, T, *_ = light.read(f"{pack.ROOT}/src/server/Sculpture/{set}{kind}", name)
             at = np.array([float(x) for x in at.split(",")])
             to = re.search(r"From = v\((.*?)\)", more)

@@ -1,6 +1,6 @@
 --!strict
--- Cliff villages: ledges in the rock that players pack onto their golem (MassConfig), and what they may put on them. The
--- rules behind it: Shared/Cliffs. The look: Shared/GolemCliffs, art/golem/cliffs.py.
+-- Cliff villages: small ledges in the rock that players pack onto their golem (MassConfig), and what they may put on them. Arms and
+-- back have shelves with land instead (GridConfig, `Pack`). The rules behind it: Shared/Cliffs. The look: Shared/GolemCliffs, art/golem/cliffs.py.
 export type Kind = {
 	Name: string,
 	Text: string,
@@ -13,8 +13,6 @@ export type Kind = {
 local CliffConfig = {
 	-- A new ledge opens each time this many levels are packed onto the part; the others have none
 	LevelsPerLedge = {
-		LeftArm = 1,
-		RightArm = 1,
 		LeftLeg = 2,
 		RightLeg = 2,
 		Belly = 2,

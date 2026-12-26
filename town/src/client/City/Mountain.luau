@@ -518,7 +518,7 @@ local function fall(b: Kit.Sketch, field: Field, side: number, line: number, fir
 		)
 	end
 	local top = arc[#arc][2]
-	local down = LOOK.FallDown
+	local down = if grid.Pack then LOOK.FallShelf else LOOK.FallDown
 	b:Block(wide, down, 0.024, out * at(0, top - down / 2, reach - 0.006), COLORS.Water, SHINE)
 	if field.Level < 2 then
 		return

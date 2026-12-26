@@ -30,6 +30,7 @@ local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local RealmConfig = require(script.Parent.Parent.Parent.Config.RealmConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
 local Storeys = require(script.Parent.Storeys)
+local Shelves = require(script.Parent.Shelves)
 local StoreyConfig = require(script.Parent.Parent.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
 local TradeConfig = require(script.Parent.Parent.Parent.Config.TradeConfig)
@@ -355,8 +356,8 @@ end
 -- A bridge or stairs whose ends are no road any more is gone
 local function importLinks(state: KingdomState, saved: { [any]: any })
 	local links: { [string]: number } = {}
-	for id in LinkConfig.Links do
-		local level = asWhole(saved[id], 0, 0, #LinkConfig.Levels)
+	for id, config in LinkConfig.Links do
+		local level = asWhole(saved[id], 0, 0, if config.Own then 1 else #LinkConfig.Levels)
 		local a, b = Grid.LinkEnds(id)
 		local stands = level > 0
 		for _, place in { a, b } do
@@ -367,6 +368,7 @@ local function importLinks(state: KingdomState, saved: { [any]: any })
 		links[id] = if stands then level else nil
 	end
 	state.Links = links
+	Shelves.Join(state)
 end
 
 local function importBuildings(state: KingdomState, saved: { [any]: any }, resized: { [any]: boolean })
@@ -680,6 +682,15 @@ function Save.Import(state: KingdomState, data: any): boolean
 			-- Only what the rock can hold; the list ends at the first thing that is not known
 			local list = {}
 			local row = asTable(asTable(saved.Cliffs)[id])
+			if GridConfig.HasShelves[id] then
+				-- Small ledges, from before there was land here: paid back
+				for index = 1, level do
+					local kind = asKey(row[index], CliffConfig.Kinds)
+					for good, amount in if kind then CliffConfig.Kinds[kind].Cost else {} do
+						state.Goods[good] += amount
+					end
+				end
+			end
 			for index = 1, Cliffs.Open(id, level) do
 				local kind = row[index]
 				if type(kind) ~= "string" or CliffConfig.Kinds[kind] == nil then
@@ -706,8 +717,8 @@ function Save.Import(state: KingdomState, data: any): boolean
 	-- Land and size that the people have earned anyway are not announced again.
 	local open = asTable(saved.Open)
 	for _, id in Grid.Ids do
-		local earned = count >= GridConfig.Grids[id].People and not Grid.Shape(id).Storey
-		state.Open[id] = earned or (not isOld and open[id] == true)
+		local earned = Grid.Earned(id, count, state.Mass)
+		state.Open[id] = earned or (not isOld and GridConfig.Grids[id].Pack == nil and open[id] == true)
 	end
 	for tier, config in KINGDOM.Tiers do
 		if count >= config.People then

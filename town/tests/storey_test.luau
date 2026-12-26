@@ -93,7 +93,7 @@ return function(h)
 	local function fresh(level)
 		local state = KingdomSim.new(7, "Test")
 		for _, id in Grid.Ids do
-			if not Grid.Shape(id).Storey then
+			if not Grid.Shape(id).Storey and not Grid.Of(id).Pack then
 				state.Open[id] = true
 			end
 		end

@@ -77,7 +77,7 @@ for _, id in Grid.Ids do
 		table.insert(DECKS, id)
 	end
 end
-check(#DECKS == (if CAVERN then 13 else 4), "all open districts, or all caverns with the floors over them")
+check(#DECKS == 13, "all open districts and shelves, or all caverns with the floors over them")
 
 -- Screens: the viewport, and the part that the panels of Ui/CityLayout leave free
 local function screen(w, h, scale, left, top, right, bottom)
@@ -351,7 +351,11 @@ for name, view in SCREENS do
 		local goal = orbit.Goal
 		check(goal.Pitch >= 34 and goal.Pitch <= 46, `{name} {id}: opens aslant, at {goal.Pitch} degrees`)
 		local heading = math.abs(CityOrbit.Heading(orbit))
-		check(heading >= 20 and heading <= 40, `{name} {id}: opens turned by {heading} degrees`)
+		local shelf = GridConfig.Grids[id].Pack ~= nil -- those open facing the limb
+		check(
+			(heading >= 20 or shelf) and heading <= (if shelf then 70 else 40),
+			`{name} {id}: opens turned by {heading} degrees`
+		)
 		check(
 			orbit.Near < orbit.First and orbit.First < orbit.Far,
 			`{name} {id}: near {orbit.Near}, first {orbit.First}, far {orbit.Far}`
@@ -924,8 +928,10 @@ for _, id in DECKS do
 			`  {id}: a roof zoomed at {how} strays {roofWay} px on the way and {roofEnd} px at the end ({roofAt}); {roofs} roofs`
 		)
 		check(roofs >= 2, `{id}: enough roofs were in sight: {roofs}`)
-		check(roofEnd < 12, `{id}: a roof zoomed at {how} ends where it was: {roofEnd} px`)
-		check(roofWay < 25, `{id}: and stays near on the way: {roofWay} px`)
+		-- On a shelf the view stops at its narrow ends, so a roof near one drifts a little
+		local most = if GridConfig.Grids[id].Pack then 50 else 12
+		check(roofEnd < most, `{id}: a roof zoomed at {how} ends where it was: {roofEnd} px`)
+		check(roofWay < math.max(25, most), `{id}: and stays near on the way: {roofWay} px`)
 	end
 	-- The sky, or land far beside the district, does not carry the view away
 	orbit = CityOrbit.new(id, SCREENS.Computer)

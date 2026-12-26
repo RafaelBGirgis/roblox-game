@@ -6,6 +6,8 @@
 -- With GridConfig.Caverns the six caves are caverns (CAVERNS.md): their ground is laid out like a deck's, with rock dug
 -- away first. Those plans stand below the caves' own.
 local GridConfig = require(script.Parent.GridConfig)
+local Grid = require(script.Parent.Parent.Grid)
+local LinkConfig = require(script.Parent.LinkConfig)
 local LotFinder = require(script.Parent.Parent.Sim.LotFinder)
 
 export type Stroke = LotFinder.Stroke
@@ -58,6 +60,7 @@ end
 local TASTE: { [string]: LotFinder.Taste } = {
 	Shoulder = { Slope = 1.2, Door = 0.1, Touch = 6, Front = 1, Most = 2.8, Apart = 2 },
 	Back = { Slope = 0.8, Door = 0.1, Touch = 5, Front = 1, Most = 2.8, Apart = 2 },
+	Shelf = { Slope = 0.4, Door = 0.1, Touch = 5, Front = 1, Most = 3.4, Apart = 1 },
 	Crown = { Slope = 0.5, Door = 0.15, Touch = 4, Front = 0.5, Most = 3.2, Apart = 2 },
 }
 
@@ -102,7 +105,8 @@ local LeftShoulder: { Stage } = LotFinder.Stages("LeftShoulder", {
 			stroke("Road", 8, 31, 16, 31),
 			LotFinder.Ring("LeftShoulder", "Road", 2, "Out"),
 			stroke("Road", 16, 5, 16, 12),
-			stroke("Road", 16, 24, 16, 31)
+			stroke("Road", 16, 24, 16, 31),
+			stroke("Road", 4, 9, 5, 9, "LeftCliff1")
 		),
 		Wishes = { wish("h", 1, true), wish("W", 5), wish("h", 8), wish("l", 4) },
 	},
@@ -148,10 +152,94 @@ local Back: { Stage } = LotFinder.Stages("Back", {
 		Wishes = { wish("W", 2), wish("h", 12), wish("l", 4) },
 	},
 	{ -- and down to where the rock begins
-		Strokes = streets(stroke("Road", 22, 9, 22, 11), LotFinder.Ring("Back", "Road", 2, "Out")),
+		Strokes = streets(
+			stroke("Road", 22, 9, 22, 11),
+			LotFinder.Ring("Back", "Road", 2, "Out"),
+			stroke("Road", 14, 12, 14, 13, "BackCliff1")
+		),
 		Wishes = { wish("W", 1), wish("h", 8), wish("l", 5) },
 	},
 }, TASTE.Back)
+
+-- A shelf in packed rock: a street along it from steps to steps, one row of houses behind the lip, and houses on both sides
+-- as close as they get
+local SHELF = { Front = 4.6, Turn = 0.012, Smooth = 12 } -- cells from the lip; radians from place to place; places to each side
+local function shelf(id: GridConfig.GridId): { Stage }
+	local axis, start = GridConfig.Mountains[id], Grid.Start(id)
+	local strokes: { Stroke }, paved = {}, {} :: { { number } }
+	local function isLand(column: number, row: number): boolean
+		local cell = if Grid.Within(id, column, row) then Grid.Cell(id, column, row) else 0
+		return cell > 0 and string.sub(start, cell, cell) ~= "x"
+	end
+	local function pave(column: number, row: number)
+		if isLand(column, row) then
+			table.insert(strokes, stroke("Road", column, row, column, row))
+			table.insert(paved, { column, row })
+		end
+	end
+	-- From cell to cell, never over a corner
+	local function lead(from: { number }, to: { number })
+		local column, row = from[1], from[2]
+		pave(column, row)
+		while column ~= to[1] or row ~= to[2] do
+			if math.abs(to[1] - column) >= math.abs(to[2] - row) then
+				column += math.sign(to[1] - column)
+			else
+				row += math.sign(to[2] - row)
+			end
+			pave(column, row)
+		end
+	end
+	-- How far the lip is from the middle of the limb, all the way round it
+	local lips: { { Turn: number, Far: number } } = {}
+	local toLand = math.atan2(Grid.Of(id).Rows / 2 - axis.Row, Grid.Of(id).Columns / 2 - axis.Column)
+	for index = -130, 130 do
+		local turn = toLand + index * SHELF.Turn
+		local far = 0
+		for try = 1, 80 do
+			if isLand(math.round(axis.Column + math.cos(turn) * try), math.round(axis.Row + math.sin(turn) * try)) then
+				far = try
+			end
+		end
+		if far > 0 then
+			table.insert(lips, { Turn = turn, Far = far })
+		end
+	end
+	local before: { number }? = nil
+	for index, lip in lips do
+		local sum, count = 0, 0
+		for near = math.max(1, index - SHELF.Smooth), math.min(#lips, index + SHELF.Smooth) do
+			sum += lips[near].Far
+			count += 1
+		end
+		local far = sum / count - SHELF.Front
+		local place =
+			{ math.round(axis.Column + math.cos(lip.Turn) * far), math.round(axis.Row + math.sin(lip.Turn) * far) }
+		if isLand(place[1], place[2]) then
+			lead(before or place, place)
+			before = place
+		end
+	end
+	for _, config in LinkConfig.Links do
+		local at = if config.A == id
+			then { config.ColumnA, config.RowA }
+			elseif config.B == id then { config.ColumnB, config.RowB }
+			else nil
+		if at then
+			local best, least = at, math.huge
+			for _, place in paved do
+				local far = math.abs(place[1] - at[1]) + math.abs(place[2] - at[2])
+				if far < least then
+					best, least = place, far
+				end
+			end
+			lead(at, best)
+		end
+	end
+	return LotFinder.Stages(id, {
+		{ Strokes = strokes, Wishes = { wish("W", 1), wish("h", 24), wish("l", 8) } },
+	}, TASTE.Shelf)
+end
 
 local Chest: { Stage } = {
 	{ -- one gallery under the heart, and the ways to what is open
@@ -426,6 +514,12 @@ local Plans: { [string]: { Stage } } = if GridConfig.Caverns
 		Skull = Skull,
 		Crown = Crown,
 	}
+
+for _, side in { "LeftCliff", "RightCliff", "BackCliff" } do
+	for index = 1, 3 do
+		Plans[side .. index] = shelf((side .. index) :: GridConfig.GridId)
+	end
+end
 
 -- Everything that stands on Old Moss, in the order in which it finds its place
 local OldMoss: { string } = {

@@ -472,7 +472,7 @@ OPENS = {"LeftLowerArm": "LeftArm", "RightLowerArm": "RightArm", "LeftLowerLeg":
 def keep_free(f, name, d, rest):
     """Nothing of him rises above the ground of a town; the land draws its own mountains on it (Grid.Rise)."""
     for id, grid in d["Grids"].items():
-        if grid["Kind"] != "Deck" or grid["Part"] != name:
+        if grid["Kind"] != "Deck" or grid["Part"] != name or grid.get("Pack"):  # shelves lie on rock of their own (shelves.py)
             continue
         top, off = slope(f, d, id)
         f.cut(np.maximum(top - 0.06 - f.Y, off - 0.01), 0.001)  # under the river beds (LandStyle.BaseTop)
@@ -493,7 +493,7 @@ def make_way(f, name, d):
     ra, pa = pose(d, "Rest", name)
     P = [f.X - pa[0], f.Y - pa[1], f.Z - pa[2]]
     for id, grid in d["Grids"].items():
-        if grid["Part"] == name:
+        if grid["Part"] == name or grid.get("Pack"):
             continue
         boxes = [(np.array(grid["Low"]), np.array(grid["High"]))] if grid["Kind"] == "Cave" else [
             (np.array(step["Low"]), np.array(step["High"]) + [0, 0.14, 0]) for step in grid["Steps"]

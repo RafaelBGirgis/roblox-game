@@ -134,7 +134,7 @@ function CityCamera.Open(id: GridId?)
 		return
 	end
 	local new = CityOrbit.new(id, screenOf(viewport()))
-	if own and CityFloors.Ground(own.Id) == CityFloors.Ground(id) then
+	if own and CityFloors.Ground(own.Id) == CityFloors.Ground(id) and not CityFloors.IsShelf(id) then
 		-- Another floor of the same cave: the same place, a floor higher or lower
 		new.Goal, new.Now = table.clone(own.Goal), table.clone(own.Now)
 	end

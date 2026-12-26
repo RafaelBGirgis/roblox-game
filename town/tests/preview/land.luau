@@ -27,13 +27,17 @@ local Mountain = Loader.Require("src/client/City/Mountain.luau")
 local Models = Loader.Require("src/client/City/Models/init.luau")
 local BodyConfig = Loader.Require("src/shared/Config/BodyConfig.luau")
 local LandStyle = Loader.Require("src/shared/Config/LandStyle.luau")
+local LinkConfig = Loader.Require("src/shared/Config/LinkConfig.luau")
+local LinkShapes = Loader.Require("src/client/City/LinkShapes.luau")
+local GolemMass = Loader.Require("src/shared/GolemMass.luau")
+local MassMeshData = Loader.Require("src/shared/Config/MassMeshData/init.luau")
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 
 local used = {} -- meshes that some scene shows
 local shots = if fs.isFile(out .. "/shots.json") then serde.decode("json", fs.readFile(out .. "/shots.json")) else {}
 
-local function write(list, part, at, night)
+local function write(list, part, at, night, on)
 	local c, material = part.Color, part.Material.Name
 	local mesh = part:GetAttribute("Mesh")
 	if mesh then
@@ -59,6 +63,7 @@ local function write(list, part, at, night)
 		transparency = part.Transparency,
 		shadow = part.CastShadow,
 		heart = part.Name == "Heart" or nil,
+		on = on, -- the district it belongs to, or the rock that carries one
 	})
 end
 
@@ -70,6 +75,8 @@ local function scene(options)
 		state, problems = KingdomMaker.OldMoss(-1, "Old Moss", 4), {}
 		if options.Shots then
 			state = require("./city_town")(Loader)
+		elseif options.Shelves then
+			state = KingdomMaker.Finished(-1, "Old Moss")
 		elseif options.Bare then
 			state.Buildings = {}
 		end
@@ -92,6 +99,14 @@ local function scene(options)
 	local high = if options.Pose == Rig.Poses.Sit then BodyConfig.SitUnits else 3
 	local model = Rig.Body(SCALE, options.Pose or Rig.Poses.Idle, CFrame.new(0, GROUND + high * SCALE, 0))
 	Golem.Dress(model, SCALE, kind, 7)
+	if options.Shelves or next(state.Mass or {}) ~= nil then
+		GolemMass.Show(model, SCALE, options.Shelves or state.Mass)
+		for id, grid in GridConfig.Grids do
+			if options.Shelves and grid.Pack then
+				state.Open[id] = options.Shelves[grid.Pack.Part] >= grid.Pack.Level
+			end
+		end
+	end
 	Golem.SetDoors(Golem.Doors(model.Golem), SCALE, 1)
 	for id, grid in GridConfig.Grids do
 		if grid.Kind == "Cave" and id ~= "Chest" and not hidden[id] and state.Open[id] then
@@ -99,10 +114,11 @@ local function scene(options)
 		end
 	end
 	for _, item in if options.Town then {} else Rig.Solve(model) do
-		write(list, item.Part, item.At)
+		local rock = string.match(item.Part.Name, "^Mass.+")
+		write(list, item.Part, item.At, false, rock)
 	end
 	for id, grid in GridConfig.Grids do
-		if hidden[id] or not (state.Open[id] or GridConfig.Mountains[id]) then
+		if hidden[id] or not (state.Open[id] or GridConfig.Mountains[id] and not grid.Pack) then
 			continue
 		end
 		local level = if id == options.Focus then options.FocusLevel or 4 else options.Level or 3
@@ -123,7 +139,15 @@ local function scene(options)
 			Inner = { Found = {}, Heart = 3 },
 			Sculpted = model.Golem:GetAttribute("Sculpted") == true,
 			Meshed = Mountain.Meshed(),
+			Gates = {},
 		}
+		for link in state.Links or {} do
+			for _, place in { Grid.LinkEnds(link) } do
+				if LinkConfig.Links[link].Look == "Gate" and place.Grid == id then
+					table.insert(view.Gates, place.Cell)
+				end
+			end
+		end
 		for _, building in state.Buildings do
 			if building.Grid == id then
 				local cells = Grid.Footprint(id, building.Kind, building.Plot, building.Turn)
@@ -159,7 +183,7 @@ local function scene(options)
 		counts.land += #handle.Items
 		counts[id] = #handle.Items
 		for _, item in handle.Items do
-			write(list, item.Part, item.Part.CFrame)
+			write(list, item.Part, item.Part.CFrame, false, id)
 		end
 		if options.Marks and state.Marks[id] then
 			local marks = {}
@@ -192,9 +216,23 @@ local function scene(options)
 			for _, part in house:GetDescendants() do
 				if part:IsA("BasePart") then
 					counts.buildings += 1
-					write(list, part, place * part.CFrame, options.Night)
+					write(list, part, place * part.CFrame, options.Night, id)
 				end
 			end
+		end
+	end
+	-- The steps from shelf to shelf, which stay on one part of the body
+	for link in if options.Shelves or options.Shots then state.Links or {} else {} do
+		local config = LinkConfig.Links[link]
+		if not config.Own or config.Look ~= "Stairs" or not state.Open[config.A] or not state.Open[config.B] then
+			continue
+		end
+		local a, b = Grid.LinkEnds(link)
+		local part = model:FindFirstChild(GridConfig.Grids[config.A].BodyPart).CFrame
+		local sketch = Kit.Sketch()
+		LinkShapes.Stairs(sketch, { Grid.Place(a.Grid, a.Cell), Grid.Place(b.Grid, b.Cell) }, 1)
+		for _, item in Kit.Build(sketch, link, SCALE, part.Rotation + part.Position / SCALE, nil).Items do
+			write(list, item.Part, item.Part.CFrame, false, config.A)
 		end
 	end
 	-- The links between the towns, as LinkShapes draws them (options.Links: draws them into a sketch on the torso)
@@ -258,7 +296,22 @@ local function scene(options)
 			plate.Color, plate.CastShadow, plate.Transparency = color, false, 0.35
 			write(extra, plate, place * CFrame.new(0, 0.012 * SCALE, 0))
 		end
+		-- The shelves over the one that is planned (City/CityRenderer), and the steps down to it
+		local hide, pack = {}, GridConfig.Grids[shot.grid].Pack
+		if pack then
+			for id, grid in GridConfig.Grids do
+				if grid.Pack and grid.Pack.Part == pack.Part and grid.Pack.Level < pack.Level then
+					table.insert(hide, id)
+				end
+			end
+			for rock, data in MassMeshData[kind] do
+				if string.find(rock, `^Mass{pack.Part}`) and (data.Level or 9) < pack.Level then
+					table.insert(hide, rock)
+				end
+			end
+		end
 		views[name] = {
+			hide = if #hide > 0 then hide else nil,
 			eye = { eye.X, eye.Y, eye.Z },
 			look = { look.X, look.Y, look.Z },
 			fov = shot.fov,
@@ -330,6 +383,21 @@ local makers = {
 		Moss = true,
 		Paved = true,
 		Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" },
+	},
+	-- The finished kingdom with rock on every part: all shelves, and only the uppermost
+	shelves = {
+		Level = 4,
+		Detail = "Full",
+		Moss = true,
+		Paved = true,
+		Shelves = { LeftArm = 8, RightArm = 8, LeftLeg = 8, RightLeg = 8, Belly = 8, Head = 8, Back = 8 },
+	},
+	shelf1 = {
+		Level = 4,
+		Detail = "Full",
+		Moss = true,
+		Paved = true,
+		Shelves = { LeftArm = 2, RightArm = 2, LeftLeg = 2, RightLeg = 2, Belly = 2, Head = 2, Back = 2 },
 	},
 	marks = { Level = 4, Focus = "Chest", Marks = true },
 	-- Without the golem's own stones, at rest, for art/golem/render.py

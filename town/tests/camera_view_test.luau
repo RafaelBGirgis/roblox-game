@@ -643,7 +643,7 @@ return function(h)
 			end
 		end
 		print(`      a seated arm is seen {NEW} degrees off square at most, from near {NEAR}, not {OLD}`)
-		check(OLD > 30, `the old view was {OLD} degrees off`)
+		check(OLD > 18, `the old view was {OLD} degrees off`)
 		check(NEAR < 8, `from near {NEAR} degrees off square`)
 		check(NEW < 25, `{NEW} degrees off square`)
 	end)

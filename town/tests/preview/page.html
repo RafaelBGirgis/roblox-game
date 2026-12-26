@@ -54,7 +54,7 @@ if (packed.ok)
 		shape.setIndex(T.flat());
 	}
 
-window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900, lamps = 6, near = 0, extra = [] }) => {
+window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900, lamps = 6, near = 0, extra = [], hide = [] }) => {
 	const scene = new THREE.Scene();
 	// Kingdoms (land.luau) under the sky, on the meadow and in the strong colours of the game itself
 	const bright = scenes[name].bright && !night;
@@ -124,6 +124,7 @@ window.show = (name, { night = false, inside = false, eye, look, fov = 40, width
 		}
 	}
 	for (const part of [...scenes[name].parts, ...extra]) {
+		if (part.on && hide.includes(part.on)) continue;
 		const neon = part.material === "Neon";
 		const color = new THREE.Color().setRGB(...part.color, THREE.SRGBColorSpace);
 		const material = neon

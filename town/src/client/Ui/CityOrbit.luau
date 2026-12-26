@@ -505,8 +505,12 @@ end
 -- What the player does ---------------------------------------------------------------------------------------------------
 
 function CityOrbit.new(id: GridId, screen: Screen): Orbit
-	local first: Aim =
-		{ Yaw = RULES.First[id] or RULES.Turned, Pitch = RULES.PitchFirst, Distance = 1, Pan = Vector2.zero }
+	local first: Aim = {
+		Yaw = RULES.First[id] or RULES.Turned,
+		Pitch = RULES.PitchFirst,
+		Distance = 1,
+		Pan = Vector2.zero,
+	}
 	local orbit: Orbit = {
 		Id = id,
 		Screen = screen,

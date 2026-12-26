@@ -1892,7 +1892,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				figureName.Text = info.Name
 			end
 		end
+		local figure = CityLayout.Figure({ X = 0, Y = 0, W = 100, H = 100 })
 		for _, info in places do
+			if figure[info.Id] == nil then
+				continue -- on the golem cut open only
+			end
 			local block = map[info.Id]
 			if block == nil then
 				local key = Kit.Key({

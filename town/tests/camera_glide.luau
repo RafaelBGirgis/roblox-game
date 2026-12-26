@@ -67,8 +67,10 @@ end
 
 -- From every part to every other
 local ids = {}
-for id in GridConfig.Grids do
-	table.insert(ids, id)
+for id, grid in GridConfig.Grids do
+	if not grid.Pack then -- the shelves are on the golem cut open only (CityLayout.Cut)
+		table.insert(ids, id)
+	end
 end
 table.sort(ids)
 local most, longest = 0, 0

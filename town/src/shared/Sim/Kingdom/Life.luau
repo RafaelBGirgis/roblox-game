@@ -15,6 +15,7 @@ local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local Layout = require(script.Parent.Layout)
 local PeopleConfig = require(script.Parent.Parent.Parent.Config.PeopleConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
+local Shelves = require(script.Parent.Shelves)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Parent.Types)
 
@@ -408,12 +409,15 @@ function Life.Grow(state: KingdomState, events: { KingdomEvent })
 	-- Land and size are never taken back.
 	for _, id in Grid.Ids do
 		local config = GridConfig.Grids[id]
-		if not state.Open[id] and count >= config.People and config.Kind ~= "Storey" then
+		if not state.Open[id] and config.Pack == nil and Grid.Earned(id, count) then
 			state.Open[id] = true
 			table.insert(events, { Kind = "DistrictUnlocked", Grid = id })
 			local where = string.lower(config.Name)
 			Core.TellOnce(state, events, id, `Brave explorers reached the {where} and planted a flag.`)
 		end
+	end
+	if Shelves.Join(state) then -- what stood in the way of the steps is gone
+		Core.Refresh(state)
 	end
 	while state.Tier < #KINGDOM.Tiers and count >= KINGDOM.Tiers[state.Tier + 1].People do
 		state.Tier += 1

@@ -22,6 +22,7 @@ local GridConfig = require(script.Parent.Config.GridConfig)
 local KingdomTypes = require(script.Parent.KingdomTypes)
 local StoreyConfig = require(script.Parent.Config.StoreyConfig)
 local LinkConfig = require(script.Parent.Config.LinkConfig)
+local MassConfig = require(script.Parent.Config.MassConfig)
 local TownConfig = require(script.Parent.Config.TownConfig)
 
 type GridId = GridConfig.GridId
@@ -223,6 +224,10 @@ for _, shape in shapes do
 					and column <= path.Right
 					and row >= path.Bottom
 					and row <= path.Top
+		end
+		local fall = config.Fall
+		if fall and column >= fall[1] and column <= fall[2] and cells[cell] == "." then
+			cells[cell] = "w"
 		end
 		if begun then
 			cells[cell] = if shape.Deck then "r" else "1"
@@ -1195,13 +1200,28 @@ local function isOpen(state: State, id: GridId): boolean
 	return state.Open[id] == true
 end
 
+-- Whether a district is there for a golem on which so many people have lived at most, with so much rock packed on (key of
+-- MassConfig.Parts → level). Storeys never are: their stairs open them.
+function Grid.Earned(id: GridId, people: number, mass: { [string]: number }?): boolean
+	local config = GridConfig.Grids[id]
+	if config.Pack then
+		return mass ~= nil and (mass[config.Pack.Part] or 0) >= config.Pack.Level
+	end
+	return config.Storey == nil and people >= config.People
+end
+
 local function closed(id: GridId): string
 	local config = GridConfig.Grids[id]
 	if config.Over then
 		return "Build the stairs up there first."
+	elseif config.Pack then
+		local part = MassConfig.Parts[config.Pack.Part]
+		return `The {config.Name} opens when your {string.lower(part.Name)} has rock of level {config.Pack.Level}.`
 	end
 	return `The {config.Name} opens when {config.People} people live here.`
 end
+
+Grid.Closed = closed
 
 -- The lowest open storey that has a floor right over this cell of a cavern or of a storey below it; nil when there is none
 function Grid.FloorOver(state: State, id: GridId, cell: number): GridId?
@@ -1373,6 +1393,8 @@ function Grid.Fits(state: State, id: GridId, kind: string, plot: number, turn: n
 		return false, "It needs solid ground. Build it on the cavern's own floor."
 	elseif config.Place == "Cave" and shape.Deck and not shape.Cavern and not shape.Over then
 		return false, "It needs rock around it."
+	elseif GridConfig.Grids[id].Roof and GridConfig.TooTall[kind] then
+		return false, "It is too tall to stand under the shelf above."
 	end
 	local cells = cellsOf(state, id)
 	local fits, reason

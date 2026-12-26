@@ -42,7 +42,7 @@ local function place(
 	level: number,
 	scale: number
 )
-	local share = GolemMass.Share(level)
+	local share = if data.Level then 1 else GolemMass.Share(level)
 	local at = CFrame.new(data.From:Lerp(data.At, share) * scale)
 	part.Size = data.Size * share * scale
 	if weld.Part0 == nil then
@@ -70,7 +70,7 @@ function GolemMass.Show(model: Model, scale: number, levels: Levels)
 	for name, data in rock do
 		local level = levels[partOf(name)] or 0
 		local worn = shell:FindFirstChild(name)
-		if level <= 0 then
+		if level < (data.Level or 1) then
 			if worn then
 				worn:Destroy()
 			end
@@ -102,6 +102,20 @@ function GolemMass.Show(model: Model, scale: number, levels: Levels)
 		weld.Part0, weld.Part1 = holder, part
 		weld.Parent = part
 		part.Parent = shell
+	end
+end
+
+-- Takes the shelves of a part that are above the one opening at `level` out of sight on this screen, so that one can plan
+-- under them; without a part all are shown.
+function GolemMass.Uncover(shell: Instance, kind: string, part: string?, level: number)
+	for name, data in MassMeshData[kind] or {} do
+		if data.Level == nil then
+			continue
+		end
+		local rock = shell:FindFirstChild(name)
+		if rock and rock:IsA("BasePart") then
+			rock.LocalTransparencyModifier = if part == partOf(name) and data.Level < level then 1 else 0
+		end
 	end
 end
 

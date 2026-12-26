@@ -37,7 +37,7 @@ for _, joint in Rig.Shape.Joints do
 end
 for _, id in Grid.Ids do
 	local config = Grid.Of(id)
-	local entry = { Part = config.BodyPart, Kind = config.Kind, Faces = config.Faces }
+	local entry = { Part = config.BodyPart, Kind = config.Kind, Faces = config.Faces, Pack = config.Pack }
 	if config.Kind == "Cave" then
 		local low, high = Grid.Room(id)
 		entry.Low, entry.High = vec(low), vec(high)

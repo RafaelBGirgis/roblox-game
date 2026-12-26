@@ -45,6 +45,16 @@ function Detail.Faces(id: GridId, eye: Vector3, before: boolean): boolean
 		local turn = math.deg(math.atan2(math.abs(eye.X), eye.Z)) -- 0 straight behind
 		local rise = math.deg(math.atan2(math.abs(eye.Y), math.sqrt(eye.X * eye.X + eye.Z * eye.Z)))
 		return turn < LandStyle.BackWide + slack or rise > 62 - slack
+	elseif grid.Pack then
+		-- Round the limb the shelf runs on, whose middle its mountain knows
+		local axis = GridConfig.Mountains[id]
+		local out = -Vector3.new(axis.Column - (grid.Columns + 1) / 2, 0, axis.Row - (grid.Rows + 1) / 2).Unit
+		local to = eye - grid.Center
+		local flat = Vector3.new(to.X, 0, to.Z)
+		if flat.Magnitude < math.abs(to.Y) * 0.4 then
+			return true -- from high above
+		end
+		return math.deg(math.acos(math.clamp(flat.Unit:Dot(out), -1, 1))) < LandStyle.ShelfWide + slack
 	end
 	return true
 end
@@ -100,11 +110,12 @@ function Detail.Share(
 		end
 	end
 
-	-- Open ground before caves, if there is not enough for both
-	for turn = 1, 2 do
+	-- Open ground before caves, and the shelves in packed rock last, if there is not enough for all
+	for turn = 1, 3 do
 		for _, ask in lands do
-			local deck = GridConfig.Grids[ask.Id].Kind == "Deck"
-			if deck == (turn == 1) and (mine or spent + ask.Cost[0] <= parts * 0.75) then
+			local grid = GridConfig.Grids[ask.Id]
+			local own = if grid.Pack then 3 elseif grid.Kind == "Deck" then 1 else 2
+			if own == turn and (mine or spent + ask.Cost[0] <= parts * 0.75) then
 				plan.Lands[ask.Id] = 0
 				spent += ask.Cost[0]
 				landSpent += ask.Cost[0]

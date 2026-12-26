@@ -18,6 +18,7 @@
 --     KingdomPatch.Apply(state, patch)                    -- client; changes `state`
 local Carve = require(script.Parent.Carve)
 local Grid = require(script.Parent.Grid)
+local GridConfig = require(script.Parent.Config.GridConfig)
 local KingdomTypes = require(script.Parent.KingdomTypes)
 local MarkCode = require(script.Parent.MarkCode)
 local SendConfig = require(script.Parent.Config.SendConfig)
@@ -116,7 +117,7 @@ local function packed(id: any, land: any): any
 end
 
 -- The whole state to be sent: the state itself, or with caverns a copy of its first level with the rock packed
--- (Carve.Rock reads it either way) and without the land of storeys that nobody has built yet. Whoever gets it calls
+-- (Carve.Rock reads it either way) and without the land of storeys and shelves that are not there yet. Whoever gets it calls
 -- KingdomPatch.Fill.
 function KingdomPatch.Whole(state: KingdomState): KingdomState
 	local seen: any = state
@@ -127,7 +128,7 @@ function KingdomPatch.Whole(state: KingdomState): KingdomState
 				seen.Land = table.clone(state.Land :: any)
 			end
 			seen.Land[id] = packed(id, land)
-		elseif Grid.Shape(id).Storey and not state.Open[id] then
+		elseif not state.Open[id] and (Grid.Shape(id).Storey or GridConfig.Grids[id].Pack) then
 			if seen == state then
 				seen = table.clone(state :: any)
 				seen.Land = table.clone(state.Land :: any)
@@ -141,7 +142,7 @@ end
 -- Puts back into a whole state that was sent what goes without saying: the land of storeys that are not there yet.
 function KingdomPatch.Fill(state: KingdomState)
 	for _, id in Grid.Ids do
-		if state.Land[id] == nil and Grid.Shape(id).Storey then
+		if state.Land[id] == nil and (Grid.Shape(id).Storey or GridConfig.Grids[id].Pack) then
 			state.Land[id] = { Cells = Grid.Start(id), Found = Grid.Searched(id) }
 		end
 	end

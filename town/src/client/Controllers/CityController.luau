@@ -66,7 +66,8 @@ local CityController = {
 }
 
 -- `Undone`: taken back before the server answered; it is removed the moment it stands
-type Pending = { Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
+type Pending =
+	{ Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
 type Pointer = {
 	Input: InputObject,
 	Touch: boolean,
@@ -1371,11 +1372,13 @@ end
 -- `away`: only on the other side, in or out of the golem.
 local function gridFor(state: State, kind: string, away: boolean?): GridId?
 	local any: GridId? = nil
-	for _, id in CityWords.GridOrder do
-		if state.Open[id] and CityWords.PlaceReason(kind, id) == nil and Act.isAway(id, true) == (away == true) then
-			any = if any then any else id :: GridId
-			if Grid.FindRoom(state, id, kind) then
-				return id
+	for _, ground in CityWords.GridOrder do
+		for _, id in if CityFloors.IsShelf(ground) then CityFloors.Of(ground) else { ground } do
+			if state.Open[id] and CityWords.PlaceReason(kind, id) == nil and Act.isAway(id, true) == (away == true) then
+				any = if any then any else id :: GridId
+				if Grid.FindRoom(state, id, kind) then
+					return id
+				end
 			end
 		end
 	end
@@ -2367,7 +2370,10 @@ function setGrid(id: GridId)
 		id = if state and state.Open[lastDeck] then lastDeck else CityUiConfig.FirstGrid
 	end
 	release()
-	local stays = isOpen and grid ~= id and CityFloors.Ground(grid) == CityFloors.Ground(id)
+	local stays = isOpen
+		and grid ~= id
+		and CityFloors.Ground(grid) == CityFloors.Ground(id)
+		and not CityFloors.IsShelf(id)
 	grid = id
 	Act.see.Tiles, Act.see.AsideAt, Act.see.AsideTries = false, 0, 0
 	Act.fitLayout()
@@ -2526,7 +2532,7 @@ end
 function Act.go(id: string)
 	local state = mine()
 	if state and not state.Open[id :: GridId] then
-		refuse(`{GridConfig.Grids[id :: GridId].Name} opens at {GridConfig.Grids[id :: GridId].People} people.`)
+		refuse(Grid.Closed(id :: GridId))
 	elseif not Act.isAway(id :: GridId, true) then
 		play("Pick")
 		setGrid(id :: GridId)

@@ -143,6 +143,29 @@ local SHOTS = {
 	{ "computer", "computer", "Crown", function() end },
 	{ "computer_shoulder", "computer", ON, function() end },
 	{ "computer_house", "computer", ON, hold("House"), true },
+	-- The shelves in packed rock, with FULL=1
+	{ "phone_cliff", "phone", "LeftCliff1", function() end },
+	{ "phone_cliff2", "phone", "LeftCliff2", hold("House"), true },
+	{ "phone_cliff_street", "phone", "LeftCliff2", street("House", 0) },
+	{ "computer_cliff", "computer", "BackCliff1", function() end },
+	{ "computer_cliff2", "computer", "BackCliff2", function() end },
+	{ "computer_cliff3", "computer", "RightCliff3", function() end },
+	{
+		"phone_map",
+		"phone",
+		"LeftCliff3",
+		function()
+			tap("^/Figure$")
+		end,
+	},
+	{
+		"upright_map",
+		"upright",
+		"BackCliff3",
+		function()
+			tap("^/Figure$")
+		end,
+	},
 }
 
 -- The room for cards: open or put away, in whatever way this version of the screens has
@@ -157,7 +180,8 @@ Play.Fire("TownState", town)
 frames(4)
 for _, entry in SHOTS do
 	local name, screen, grid, act, open = table.unpack(entry, 1, 5)
-	if #only > 0 and not table.find(only, name) then
+	local shelf = string.find(grid, "Cliff") ~= nil
+	if #only > 0 and not table.find(only, name) or (shelf and not town.Open[grid]) then
 		continue
 	end
 	setScreen(screen)
@@ -170,7 +194,10 @@ for _, entry in SHOTS do
 	-- By way of another part, so that the view opens as new
 	for _, part in { if grid == "Crown" then ON else "Crown", grid } do
 		tap("^/Figure$")
-		tap(`/Map/{part}$`)
+		local first = string.gsub(part, "(Cliff)%d", "%11")
+		if not tap(`/Map/{part}$`) then
+			tap(`/{first}/{part}$`) -- the golem cut open: a cave or a cliff, and its floors
+		end
 		frames(4)
 	end
 	assert(City.Grid() == grid, `{City.Grid()} is open instead of {grid}`)
