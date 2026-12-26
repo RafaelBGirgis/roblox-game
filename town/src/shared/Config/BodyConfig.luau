@@ -23,8 +23,11 @@ local BodyConfig = {
 	},
 	SitFeet = { Out = 1.6, Back = -1.6 },
 	SitStays = 0.12, -- units it may sit too high before it turns instead
+	SitSunkStays = 0.3, -- the same for its feet in the hill
 	SitTurns = 24, -- ways to face that are tried
-	SitHangWeight = 0.5, -- a foot in the air, against sitting as much too high
+	SitHangWeight = 0.4, -- a foot in the air, against sitting as much too high
+	SitSunkWeight = 0.8, -- a foot in the hill, where the houses on the leg go under
+	SitTurnWorth = 0.05, -- what turning has to gain at least
 	SitTurnWeight = 0.02, -- keeps it from turning further than it helps
 	SitRaise = 0.6, -- at most, in units: higher, and it seems to float
 	SitWaitSeconds = 3, -- a sit asked for in mid-air waits this long for the ground
