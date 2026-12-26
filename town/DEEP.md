@@ -33,6 +33,10 @@ Numbers for the eye and ear only: `Config/Deep/Feel`. Nothing in it decides who 
 - `client/Deep/DeepCamera` is the mine's own camera, on top of Roblox's, which it only asks how far the player turned it. It never
   comes closer because of a wall: `DeepCut` makes what stands between it and the hero see-through. It leans towards a fight and
   shows a guardian that wakes, rages or falls.
+- `DeepCamera.Fit` steps back and looks higher until the heads of all guardians near are below the bars at the top
+  (`Feel.Camera.Fit`), on phones too, and keeps the hero on the screen. `DeepView.Covered` says how much the bars cover.
+- Each guardian that is awake has its own bar, two side by side. While the hero is in the mine, `CameraController.SetAway(true)`
+  keeps the golem's camera from learning the zoom of the mine.
 - Blows come in threes, the third is the big one (`Inside/HeroPose.Strike`; event `Big`). A hit flashes, throws the creature back
   on the screen and stops both for a moment. The five runes look different: `DeepRunes`. Small flying things: `DeepBits`.
 - Warnings on the ground have a dark bed and a bright edge, to be seen on any ground, and flare up just before the blow.

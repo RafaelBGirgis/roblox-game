@@ -335,7 +335,12 @@ function view.Hurt() end
 function view.Down()
 	screen.Down = true
 end
-function view.Boss() end
+function view.Boss(list)
+	screen.Bosses = list
+end
+function view.Covered()
+	return 0.25
+end
 function view.Goal(text)
 	screen.Goal = text
 end
@@ -523,7 +528,7 @@ DeepController:Init({
 			assert(Loader.Require("src/shared/Config/SoundConfig.luau")[name], `no sound {name}`)
 		end,
 	},
-	CameraController = { Shake = function() end },
+	CameraController = { Shake = function() end, SetAway = function() end },
 	PartyController = {
 		Open = function()
 			screen.Party = true
@@ -922,6 +927,43 @@ check(DeepService:IsDeep(player), "and down once more")
 Players.PlayerRemoving:Fire(player)
 wait(0.5)
 check(not DeepService:IsDeep(player), "whoever leaves the game is gone")
+-- The head of every guardian is below the panels, on a computer and on a phone held either way
+do
+	local DeepCamera = Loader.Require("src/client/Deep/DeepCamera.luau")
+	local CAMERA = Loader.Require("src/shared/Config/Deep/Feel.luau").Camera
+	local screens = {
+		{ Name = "computer", Covered = 0.2, Upright = 1 },
+		{ Name = "phone upright", Covered = 0.29, Upright = CAMERA.Upright },
+		{ Name = "phone on its side", Covered = 0.34, Upright = 1 },
+	}
+	local half = math.tan(math.rad(35))
+	for _, screenKind in screens do
+		local worst, highest, lowest = -1, 0, 1
+		for name, kind in DeepConfig.Mobs do
+			for _, away in if kind.Boss then { 14, 30, 60 } else {} do
+				local feet = Vector3.zero
+				local head = Vector3.new(0, kind.Height * CAMERA.Fit.Rears, -away)
+				local aim = Vector3.new(0, CAMERA.High, -math.min(away * 0.4, CAMERA.Guardian.Most))
+				local roof = CAMERA.Top / math.sin(math.rad(CAMERA.First))
+				local far = math.min(CAMERA.Far * CAMERA.Guardian.Further * screenKind.Upright, roof)
+				local most = math.max(far, math.min(CAMERA.Far * CAMERA.Fit.Furthest * screenKind.Upright, roof))
+				local covered = screenKind.Covered
+				local wide, up = DeepCamera.Fit(aim, 0, CAMERA.First, far, most, { head }, feet, 70, covered)
+				local frame = DeepCamera.Frame(aim, 0, CAMERA.First, wide) * CFrame.new(0, up, 0)
+				local high, foot = frame:PointToObjectSpace(head), frame:PointToObjectSpace(feet)
+				local over = high.Y / -high.Z / half - (1 - 2 * covered)
+				if over > 0 then
+					print(`      {screenKind.Name}: {name} at {away}, {math.floor(over * 50)}% too high`)
+				end
+				worst, highest = math.max(worst, over), math.max(highest, wide)
+				lowest = math.min(lowest, foot.Y / -foot.Z / half)
+			end
+		end
+		check(lowest > -0.65, `{screenKind.Name}: the hero stays well on the screen`)
+		check(worst <= 0, `{screenKind.Name}: no guardian's head is hidden, at most {math.floor(highest)} studs away`)
+	end
+end
+
 for _, problem in problems do
 	print("      warned: " .. problem)
 end

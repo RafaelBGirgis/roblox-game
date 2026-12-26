@@ -99,6 +99,7 @@ local walkFactor = 1 -- further back on a narrow screen
 local heldUntil = 0 -- the distance is not the player's to change before this
 local lastRoot: Vector3? = nil
 local leavingTown = false -- it goes back from a district, whose side of him is anywhere
+local away = false -- down in the mine, where DeepCamera has the camera: nothing here touches it or learns from it
 local cameOut = false -- the hero has been inside, and the camera has not been put behind the golem yet
 
 local function hostRoot(host: Model): BasePart?
@@ -470,7 +471,7 @@ end
 local function stepArrival(camera: Camera)
 	local character = player.Character
 	local root = character and hostRoot(character)
-	if hero and hero.IsInside() then
+	if away or (hero and hero.IsInside()) then
 		lastRoot, cameOut, arriving = nil, true, false
 		return
 	elseif district ~= nil then
@@ -572,7 +573,7 @@ local function stepWalking(camera: Camera, dt: number)
 	if character == nil or humanoid == nil or character:GetAttribute("BodyScale") == nil then
 		return
 	end
-	if hero and hero.IsInside() then
+	if away or (hero and hero.IsInside()) then
 		bodyScale = nil -- the golem's distance again, at once, when the player comes out
 		return
 	end
@@ -610,6 +611,15 @@ local function stepWalking(camera: Camera, dt: number)
 	then
 		limitZoom(least, most)
 	end
+end
+
+-- True while something else has the camera (the mine). Afterwards the golem is seen from as far as the player had it.
+function CameraController.SetAway(now: boolean)
+	local camera = workspace.CurrentCamera
+	if now and not away and camera then
+		endArrival(camera)
+	end
+	away = now
 end
 
 -- A wider view during a fight, `units` body units away; nil gives the player's own zoom back.

@@ -62,7 +62,11 @@ return table.freeze({
 		Drift = 3.5,
 		-- It leans towards those that attack, never so far that the hero leaves the middle of the screen
 		Fight = { Within = 60, Most = 9 },
-		Guardian = { Within = 120, Most = 17, Further = 1.22, Higher = 7 },
+		Guardian = { Within = 120, Most = 17, Further = 1.22 },
+		-- Its head stays below the panels at the top: for that the camera rises, and then goes further away, as long as the
+		-- hero's feet are not lower than this share of the screen. Air: the share left over its
+		-- head. Rears: so much taller it gets when it lifts its arms
+		Fit = { Furthest = 1.95, Low = 0.18, Air = 0.02, Rears = 1.12 },
 		ShowSeconds = 1.7, -- it looks at a guardian that wakes, falls or grows furious
 		ShowHigher = 16, -- over its middle, so that its face is below its name
 		ShowShare = 0.72, -- of the way there

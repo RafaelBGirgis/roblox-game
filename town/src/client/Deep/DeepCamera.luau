@@ -19,7 +19,8 @@ local NEAREST = 20 -- for Roblox's camera: so near it would go into the hero's h
 local TELEPORT = 60 -- studs in one frame: the hero is somewhere else
 
 -- What the camera should mind besides the hero
-export type Watch = { Lean: Vector3?, Guardian: Vector3? }
+-- Guardian: where the nearest stands. Heads: of all that are near. Covered: the share of the screen behind the panels at its top
+export type Watch = { Lean: Vector3?, Guardian: Vector3?, Heads: { Vector3 }?, Covered: number? }
 
 local DeepCamera = {}
 
@@ -30,6 +31,7 @@ local zoom = 1
 local focus: Vector3? = nil
 local lean = Vector3.zero
 local further = 1
+local rise = 0 -- studs upwards on the picture
 local shown: { At: Vector3, Until: number }? = nil
 local showing = 0 -- 0..1
 local shake, shakeUntil = 0, 0
@@ -51,8 +53,44 @@ function DeepCamera.Frame(at: Vector3, around: number, down: number, far: number
 	return CFrame.new(at) * turn * CFrame.new(0, 0, far)
 end
 
+-- How far away and how much higher the camera has to be for a head to be under what covers the top of the screen, and the
+-- feet still well above its foot. As near as that, or as `far` when nothing hides the head.
+function DeepCamera.Fit(
+	at: Vector3,
+	around: number,
+	down: number,
+	far: number,
+	most: number,
+	heads: { Vector3 },
+	feet: Vector3,
+	field: number, -- of view, in degrees, from top to bottom
+	covered: number
+): (number, number)
+	local fit = CAMERA.Fit
+	local half = math.tan(math.rad(field) / 2)
+	local top, low = (1 - 2 * (covered + fit.Air)) * half, (1 - 2 * fit.Low) * half
+	local up = 0
+	while true do
+		local frame = DeepCamera.Frame(at, around, down, far)
+		local foot = frame:PointToObjectSpace(feet)
+		local needed = 0
+		for _, head in heads do
+			local high = frame:PointToObjectSpace(head)
+			if high.Z < -8 then -- not beside the camera or behind it
+				needed = math.max(needed, high.Y + top * high.Z)
+			end
+		end
+		local allowed = math.max(0, foot.Y - low * foot.Z)
+		up = math.min(needed, allowed)
+		if needed <= allowed or far >= most then
+			return far, up
+		end
+		far = math.min(most, far * 1.04)
+	end
+end
+
 function DeepCamera.Enter()
-	focus, lean, shown, showing, further = nil, Vector3.zero, nil, 0, 1
+	focus, lean, shown, showing, further, rise = nil, Vector3.zero, nil, 0, 1, 0
 	if on then
 		return
 	end
@@ -135,13 +173,34 @@ function DeepCamera.Step(dt: number, feet: Vector3?, watch: Watch)
 	if guardian and way.Magnitude < CAMERA.Guardian.Within and way.Magnitude > 0.1 then
 		wanted = way.Unit * math.min(way.Magnitude * 0.4, CAMERA.Guardian.Most)
 		back = CAMERA.Guardian.Further
-		wanted += Vector3.yAxis * CAMERA.Guardian.Higher
 	elseif watch.Lean then
 		local flat = watch.Lean * Vector3.new(1, 0, 1)
 		wanted = if flat.Magnitude > 0.1 then flat.Unit * math.min(flat.Magnitude * 0.35, CAMERA.Fight.Most) else flat
 	end
 	lean = lean:Lerp(wanted, soft)
+	local size = camera.ViewportSize
+	local upright = if size and size.Y > size.X then CAMERA.Upright else 1
+	local roof = CAMERA.Top / math.sin(math.rad(pitch))
+	local up = 0
+	if guardian and back > 1 then
+		local far = math.min(CAMERA.Far * zoom * back * upright, roof)
+		local most = math.max(far, math.min(CAMERA.Far * zoom * CAMERA.Fit.Furthest * upright, roof))
+		local wide
+		wide, up = DeepCamera.Fit(
+			goal + wanted,
+			yaw,
+			pitch,
+			far,
+			most,
+			watch.Heads or {},
+			feet,
+			camera.FieldOfView or 70,
+			watch.Covered or 0
+		)
+		back = wide / (CAMERA.Far * zoom * upright)
+	end
 	further += (back - further) * soft
+	rise += (up - rise) * soft
 
 	local look = shown
 	showing += ((if look and os.clock() < look.Until then 1 else 0) - showing) * (1 - math.exp(-dt * 6))
@@ -150,11 +209,9 @@ function DeepCamera.Step(dt: number, feet: Vector3?, watch: Watch)
 		middle = middle:Lerp(look.At, showing * CAMERA.ShowShare)
 	end
 
-	local size = camera.ViewportSize
-	local upright = if size and size.Y > size.X then CAMERA.Upright else 1
 	-- Under the roof
-	local far = math.min(CAMERA.Far * zoom * further * upright, CAMERA.Top / math.sin(math.rad(pitch)))
-	local frame = DeepCamera.Frame(middle, yaw, pitch, far)
+	local far = math.min(CAMERA.Far * zoom * further * upright, roof)
+	local frame = DeepCamera.Frame(middle, yaw, pitch, far) * CFrame.new(0, rise * (1 - showing), 0)
 	local left = (shakeUntil - os.clock()) / CAMERA.ShakeSeconds
 	if left > 0 then
 		local much, time = shake * left * left * CAMERA.ShakeStuds, os.clock() * 26

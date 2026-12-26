@@ -1,6 +1,7 @@
 --!strict
 -- The screens of the Deep: health, bag, party, danger, the three keys, the way home, the anvil and the lift. DeepController
 -- feeds it; it decides nothing.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -415,22 +416,37 @@ function DeepView.new(root: Frame, actions: Actions)
 	end
 
 	-- The big one
-	local boss = Kit.Panel({ Name = "Boss", Radius = 12, Visible = false, Parent = hud })
-	local bossName = Kit.Label({
-		Name = "Name",
-		Heading = true,
-		TextSize = 14,
-		TextXAlignment = CENTER,
-		Position = UDim2.fromOffset(6, 1),
-		Size = UDim2.new(1, -12, 0, 17),
-		Parent = boss,
-	})
-	local bossBar = Kit.Bar({
-		Name = "Bar",
-		Position = UDim2.new(0, 10, 1, -14),
-		Size = UDim2.new(1, -20, 0, 9),
-		Parent = boss,
-	}, Theme.Berry)
+	-- Two of them on some floors of the endless depths: they share the place
+	local bosses = {}
+	for index = 1, 2 do
+		local place = Kit.Panel({ Name = "Boss" .. index, Radius = 12, Visible = false, Parent = hud })
+		bosses[index] = {
+			Root = place,
+			Name = Kit.Label({
+				Name = "Name",
+				Heading = true,
+				TextSize = 14,
+				TextXAlignment = CENTER,
+				Position = UDim2.fromOffset(6, 1),
+				Size = UDim2.new(1, -12, 0, 17),
+				Parent = place,
+			}),
+			Bar = Kit.Bar({
+				Name = "Bar",
+				Position = UDim2.new(0, 10, 1, -14),
+				Size = UDim2.new(1, -20, 0, 9),
+				Parent = place,
+			}, Theme.Berry),
+		}
+	end
+	local bossCount = 0
+	local function placeBosses(place: Layout.Rect)
+		local gap = 6
+		local wide = if bossCount > 1 then (place.W - gap) / 2 else place.W
+		for index, one in bosses do
+			Layout.Place(one.Root, { X = place.X + (index - 1) * (wide + gap), Y = place.Y, W = wide, H = place.H })
+		end
+	end
 
 	-- What opens the shaft of a floor in the endless depths: in the same place, while no guardian is awake
 	local hasGoal = false
@@ -863,7 +879,8 @@ function DeepView.new(root: Frame, actions: Actions)
 
 	-- The lift: a shaft with a stop for the camp, one for each level and one for all floors below them
 	local ride: DeepLayout.Ride = { Current = 0, Deepest = 1, CanGoDown = false }
-	type StopRow = { Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
+	type StopRow =
+		{ Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
 	local rope = Kit.new("Frame", { Name = "Rope", BackgroundColor3 = Theme.TextSoft, ZIndex = 2, Parent = liftList })
 	local cage = Kit.new("Frame", { Name = "Cage", BackgroundColor3 = Theme.Persimmon, ZIndex = 4, Parent = liftList })
 	Kit.Corner(cage)
@@ -1220,7 +1237,9 @@ function DeepView.new(root: Frame, actions: Actions)
 			actions.Closed()
 		end
 		if mode ~= "Mine" then
-			boss.Visible = false
+			for _, one in bosses do
+				one.Root.Visible = false
+			end
 			goal.Visible = false
 			edges.Visible = false
 			down.Visible = false
@@ -1257,7 +1276,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		partyName.Size = UDim2.new(1, if wide then -84 else -64, 0, 19)
 		Layout.Place(danger, new.Danger)
 		Layout.Place(leave.Root, new.Leave)
-		Layout.Place(boss, new.Boss)
+		placeBosses(new.Boss)
 		Layout.Place(goal, new.Boss)
 		Layout.Place(notice, new.Notice)
 		Layout.Place(banner, new.Banner)
@@ -1508,19 +1527,42 @@ function DeepView.new(root: Frame, actions: Actions)
 		end)
 	end
 
-	function view.Boss(name: string?, share: number?)
-		boss.Visible = name ~= nil and mode == "Mine"
-		goal.Visible = hasGoal and name == nil and mode == "Mine"
-		if name then
-			bossName.Text = name
-			bossBar.Set(share or 1)
+	-- The guardians that are awake. `beaten`: how many of them are down, where there are two
+	function view.Boss(list: { { Name: string, Share: number } }, beaten: string?)
+		local count = math.min(#list, #bosses)
+		if count ~= bossCount then
+			bossCount = count
+			if layout then
+				placeBosses(layout.Boss)
+			end
 		end
+		for index, one in bosses do
+			local now = list[index]
+			one.Root.Visible = now ~= nil and mode == "Mine"
+			if now then
+				one.Name.Text = if beaten and count == 1 then `{now.Name}, {beaten}` else now.Name
+				one.Bar.Set(now.Share)
+			end
+		end
+		goal.Visible = hasGoal and count == 0 and mode == "Mine"
+	end
+
+	-- How much of the screen, from its top, is behind the panels up to a guardian's bar: 0..1
+	function view.Covered(): number
+		local camera = workspace.CurrentCamera
+		local tall = if camera then camera.ViewportSize.Y else 0
+		if layout == nil or tall < 1 then
+			return 0
+		end
+		local inset = GuiService:GetGuiInset().Y
+		local root = bosses[1].Root
+		return math.clamp((root.AbsolutePosition.Y + root.AbsoluteSize.Y + inset) / tall, 0, 0.5)
 	end
 
 	-- What opens the shaft of a floor, and how much of it is done; nil on the levels above
 	function view.Goal(text: string?, share: number?)
 		hasGoal = text ~= nil
-		goal.Visible = hasGoal and not boss.Visible and mode == "Mine"
+		goal.Visible = hasGoal and bossCount == 0 and mode == "Mine"
 		if text and goalName.Text ~= text then
 			goalName.Text = text
 			goalBar.Set(share or 0, if (share or 0) >= 1 then Theme.Leaf else Theme.Honey)

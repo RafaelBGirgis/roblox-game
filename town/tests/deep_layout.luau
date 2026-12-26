@@ -362,7 +362,7 @@ for _, size in SIZES do
 		{ Name = "Shaft", Angle = -2, Far = 611 },
 		{ Name = "Stash", Angle = 3, Far = 84 },
 	})
-	view.Boss("Hollowheart", 0.6)
+	view.Boss({ { Name = "Hollowheart", Share = 0.6 }, { Name = "The Unblinking", Share = 0.3 } })
 	view.Notice("This rock needs a sharper pick.", "Bad")
 	view.Loot({ Ore = 3, Stone = 1, Gems = 2 })
 	save("mine", true)
@@ -375,7 +375,9 @@ for _, size in SIZES do
 	press(root, "Yes")
 	check(calls[1] == "Leave", "yes does not leave")
 	view.Down(3)
-	view.Boss(nil)
+	view.Boss({ { Name = "Hollowheart", Share = 0.6 } }, "1 of 2 beaten")
+	save("one", true)
+	view.Boss({})
 	view.Tick({ Hit = 0, Dash = 0, Skill = 0 }, {})
 	save("down", true)
 	view.State(

@@ -170,7 +170,7 @@ local function tellWhere(from: Vector3)
 	local way = if vein then flat(vein - from) else nil
 	local far = if way then way.Magnitude else math.huge
 	local now = os.clock()
-	if DeepMobs.Guardian(from) or DeepMobs.Nearest(from, RULES.Hit.Reach) or far < RULES.Hit.Reach + 12 then
+	if DeepMobs.Guardian(from, 0) or DeepMobs.Nearest(from, RULES.Hit.Reach) or far < RULES.Hit.Reach + 12 then
 		misses = 0
 		return
 	end
@@ -310,6 +310,12 @@ local function goalText(goal: DeepSim.Goal): string
 	return if goal.Need > 1 then `{text}: {goal.Done} of {goal.Need}` else text
 end
 
+-- Where two guardians have to be beaten: how many are, for the bar of the one that is awake
+local function beatenText(): string?
+	local goal = if state then state.Goal else nil
+	return if goal and goal.Kind == "Guardian" and goal.Need > 1 then `{goal.Done} of {goal.Need} beaten` else nil
+end
+
 local function showGoal(goal: DeepSim.Goal?)
 	if goal == nil then
 		view.Goal(nil)
@@ -426,7 +432,7 @@ local function leave()
 	end
 	number = nil
 	striking = false
-	view.Boss(nil)
+	view.Boss({})
 	DeepFx.Clear()
 	DeepLegend.Clear()
 	DeepMobs.Clear()
@@ -436,6 +442,7 @@ local function leave()
 	DeepLight.Leave()
 	DeepLight.Step(host())
 	DeepCamera.Leave()
+	controllers.CameraController.SetAway(false)
 	HeroPose.Clear()
 	PlayerList.Hide("Deep", false)
 	DeepController.Changed:Fire(false)
@@ -447,13 +454,14 @@ local function draw(new: DeepPlace.State, level: number)
 	danger = 0
 	askedUntil = 0
 	view.Close()
-	view.Boss(nil)
+	view.Boss({})
 	DeepMobs.Clear()
 	DeepParty.Enter(level)
 	DeepFx.Enter(level)
 	DeepWorld.Enter(level, new.Map, new.Left, quality(), new.SiteLeft)
 	DeepAir.Enter(level, quality())
 	DeepLight.Enter(level)
+	controllers.CameraController.SetAway(true)
 	DeepCamera.Enter()
 	if first then
 		PlayerList.Hide("Deep", true) -- it would lie over Leave
@@ -764,9 +772,15 @@ local function step(dt: number)
 	end
 	local at = bodyPlace()
 	local feet = if at then Vector3.new(at.X, DeepPlace.ToWorld(number, 0, 0).Y, at.Z) else nil
+	local guardian: Vector3?, heads: { Vector3 } = nil, {}
+	if feet and number > 0 then
+		guardian, heads = DeepMobs.Guardian(feet, Feel.Camera.Guardian.Within)
+	end
 	DeepCamera.Step(dt, feet, {
 		Lean = if feet and number > 0 then DeepMobs.Crowd(feet, Feel.Camera.Fight.Within) else nil,
-		Guardian = if feet and number > 0 then DeepMobs.Guardian(feet) else nil,
+		Guardian = guardian,
+		Heads = heads,
+		Covered = view.Covered(),
 	})
 	DeepLight.Step(host())
 	DeepWorld.Step(dt, feet)
@@ -785,8 +799,7 @@ local function step(dt: number)
 			Dash = math.clamp((dashUntil - now) / RULES.Dash.Cooldown, 0, 1),
 			Skill = math.max(0, skillUntil - now),
 		}, compass(at))
-		local name, share = DeepMobs.Boss()
-		view.Boss(name, share)
+		view.Boss(DeepMobs.Bosses(), beatenText())
 	end
 end
 

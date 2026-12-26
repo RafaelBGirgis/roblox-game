@@ -466,30 +466,42 @@ function DeepMobs.Crowd(from: Vector3, within: number): Vector3?
 	return if count > 0 then sum / count else nil
 end
 
--- Where the guardian is that is awake, the nearest one if there are two.
-function DeepMobs.Guardian(from: Vector3): Vector3?
+-- Where the nearest guardian is that is awake, and the heads of all of them that are within `reach`.
+function DeepMobs.Guardian(from: Vector3, reach: number): (Vector3?, { Vector3 })
 	local best: Vector3?, nearest = nil, math.huge
+	local heads = {}
 	for _, mob in shown do
-		if DeepConfig.Mobs[mob.Kind].Boss and mob.State ~= "Sleep" then
+		local config = DeepConfig.Mobs[mob.Kind]
+		if config.Boss and mob.State ~= "Sleep" then
 			local at = DeepPlace.ToWorld(level, mob.X, mob.Z)
 			local far = (at - from).Magnitude
 			if far < nearest then
 				best, nearest = at, far
 			end
+			if far < reach then
+				table.insert(heads, at + Vector3.new(0, config.Height * Feel.Camera.Fit.Rears, 0))
+			end
 		end
 	end
-	return best
+	return best, heads
 end
 
--- Name and health of the boss, while it is awake.
-function DeepMobs.Boss(): (string?, number?)
+-- Name and health of every guardian that is awake, always in the same order.
+function DeepMobs.Bosses(): { { Name: string, Share: number } }
+	local awake: { Shown } = {}
 	for _, mob in shown do
-		local config = DeepConfig.Mobs[mob.Kind]
-		if config.Boss and mob.State ~= "Sleep" then
-			return config.Name, mob.Health
+		if DeepConfig.Mobs[mob.Kind].Boss and mob.State ~= "Sleep" then
+			table.insert(awake, mob)
 		end
 	end
-	return nil, nil
+	table.sort(awake, function(a: Shown, b: Shown): boolean
+		return a.Id < b.Id
+	end)
+	local list = {}
+	for index, mob in awake do
+		list[index] = { Name = DeepConfig.Mobs[mob.Kind].Name, Share = mob.Health }
+	end
+	return list
 end
 
 -- Poses ---------------------------------------------------------------------------------------------------------------
