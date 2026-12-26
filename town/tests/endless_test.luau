@@ -60,6 +60,32 @@ return function(h)
 		end
 	end)
 
+	test("the first floors show every kind of goal, and floors look like their names", function()
+		local seen = {}
+		for number = 6, 10 do
+			seen[DeepConfig.Levels[number].Goal.Kind] = true
+		end
+		for _, kind in { "Hunt", "Dig", "Seals", "Waves", "Guardian" } do
+			check(seen[kind], `no {kind} among the first floors`)
+		end
+		local function far(a, b)
+			return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
+		end
+		for number = 6, 45 do
+			local floor = DeepConfig.Levels[number]
+			local own, best, least = nil, nil, math.huge
+			for _, tint in EndlessConfig.Tints do
+				if string.find(floor.Name, tint.Name, 1, true) == 1 then
+					own = tint
+				end
+				if far(floor.Rock, tint.Rock) < least then
+					best, least = tint, far(floor.Rock, tint.Rock)
+				end
+			end
+			check(own == best, `floor {number}, {floor.Name}, looks {best.Name}`)
+		end
+	end)
+
 	test("they get harder without end, and richer up to a point", function()
 		local function average(from, key)
 			local sum = 0
@@ -164,6 +190,34 @@ return function(h)
 		end
 		check(DeepSim.IsGoalDone(level), "the shaft stays shut")
 		expect(level.BossAt).toBe(math.huge)
+	end)
+
+	test("a strong hero does not wait long for something to hunt", function()
+		local slowest = 0
+		for number = 6, 60 do
+			if DeepConfig.Levels[number].Goal.Kind == "Hunt" then
+				local level = DeepSim.NewLevel(number, 3, 3)
+				local miner = DeepSim.NewMiner(1, {})
+				DeepSim.Enter(level, miner, level.Map.Entry)
+				local vein = level.Veins[1]
+				miner.X, miner.Z = vein.X, vein.Z
+				miner.Stats.Fist = 1e9
+				while not DeepSim.IsGoalDone(level) and level.Clock < 600 do
+					miner.Health, miner.Down = 1e9, false
+					for _, mob in level.Mobs do
+						if mob.State ~= "Rise" and mob.State ~= "Hide" and mob.State ~= "Sleep" then
+							miner.X, miner.Z, miner.HitAt = mob.X, mob.Z, 0
+							DeepSim.Hit(level, 1, 1, 0)
+							break
+						end
+					end
+					DeepSim.Step(level, DT)
+				end
+				slowest = math.max(slowest, level.Clock)
+			end
+		end
+		print(string.format("  the slowest hunt for a hero of unlimited strength: %.0f s", slowest))
+		check(slowest < 120, "hunting takes too long")
 	end)
 
 	test("other goals don't count, nor more than is needed", function()

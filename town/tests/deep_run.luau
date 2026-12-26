@@ -373,6 +373,7 @@ Loader.Replace(
 -- Bodies ----------------------------------------------------------------------------------------------------------------------
 
 local DeepConfig = Loader.Require("src/shared/Config/DeepConfig.luau")
+local EndlessConfig = Loader.Require("src/shared/Config/Deep/Endless.luau")
 local DeepMap = Loader.Require("src/shared/Sim/DeepMap.luau")
 local DeepPlace = Loader.Require("src/shared/DeepPlace.luau")
 local RULES, CAMP = DeepConfig.Rules, DeepConfig.Camp
@@ -882,6 +883,12 @@ check(screen.State.Level == 21, "nobody jumps ahead")
 actions.Go(0)
 wait(1.5)
 check(screen.State.Level == 0, "and back to the camp")
+wait(EndlessConfig.KeepSeconds + EndlessConfig.GroundSeconds + 2)
+check(workspace.DeepFloors:FindFirstChild("Floor18") == nil, "the ground of floors nobody is on is cleared away")
+check(
+	workspace.DeepFloors:FindFirstChild("Floor21") and workspace.DeepFloors:FindFirstChild("Floor5"),
+	"but not where one may start, nor of the levels"
+)
 
 -- The anvil
 local power = screen.State.Power.Skin or 0

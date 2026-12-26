@@ -961,13 +961,13 @@ function DeepView.new(root: Frame, actions: Actions)
 			stop.Key.Root.Visible = can == "Go"
 			stop.Lock.Position = UDim2.fromOffset(right + (place.KeyWidth - 24) / 2, (rowH - 24) / 2)
 			stop.Lock.Visible = can == "Locked"
-			-- Where it is wide, what is found stands at the right of the words
-			local findsW = if place.Tall or level == 0 then 0 else math.min(232, right - 60 - 210)
-			local textW = right - 66 - findsW
-			stop.Finds.Visible = level > 0 and can ~= "Locked"
+			-- Where it is wide, what is found stands at the right of the words; those of the depths need the room
+			local findsW = if place.Tall or level == 0 or level > LAST then 0 else math.min(232, right - 60 - 210)
+			local textW = right - 66 - findsW - (if findsW > 0 then 14 else 0)
+			stop.Finds.Visible = level > 0 and can ~= "Locked" and (place.Tall or findsW > 0)
 			stop.Finds.Position = if place.Tall
 				then UDim2.fromOffset(60, rowH - 22)
-				else UDim2.fromOffset(60 + textW + 4, (rowH - 18) / 2)
+				else UDim2.fromOffset(right - findsW - 2, (rowH - 18) / 2)
 			stop.Finds.Size = UDim2.fromOffset(if place.Tall then textW else findsW, 18)
 			stop.Name.Size = UDim2.fromOffset(textW, 18)
 			stop.Text.Position = UDim2.fromOffset(60, 21)

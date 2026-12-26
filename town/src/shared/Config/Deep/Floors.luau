@@ -55,9 +55,15 @@ local function order(count: number, block: number, salt: number): { number }
 end
 
 -- The goals of a block's first four floors. Landmarks lie before and behind them, so a single guardian is never next to one.
+-- The first block shows all the other goals: its guardians are those of its landmark.
 local function goalsOf(block: number): { number }
 	local guardian = #GOALS
 	local list = shuffled(#GOALS, block * 13 + 2)
+	if block == 0 then
+		local at = table.find(list, guardian) :: number
+		list[at], list[BLOCK] = list[BLOCK], guardian
+		return list
+	end
 	if list[BLOCK - 1] == guardian then
 		list[BLOCK - 1], list[BLOCK] = list[BLOCK], list[BLOCK - 1]
 	elseif list[1] == guardian then
@@ -113,10 +119,10 @@ function Floors.Make(source: Source, number: number): Level
 	-- Colours
 	local share = Endless.TintShare
 	floor.Rock = mix(floor.Rock, tint.Rock, share)
-	floor.Floor = mix(floor.Floor, tint.Rock, share * 0.8)
+	floor.Floor = mix(floor.Floor, tint.Rock, share)
 	floor.Glow = tint.Glow
 	floor.Fog = mix(floor.Fog, mix(tint.Rock, Color3.new(0, 0, 0), 0.75), share)
-	floor.Ambient = mix(floor.Ambient, tint.Glow, 0.2)
+	floor.Ambient = mix(floor.Ambient, tint.Glow, Endless.LightShare)
 	floor.Sight = math.min(floor.Sight, 270) * (twist.Sight or 1)
 
 	-- How hard, and what it is worth
@@ -202,6 +208,7 @@ function Floors.Make(source: Source, number: number): Level
 		if goal == "Hunt" then
 			need = math.floor(need * (twist.Crowd or 1) + 0.5)
 			floor.Haste = (floor.Haste or 1) * Endless.HuntHaste -- nobody wants to wait for them
+			floor.Eager = Endless.HuntEager
 		end
 		floor.Goal = { Kind = goal, Need = need }
 	end
