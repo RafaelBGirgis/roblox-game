@@ -2,7 +2,9 @@
 -- What the heroes' runes look like in the mine, one of its own for each (PartyConfig.Heroes[..].Skill.Kind). Decides nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local PartyConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.PartyConfig)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Feel = require(Shared.Config.Deep.Feel)
+local PartyConfig = require(Shared.Config.PartyConfig)
 
 local DeepBits = require(script.Parent.DeepBits)
 local PartPool = require(script.Parent.Parent:WaitForChild("Battle").PartPool)
@@ -204,7 +206,7 @@ local function song(call: Call)
 	for index = 1, count do
 		local parts: { BasePart } = {}
 		local share = index / count
-		local tone = call.Color:Lerp(WHITE, random:NextNumber(0, 0.5))
+		local tone = Feel.Legend.Crystal:Lerp(call.Color, random:NextNumber(0, 0.45)) -- paler ones shine white
 		local crystal = neon(take(parts, "Block", Vector3.one, tone, 0.1))
 		local out = round(index * 2.4, math.pi * 2)
 		local spot = call.At + out * (8 + call.Radius * 0.62 * share)
