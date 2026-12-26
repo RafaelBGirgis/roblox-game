@@ -928,6 +928,12 @@ function TownService:GetGift(player: Player, hero: string): PartyConfig.Gift
 	return if state then Gear.GiftOf(state, hero) else PartyConfig.Heroes[hero].Gift
 end
 
+-- How much of a legend a hero is, see Gear.Rank.
+function TownService:GetHeroRank(player: Player, hero: string): number
+	local state = towns[player]
+	return if state then Gear.Rank(state, hero, (Parties.HeroLevel(state, hero))) else 0
+end
+
 -- What a golem did down there, see KingdomSim.CountDeep.
 function TownService:CountDeep(
 	player: Player,

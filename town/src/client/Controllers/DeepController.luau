@@ -11,11 +11,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
+local Feel = require(Shared.Config.Deep.Feel)
 local Gear = require(Shared.Sim.Gear)
 local GearConfig = require(Shared.Config.GearConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local InsideConfig = require(Shared.Config.InsideConfig)
 local PartyConfig = require(Shared.Config.PartyConfig)
+local HeroLook = require(Shared.HeroLook)
 local RemoteConfig = require(Shared.Config.RemoteConfig)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -23,7 +25,9 @@ local Signal = require(Shared.Util.Signal)
 local Client = script.Parent.Parent
 local Deep = Client:WaitForChild("Deep")
 local DeepAir = require(Deep.DeepAir)
+local DeepCamera = require(Deep.DeepCamera)
 local DeepFx = require(Deep.DeepFx)
+local DeepLegend = require(Deep.DeepLegend)
 local DeepLight = require(Deep.DeepLight)
 local DeepMobs = require(Deep.DeepMobs)
 local DeepSight = require(Deep.DeepSight)
@@ -46,7 +50,6 @@ local DeepController = {
 
 local RULES = DeepConfig.Rules
 local CAMP = DeepConfig.Camp
-local CAMERA_FAR = 58 -- the roof does not stop the camera
 local WAIT_SECONDS = 2 -- for the server's answer to a wish to go somewhere
 
 type Place = DeepView.Place
@@ -56,10 +59,8 @@ local controllers: { [string]: any } = {}
 local view: any = nil
 local state: DeepPlace.State? = nil
 local number: number? = nil -- the level that is drawn
-local usualZoom = 140
 local bannerUntil = 0 -- a banner that must not be replaced
 local striking = false
-local faded = 0
 local hitUntil, dashUntil, skillUntil = 0, 0, 0
 local combo, comboUntil = 0, 0
 local askedUntil = 0
@@ -185,6 +186,15 @@ local function canAct(): boolean
 	return state ~= nil and number ~= nil and number > 0 and not state.Down and not view.IsOpen()
 end
 
+-- The hero faces the blow, and goes into it.
+local function turnTo(body: Model, way: Vector3)
+	local root = body:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") and way.Magnitude > 0.5 then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + way)
+		root.AssemblyLinearVelocity += way * Feel.Lunge
+	end
+end
+
 local function strike()
 	local now = os.clock()
 	local body, from = host(), bodyPlace()
@@ -194,8 +204,10 @@ local function strike()
 	hitUntil = now + RULES.Hit.Cooldown
 	combo = if now <= comboUntil then combo % RULES.Combo.Every + 1 else 1
 	comboUntil = now + RULES.Combo.Within
-	Remotes.FireServer("DeepHit", strikeWay(body, from))
-	DeepFx.Swing(player.UserId, combo)
+	local way = strikeWay(body, from)
+	Remotes.FireServer("DeepHit", way)
+	turnTo(body, way)
+	DeepFx.Swing(player.UserId, combo, way)
 	tellWhere(from)
 end
 
@@ -356,16 +368,15 @@ local function quality(): "High" | "Medium" | "Low"
 	return if Screen.Input() == "Touch" or Settings.Level() == "Low" then "Low" else "Medium"
 end
 
--- The hero's own body, more or less see-through, for this player only.
-local function fadeBody(gone: number)
+-- Roblox makes the body see-through when its own camera comes near, which it does behind walls. This one never does.
+local function keepSolid()
 	local character = player.Character
-	if character == nil or (gone == 0 and faded == 0) then
-		return
-	end
-	faded = gone
-	for _, part in character:GetDescendants() do
-		if part:IsA("BasePart") then
-			part.LocalTransparencyModifier = gone
+	local folder = if character then character:FindFirstChild(HeroLook.Folder) else nil
+	for _, home in { character, folder } :: { Instance } do
+		for _, part in home:GetChildren() do
+			if part:IsA("BasePart") and part.LocalTransparencyModifier ~= 0 then
+				part.LocalTransparencyModifier = 0
+			end
 		end
 	end
 end
@@ -375,17 +386,18 @@ local function leave()
 		return
 	end
 	number = nil
-	fadeBody(0)
 	striking = false
 	view.Boss(nil)
 	DeepFx.Clear()
+	DeepLegend.Clear()
 	DeepMobs.Clear()
 	DeepParty.Clear()
 	DeepWorld.Clear()
 	DeepAir.Clear()
 	DeepLight.Leave()
 	DeepLight.Step(host())
-	player.CameraMaxZoomDistance = usualZoom
+	DeepCamera.Leave()
+	HeroPose.Clear()
 	PlayerList.Hide("Deep", false)
 	DeepController.Changed:Fire(false)
 end
@@ -403,9 +415,8 @@ local function draw(new: DeepPlace.State, level: number)
 	DeepWorld.Enter(level, new.Map, new.Left, quality(), new.SiteLeft)
 	DeepAir.Enter(level, quality())
 	DeepLight.Enter(level)
+	DeepCamera.Enter()
 	if first then
-		usualZoom = player.CameraMaxZoomDistance
-		player.CameraMaxZoomDistance = CAMERA_FAR
 		PlayerList.Hide("Deep", true) -- it would lie over Leave
 		DeepController.Changed:Fire(true)
 	end
@@ -583,6 +594,11 @@ local function onEvent(event: DeepSim.Event)
 		local reward = DeepConfig.Levels[event.Level].Reward
 		view.Notice(`All three found: {reward.Name}. {reward.Text}`, "Good")
 		playSound("BigCheer")
+	elseif (kind == "Woke" or kind == "Fury") and event.Name then
+		local config = DeepConfig.Mobs[event.Name]
+		if config and config.Boss then
+			view.Banner(config.Name, if kind == "Fury" and config.Fury then config.Fury.Text else config.Text, 2.8)
+		end
 	elseif kind == "Danger" then
 		danger = event.Amount or 0
 		if danger == 3 then
@@ -652,23 +668,22 @@ local function step(dt: number)
 	if striking then
 		strike()
 	end
-	DeepLight.Step(host())
-	DeepWorld.Step(dt)
-	DeepAir.Step(dt, playSound)
 	local at = bodyPlace()
+	local feet = if at then Vector3.new(at.X, DeepPlace.ToWorld(number, 0, 0).Y, at.Z) else nil
+	DeepCamera.Step(dt, feet, {
+		Lean = if feet and number > 0 then DeepMobs.Crowd(feet, Feel.Camera.Fight.Within) else nil,
+		Guardian = if number > 0 then DeepMobs.Guardian() else nil,
+	})
+	DeepLight.Step(host())
+	DeepWorld.Step(dt, feet)
+	DeepAir.Step(dt, playSound)
 	local camera = workspace.CurrentCamera
-	DeepSight.Look(
-		if camera then camera.CFrame.Position else nil,
-		if at then Vector3.new(at.X, DeepPlace.ToWorld(number, 0, 0).Y, at.Z) else nil
-	)
+	DeepSight.Look(if camera then camera.CFrame.Position else nil, feet)
 	DeepMobs.Step(dt)
 	DeepParty.Step(dt)
+	DeepLegend.Step(dt)
 	DeepFx.Step(dt)
-	if at and camera then
-		local fade = RULES.BodyFade
-		local far = (camera.CFrame.Position - at).Magnitude
-		fadeBody(math.clamp((fade.From - far) / (fade.From - fade.To), 0, 1) * fade.Most)
-	end
+	keepSolid()
 	if number > 0 and at then
 		local now = os.clock()
 		view.Tick({
@@ -735,6 +750,7 @@ function DeepController:Start()
 	if RemoteConfig.DeepEnter == nil then
 		return -- DeepService says so on the server
 	end
+	DeepCamera.Start()
 	DeepFx.Start(controllers, player.UserId)
 	DeepWorld.OnRedrawn(DeepMobs.Clear)
 	local actions: DeepView.Actions = {
@@ -796,9 +812,9 @@ function DeepController:Start()
 			DeepParty.Moves(DeepPlace.UnpackCrew(packed), os.clock())
 		end
 	end)
-	RunService.PreSimulation:Connect(function()
+	RunService.PreSimulation:Connect(function(dt: number)
 		if number ~= nil then
-			HeroPose.Step(player.Character)
+			HeroPose.Step(player.Character, dt)
 		end
 	end)
 	UserInputService.InputBegan:Connect(onBegan)

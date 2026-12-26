@@ -299,6 +299,100 @@ local SoundConfig: { [string]: SoundDef } = {
 		Vary = 0.1,
 		Rest = 0.05,
 	},
+	-- Heroes in the mine (Config/Deep/Feel)
+	DeepSwing = {
+		Layers = { { Id = SWISH, Volume = 1, Speed = 1.35 }, { Id = WHOOSH, Volume = 0.25, Speed = 1.8 } },
+		Vary = 0.1,
+	},
+	DeepSwingBig = {
+		Layers = { { Id = SWISH, Volume = 1.2, Speed = 0.85 }, { Id = WHOOSH, Volume = 0.45, Speed = 1 } },
+		Vary = 0.05,
+	},
+	DeepHit = {
+		Layers = {
+			{ Id = BOULDER, Volume = 0.34, Speed = 1.15 },
+			{ Id = MALLET, Volume = 0.9, Speed = 0.8 },
+			{ Id = DEEP, Volume = 0.2, Speed = 1.4 },
+		},
+		Vary = 0.1,
+		Rest = 0.04,
+	},
+	DeepHitBig = {
+		Layers = {
+			{ Id = DEEP, Volume = 0.5, Speed = 0.8 },
+			{ Id = BOULDER, Volume = 0.42, Speed = 0.75 },
+			{ Id = ANVIL, Volume = 0.35, Speed = 0.6 },
+			{ Id = RUBBLE, Volume = 0.6, Speed = 1.1, Delay = 0.05 },
+		},
+		Vary = 0.05,
+		Rest = 0.06,
+	},
+	DeepDown = {
+		Layers = {
+			{ Id = RUBBLE, Volume = 0.8, Speed = 1.15 },
+			{ Id = DEEP, Volume = 0.35, Speed = 1 },
+			{ Id = BLIP, Volume = 0.35, Speed = 1.2, Delay = 0.05, Climbs = true },
+		},
+		Vary = 0.06,
+		Rest = 0.06,
+		Climb = 2.5,
+	},
+	DeepWarn = { Layers = { { Id = ERROR, Volume = 1, Speed = 1.7 } }, Rest = 0.6 },
+	DeepWakes = {
+		Layers = {
+			{ Id = CRUMBLE, Volume = 4, Speed = 0.8 },
+			{ Id = DEEP, Volume = 0.5, Speed = 0.45 },
+			{ Id = WHOOSH, Volume = 0.5, Speed = 0.35, Delay = 0.1 },
+		},
+		Duck = 2,
+	},
+	DeepFury = {
+		Layers = {
+			{ Id = DEEP, Volume = 0.6, Speed = 0.4 },
+			{ Id = SHIELD, Volume = 0.45, Speed = 0.35 },
+			{ Id = CRUMBLE, Volume = 4, Speed = 1.1, Delay = 0.05 },
+			{ Id = RUBBLE, Volume = 0.8, Speed = 0.6, Delay = 0.2 },
+		},
+		Duck = 2,
+	},
+	DeepRuneWall = {
+		Layers = {
+			{ Id = BOULDER, Volume = 0.45, Speed = 0.6 },
+			{ Id = BEAM, Or = BEAMS, Volume = 1, Speed = 0.6, Delay = 0.08 },
+			{ Id = SHIELD, Volume = 0.35, Speed = 0.7, Delay = 0.16 },
+		},
+	},
+	DeepRuneMend = {
+		Layers = {
+			{ Id = NOTE, Volume = 0.4, Speed = 0.5, For = 1.4 },
+			{ Id = NOTE, Volume = 0.42, Speed = 0.63, Delay = 0.1, For = 1.4 },
+			{ Id = NOTE, Volume = 0.45, Speed = 0.75, Delay = 0.2, For = 1.4 },
+			{ Id = BELL_TREE, Volume = 2.5, Speed = 1, Delay = 0.1 },
+		},
+	},
+	DeepRuneSleep = {
+		Layers = {
+			{ Id = DEEP, Volume = 0.4, Speed = 0.5 },
+			{ Id = NOTE, Volume = 0.45, Speed = 0.38, Delay = 0.05, For = 1.8 },
+			{ Id = NOTE, Volume = 0.3, Speed = 0.25, Delay = 0.12, For = 2 },
+		},
+	},
+	DeepRuneBlast = {
+		Layers = {
+			{ Id = DEEP, Volume = 0.65, Speed = 0.6 },
+			{ Id = ANVIL, Volume = 0.6, Speed = 0.7 },
+			{ Id = WHOOSH, Volume = 0.6, Speed = 0.7, Delay = 0.05 },
+			{ Id = RUBBLE, Volume = 0.8, Speed = 0.8, Delay = 0.1 },
+		},
+	},
+	DeepRuneSong = {
+		Layers = {
+			{ Id = BELL_TREE, Volume = 4, Speed = 1.25 },
+			{ Id = NOTE, Volume = 0.45, Speed = 1, Delay = 0.05, For = 1.2 },
+			{ Id = NOTE, Volume = 0.45, Speed = 0.75, Delay = 0.2, For = 1.4 },
+			{ Id = ROCK, Or = ROCKS, Volume = 1.6, Speed = 1.2, Delay = 0.3 },
+		},
+	},
 	BattleClank = {
 		Layers = { { Id = ANVIL, Volume = 0.45, Speed = 0.9 }, { Id = BOULDER, Volume = 0.3, Speed = 1.3 } },
 		Vary = 0.08,
