@@ -1,5 +1,6 @@
 --!strict
--- In Studio only: writes to the output, and so to Studio's log file, how smoothly the game runs. Nothing is shown to the player.
+-- Writes to the output, and so to the log file, how smoothly the game runs: in Studio, and in the Roblox app for the owner of the
+-- game, because Studio is server and player in one and says little about the real thing. Nothing is shown to the player.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -45,8 +46,14 @@ local function count(name: string): number
 	return if ok and type(value) == "number" then value else -1
 end
 
+-- Other players never get this far
+local function mayWatch(): boolean
+	local player = Players.LocalPlayer :: Player
+	return RunService:IsStudio() or (game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId)
+end
+
 function PaceController:Start()
-	if not RunService:IsStudio() then
+	if not mayWatch() then
 		return
 	end
 	local frames, seconds, worst, slow, render = 0, 0, 0, 0, 0

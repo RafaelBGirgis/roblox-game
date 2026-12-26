@@ -111,10 +111,10 @@ local function exchangeAll(list: { Waiting })
 	end
 end
 
--- On Windows every new mesh that comes into the world holds the picture up for about a tenth of a second (Rafael's PC), however
--- many come together. So the land is dressed only where players can see it: big things from far away, small ones near by.
+-- On Rafael's Windows PC the picture stutters while the land's meshes arrive, and less so the fewer they are (DESIGN.md, "First
+-- look"). So the land is dressed only where players can see it: big things from far away, small ones near by.
 -- What is dressed stays so. Until then its invisible holders stand there. It begins when all of the land's meshes are made,
--- because a picture that is held up slows the making as well.
+-- because a picture that stutters slows the making as well.
 local land: { [string]: boolean } = {}
 local bare: { Waiting } = {} -- whose meshes are made
 local released = isClient

@@ -1,7 +1,7 @@
 --!strict
--- Shows shapes from Blender for the first time where it does not hurt. The first look at a shape holds the picture up on
--- Windows (RevealConfig), so what everybody sees at the start is shown once behind the cover, and the pictures on the cards
--- are filled one shape after the other, only on cards that can be seen.
+-- Shows shapes from Blender for the first time where it does not hurt. On Windows the picture stutters while many arrive
+-- (RevealConfig), so the start waits behind the cover until it runs smoothly, and the pictures on the cards are filled one
+-- shape after the other, only on cards that can be seen.
 --
 --     Reveal.Settle(most, frames)       yields until the picture runs smoothly
 --     Reveal.Picture(viewport, key, build)   puts a model into a card's viewport, as soon as it can be seen
