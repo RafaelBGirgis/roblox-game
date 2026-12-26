@@ -139,7 +139,9 @@ return function(h)
 			)
 			check(DeepSim.IsGateOpen(number, DeepSim.WithFind(0, number, find), {}), "the find is not enough")
 		end
-		check(DeepSim.IsGateOpen(#DeepConfig.Levels, 0, {}), "the last level has no shaft to bar")
+		local last = #DeepConfig.Levels
+		check(not DeepSim.IsGateOpen(last, 0, power(20)), "no might opens the last shaft")
+		check(DeepSim.IsGateOpen(last, DeepSim.WithFind(0, last, 1), {}), "its guardian does not open it")
 	end)
 
 	test("every guardian can be beaten with the strength one has by then, and is no gift", function()

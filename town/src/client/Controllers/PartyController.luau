@@ -8,6 +8,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
+local Endless = require(Shared.Sim.Endless)
+local EndlessConfig = require(Shared.Config.Deep.Endless)
 local ExpeditionConfig = require(Shared.Config.ExpeditionConfig)
 local Gear = require(Shared.Sim.Gear)
 local GearConfig = require(Shared.Config.GearConfig)
@@ -55,6 +57,11 @@ local function deepest(state: KingdomState): number
 	return math.max(1, state.Totals.Deepest or 1)
 end
 
+-- How deep this town has been in the endless depths
+local function depth(state: KingdomState): number
+	return state.Totals.Depth or 0
+end
+
 -- A party that makes sense: soldiers first, one of each kind after the other, and settlers to dig and carry.
 local function suggest(state: KingdomState): Parties.Crew
 	local crew: Parties.Crew = {}
@@ -84,7 +91,9 @@ end
 
 -- Keeps what was chosen within what the town has now.
 local function choose(state: KingdomState)
-	chosen.Level = math.clamp(chosen.Level, 1, math.min(deepest(state), #PartyConfig.Depths))
+	if not Endless.MayStart(depth(state), chosen.Level) then
+		chosen.Level = math.clamp(chosen.Level, 1, math.min(deepest(state), #PartyConfig.Depths))
+	end
 	if PartyConfig.Heroes[chosen.Hero] == nil then
 		for _, hero in PartyConfig.HeroOrder do
 			if Parties.HeroRefusal(state, hero) == nil then
@@ -129,6 +138,9 @@ local function readyText(state: KingdomState, ready: number): string
 		elseif ready >= 0.95 then "Ready."
 		elseif ready > 0.55 then "Risky."
 		else "Too weak."
+	if Endless.IsFloor(chosen.Level) then
+		return `{word} {DeepConfig.Levels[chosen.Level].Text} Nobody goes this deep without you.`
+	end
 	local brings = Parties.Expected(state, chosen.Level, chosen.Hero, chosen.Crew, chosen.Seconds)
 	return `{word} Alone in {timeName(chosen.Seconds)}: {goodsText(brings)}`
 end
@@ -170,12 +182,14 @@ local function plan(state: KingdomState, can: boolean): PartyView.Plan
 		HeroText = `Level {level}. {hero.Text} Rune: {hero.Skill.Name}. {hero.Skill.Text}`,
 		Level = chosen.Level,
 		Deepest = deepest(state),
+		Floor = if Endless.IsFloor(chosen.Level) then chosen.Level else Endless.Start(depth(state)),
 		Kinds = kinds,
 		Count = `{count} of {PartyConfig.Most} go along. Leading them brings far more.`,
 		Ready = ready,
 		ReadyText = readyText(state, ready),
 		Time = timeName(chosen.Seconds),
 		CanGo = can,
+		CanSend = not Endless.IsFloor(chosen.Level),
 	}
 end
 
@@ -270,6 +284,10 @@ local function refresh()
 		view.SetSub("They take their lanterns...", false)
 	elseif reason then
 		view.SetSub(reason, true)
+	elseif Endless.IsFloor(chosen.Level) then
+		local deepestFloor = depth(state)
+		local more = if Endless.Marks(deepestFloor) > 0 then " Tap again for another start." else ""
+		view.SetSub(`{DeepConfig.Levels[chosen.Level].Name}. Your record: floor {deepestFloor}.{more}`, false)
 	else
 		view.SetSub(`Level {chosen.Level}, {DeepConfig.Levels[chosen.Level].Name}`, false)
 	end
@@ -348,6 +366,16 @@ function PartyController:Init(loaded: { [string]: any })
 		Level = function(level: number)
 			chosen.Level = level
 			refresh()
+		end,
+		Floor = function()
+			local state = mine()
+			local start = if state then Endless.Start(depth(state)) else nil
+			if start then
+				-- One landmark higher with every tap, then the deepest again
+				local up = chosen.Level - EndlessConfig.Block
+				chosen.Level = if Endless.IsFloor(chosen.Level) and Endless.IsFloor(up) then up else start
+				refresh()
+			end
 		end,
 		People = function(kind: string, change: number)
 			local state = mine()

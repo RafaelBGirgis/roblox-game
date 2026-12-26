@@ -5,6 +5,8 @@
 -- Every level is an area with a file of its own in Config/Deep: its mobs, veins, sites, hazards and finds. Here is
 -- what all of them share.
 local Areas = script.Parent.Deep
+local Endless = require(Areas.Endless)
+local Floors = require(Areas.Floors)
 local Rooms = require(Areas.Rooms)
 local Types = require(Areas.DeepTypes)
 
@@ -246,10 +248,12 @@ local Boss = {
 	PatienceSeconds = 2.5, -- to get close enough for the attack whose turn it is
 	CallSeconds = 16,
 	Calls = 3,
+	Beside = 44, -- studs between two who sleep in one arena
 }
 
 -- The shaft down from a level is barred until its guardian has fallen once, or the golem is this mighty: the levels of
--- Thick Skin and Heavy Fists together. That is more than most have by then, so the guardian is the shorter way.
+-- Thick Skin and Heavy Fists together. That is more than most have by then, so the guardian is the shorter way. Nothing
+-- but the last guardian's fall opens the last one, to the endless depths.
 local GateMight: { number } = { 10, 18, 26, 34 }
 
 -- What an attack does, by how it looks
@@ -290,6 +294,24 @@ for _, config in Mobs do
 	end
 end
 
+-- `#Levels` and loops know the five levels only. Any number after them is a floor of the endless depths, made when it is
+-- first asked for
+local source: Floors.Source = { Levels = table.clone(Levels), Mobs = Mobs }
+local floors: { [number]: Level } = {}
+setmetatable(Levels :: any, {
+	__index = function(_, number: unknown): Level?
+		if type(number) ~= "number" or number <= #source.Levels or number > Endless.Most or number % 1 ~= 0 then
+			return nil
+		end
+		local floor = floors[number]
+		if floor == nil then
+			floor = Floors.Make(source, number)
+			floors[number] = floor
+		end
+		return floor
+	end,
+})
+
 local Camp = {
 	Name = "The Camp",
 	Rock = rgb(128, 108, 88),
@@ -315,6 +337,16 @@ local Sets = {
 	Levels = { "DeepMossy", "DeepAmber", "DeepGlowcap", "DeepViolet", "DeepEmber" },
 }
 
+-- The sets that a level or a floor is drawn with, itself first
+local function setsOf(number: number): { string }
+	local list: { string } = {}
+	local level = Levels[number]
+	for _, area in if level then level.Sets or { number } else {} do
+		table.insert(list, Sets.Levels[area])
+	end
+	return list
+end
+
 -- The most precious last: when the bag is full it pushes out what comes before it
 local Worth = { "Stone", "Coal", "Ore", "Gems" }
 
@@ -329,5 +361,6 @@ return table.freeze({
 	Camp = table.freeze(Camp),
 	Door = table.freeze(Door),
 	Sets = table.freeze(Sets),
+	SetsOf = setsOf,
 	Worth = table.freeze(Worth),
 })

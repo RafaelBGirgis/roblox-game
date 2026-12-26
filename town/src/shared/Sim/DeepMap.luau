@@ -18,7 +18,7 @@ export type Map = {
 	Size: number,
 	Open: string, -- "1" open, "0" rock, row after row
 	Entry: Spot,
-	Shaft: Spot?, -- the way further down; nil on the last level
+	Shaft: Spot?, -- the way further down
 	Arena: Spot?,
 	Veins: { Vein },
 	Lurkers: { Vein }, -- where something pretends to be a vein; not told to clients
@@ -119,6 +119,8 @@ function DeepMap.Field(map: Map, from: number, most: number): { [number]: number
 	return field
 end
 
+local USUAL = { Small = 3, Large = 5.2, Way = 1.55, Loops = 3 } -- the halls and ways of a level, in cells
+
 type Room = { C: number, R: number, Radius: number }
 
 local function carve(open: { boolean }, column: number, row: number, radius: number, dice: Dice)
@@ -138,7 +140,7 @@ local function carve(open: { boolean }, column: number, row: number, radius: num
 	end
 end
 
-local function tunnel(open: { boolean }, from: Room, to: Room, dice: Dice)
+local function tunnel(open: { boolean }, from: Room, to: Room, wide: number, dice: Dice)
 	local dc, dr = to.C - from.C, to.R - from.R
 	local length = math.sqrt(dc * dc + dr * dr)
 	local bend = dice.Range(-0.22, 0.22) * length
@@ -146,11 +148,11 @@ local function tunnel(open: { boolean }, from: Room, to: Room, dice: Dice)
 	for step = 0, steps do
 		local t = step / steps
 		local side = math.sin(t * math.pi) * bend
-		carve(open, from.C + dc * t - dr / length * side, from.R + dr * t + dc / length * side, 1.55, dice)
+		carve(open, from.C + dc * t - dr / length * side, from.R + dr * t + dc / length * side, wide, dice)
 	end
 end
 
-local function placeRooms(count: number, arena: number?, dice: Dice): { Room }
+local function placeRooms(count: number, arena: number?, small: number, large: number, dice: Dice): { Room }
 	local rooms: { Room } = {}
 	if arena then
 		table.insert(rooms, { C = SIZE / 2 + dice.Whole(-4, 4), R = SIZE - 12, Radius = arena })
@@ -158,7 +160,7 @@ local function placeRooms(count: number, arena: number?, dice: Dice): { Room }
 	local tries = 0
 	while #rooms < count and tries < 900 do
 		tries += 1
-		local radius = dice.Range(3, 5.2) * (if tries > 400 then 0.75 else 1)
+		local radius = dice.Range(small, large) * (if tries > 400 then 0.75 else 1)
 		local margin = radius + 3
 		local room = { C = dice.Range(margin, SIZE - margin), R = dice.Range(margin, SIZE - margin), Radius = radius }
 		local fits = true
@@ -173,7 +175,7 @@ local function placeRooms(count: number, arena: number?, dice: Dice): { Room }
 	return rooms
 end
 
-local function connect(open: { boolean }, rooms: { Room }, dice: Dice)
+local function connect(open: { boolean }, rooms: { Room }, wide: number, loops: number, dice: Dice)
 	local function gap(a: Room, b: Room): number
 		return math.sqrt((a.C - b.C) ^ 2 + (a.R - b.R) ^ 2)
 	end
@@ -190,15 +192,15 @@ local function connect(open: { boolean }, rooms: { Room }, dice: Dice)
 		end
 		joined[bestB] = true
 		linked[`{math.min(bestA, bestB)}-{math.max(bestA, bestB)}`] = true
-		tunnel(open, rooms[bestA], rooms[bestB], dice)
+		tunnel(open, rooms[bestA], rooms[bestB], wide, dice)
 	end
 	-- Some ways round, so that nobody is trapped in a dead end every time
 	local extra = 0
 	for a = 1, #rooms do
 		for b = a + 1, #rooms do
-			if extra < 3 and linked[`{a}-{b}`] == nil and gap(rooms[a], rooms[b]) < SIZE * 0.42 then
+			if extra < loops and linked[`{a}-{b}`] == nil and gap(rooms[a], rooms[b]) < SIZE * 0.42 then
 				extra += 1
-				tunnel(open, rooms[a], rooms[b], dice)
+				tunnel(open, rooms[a], rooms[b], wide, dice)
 			end
 		end
 	end
@@ -505,14 +507,15 @@ end
 local function make(level: number, day: number, try: number): Map
 	local plan = DeepConfig.Levels[level]
 	local dice = DeepMap.Dice(day * 31 + level * 7907 + try * 104717)
-	local boss, last = plan.Boss ~= nil, level == #DeepConfig.Levels
+	local boss = plan.Boss ~= nil
+	local shape = plan.Shape or USUAL
 	local arena = if boss then plan.ArenaRadius or 8.5 else nil
 	local open: { boolean } = {}
-	local rooms = placeRooms(plan.Rooms, arena, dice)
+	local rooms = placeRooms(plan.Rooms, arena, shape.Small, shape.Large, dice)
 	for _, room in rooms do
 		carve(open, room.C, room.R, room.Radius, dice)
 	end
-	connect(open, rooms, dice)
+	connect(open, rooms, shape.Way, shape.Loops, dice)
 
 	local map: Map = {
 		Level = level,
@@ -532,10 +535,10 @@ local function make(level: number, day: number, try: number): Map
 	local function middle(room: Room): number
 		return math.floor(room.R) * SIZE + math.floor(room.C) + 1
 	end
-	-- The two halls furthest apart along the ways; on the last level the one furthest from the boss
+	-- The two halls furthest apart along the ways, neither of them the boss's
 	local from, to, most = 1, 1, -1
 	for a = 1, #rooms do
-		if boss and (a == 1) ~= last then
+		if boss and a == 1 then
 			continue
 		end
 		local field = DeepMap.Field(map, middle(rooms[a]), math.huge)
@@ -552,12 +555,8 @@ local function make(level: number, day: number, try: number): Map
 		local x, z = DeepMap.Middle(SIZE, middle(rooms[1]))
 		map.Arena = { X = x, Z = z }
 	end
-	if boss and last then
-		map.Entry = { X = toX, Z = toZ }
-	else
-		map.Entry = { X = fromX, Z = fromZ }
-		map.Shaft = { X = toX, Z = toZ }
-	end
+	map.Entry = { X = fromX, Z = fromZ }
+	map.Shaft = { X = toX, Z = toZ }
 	local taken: Taken = {}
 	for _, spot in { map.Entry, map.Shaft } :: { Spot } do
 		table.insert(taken, { X = spot.X, Z = spot.Z, Gap = RULES.LiftRadius + 14 })
@@ -594,7 +593,7 @@ local function make(level: number, day: number, try: number): Map
 		table.insert(kinds, "Ore")
 	end
 	local arenaSpot = map.Arena
-	if arenaSpot and not last then
+	if arenaSpot then
 		-- Whoever only wants to dig need not wake the guardian
 		table.insert(taken, { X = arenaSpot.X, Z = arenaSpot.Z, Gap = DeepConfig.Boss.Wakes + 14 })
 	end
@@ -602,7 +601,7 @@ local function make(level: number, day: number, try: number): Map
 	for index, vein in veins do
 		table.insert(if index > count then map.Lurkers else map.Veins, vein)
 	end
-	if arenaSpot and not last then
+	if arenaSpot then
 		table.remove(taken, #taken - #veins)
 	end
 	placeVents(map, taken, dice)

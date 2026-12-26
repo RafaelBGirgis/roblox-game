@@ -13,6 +13,8 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepMap = require(Shared.Sim.DeepMap)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
+local Endless = require(Shared.Sim.Endless)
+local EndlessConfig = require(Shared.Config.Deep.Endless)
 local Remotes = require(Shared.Remotes)
 local Validate = require(Shared.Util.Validate)
 local Meshes = require(Shared.Meshes)
@@ -24,6 +26,7 @@ local DeepDoor = require(script.Parent.Parent.World.DeepDoor)
 local RULES = DeepConfig.Rules
 local CAMP = DeepConfig.Camp
 local UP = Vector3.yAxis
+local LAST = #DeepConfig.Levels -- below it are the floors of the endless depths
 local LEARN_SECONDS = 3 -- between two looks at what a hero has learned
 
 type Goods = { [string]: number }
@@ -58,6 +61,8 @@ local levels: { [number]: DeepSim.Level } = {}
 local emptySince: { [number]: number } = {}
 local carried: { [Player]: Goods } = {} -- what did not fit into the stores waits in the bag for the next visit
 local movesAt = 0
+local ground: Instance -- holds a part to stand on for every level
+local laid: { [number]: boolean } = {} -- which levels have one
 local bringing: { [Player]: boolean } = {} -- on their way down
 
 local function try(what: string, action: () -> ())
@@ -166,6 +171,29 @@ local function read(session: Session, level: DeepSim.Level?, now: number)
 	end
 end
 
+-- Ground -----------------------------------------------------------------------------------------------------------
+
+-- What one stands on. The levels have it from the start, a floor of the endless depths once somebody is near.
+local function layGround(number: number)
+	if laid[number] then
+		return
+	end
+	laid[number] = true
+	local look = DeepConfig.Levels[number]
+	local width = if look then RULES.Size * RULES.Cell else (RULES.CampRadius * 2 + 6) * RULES.Cell
+	local floor = Instance.new("Part")
+	floor.Name = `Floor{number}`
+	floor.Anchored = true
+	floor.Size = Vector3.new(width, 8, width)
+	floor.CFrame = CFrame.new(DeepPlace.Center(number) - UP * 4)
+	floor.Color = if look then look.Floor else CAMP.Floor
+	floor.Material = if look and look.Ground then look.Ground else Enum.Material.Slate
+	floor.TopSurface = Enum.SurfaceType.Smooth
+	floor.CastShadow = false
+	floor.Transparency = 1 -- they would hang in the sky over the island; DeepWorld shows the one a player stands on
+	floor.Parent = ground
+end
+
 -- Levels -----------------------------------------------------------------------------------------------------------
 
 local function levelOf(number: number): DeepSim.Level
@@ -174,6 +202,7 @@ local function levelOf(number: number): DeepSim.Level
 		local day = math.floor(os.time() / RULES.DaySeconds)
 		level = DeepSim.NewLevel(number, day, os.time() % 1000003 + number)
 		levels[number] = level
+		layGround(number)
 	end
 	emptySince[number] = nil
 	return level
@@ -185,7 +214,7 @@ local function closeEmpty(now: number)
 			emptySince[number] = nil
 		elseif emptySince[number] == nil then
 			emptySince[number] = now
-		elseif now - emptySince[number] > RULES.KeepSeconds then
+		elseif now - emptySince[number] > (if number > LAST then EndlessConfig.KeepSeconds else RULES.KeepSeconds) then
 			levels[number] = nil
 			emptySince[number] = nil
 		end
@@ -237,25 +266,50 @@ local function bank(session: Session, now: number)
 	count(session)
 end
 
--- Asks for the sculptures of a place, and of the levels one can go to from there.
-local function wantSculptures(player: Player, number: number)
+-- Asks for the sculptures of a place and of the levels one can go to from there, and lays their ground.
+local function makeReady(player: Player, number: number)
 	Meshes.Want("CityHero")
 	Meshes.Want("CityPeople")
 	for _, set in DeepConfig.Sets.Always do
 		Meshes.Want(set)
 	end
-	local next = if number == 0 then services.TownService:GetDeepest(player) else number + 1
-	for _, level in { math.max(number, 1), next } do
-		local set = DeepConfig.Sets.Levels[level]
-		if set then
+	local town = services.TownService
+	local near = if number == 0
+		then { 1, town:GetDeepest(player), Endless.Start(town:GetDepth(player)) or 1 }
+		else { number, number + 1 }
+	for _, level in near do
+		for _, set in DeepConfig.SetsOf(level) do
 			Meshes.Want(set)
+		end
+		if DeepConfig.Levels[level] then
+			layGround(level)
+		end
+	end
+end
+
+-- Somebody stands on a floor of the endless depths: that may be a record, and there may be a landmark behind them.
+local function reach(session: Session, number: number)
+	local player, town = session.Player, services.TownService
+	local before = town:GetDepth(player)
+	if number <= before then
+		return
+	end
+	town:CountDeep(player, { Depth = number })
+	tell(session, { Kind = "Record", Amount = number })
+	if Endless.Marks(number) > Endless.Marks(before) then
+		session.Party.Gift = town:GetGift(player, session.Party.Hero)
+		tell(session, { Kind = "Landmark", Amount = Endless.Marks(number) })
+		for _, other in Players:GetPlayers() do
+			if other ~= player then
+				notify(other, `{player.DisplayName} has reached floor {number} of the endless depths!`, "Info")
+			end
 		end
 	end
 end
 
 -- To the camp (0) or a level, whatever was before.
 local function go(session: Session, number: number)
-	wantSculptures(session.Player, number)
+	makeReady(session.Player, number)
 	local miner = session.Miner
 	local before = levels[session.Level]
 	if before then
@@ -274,7 +328,10 @@ local function go(session: Session, number: number)
 		local entry = level.Map.Entry
 		DeepSim.Enter(level, miner, entry)
 		put(session, entry.X, entry.Z, lookFrom(level.Map, entry.X, entry.Z))
-		services.TownService:CountDeep(session.Player, { Deepest = number })
+		services.TownService:CountDeep(session.Player, { Deepest = math.min(number, LAST) })
+		if number > LAST then
+			reach(session, number)
+		end
 	end
 end
 
@@ -429,9 +486,13 @@ local function release(session: Session)
 	Remotes.FireClient("DeepState", player, {})
 end
 
--- Whoever has been further down before may always go there again.
+-- Whoever has been further down before may always go there again; but every floor of the endless depths has its goal.
 local function mayGoDown(player: Player, number: number): boolean
 	local town = services.TownService
+	if number > LAST then
+		local level = levels[number]
+		return level ~= nil and DeepSim.IsGoalDone(level)
+	end
 	return town:GetDeepest(player) > number or DeepSim.IsGateOpen(number, town:GetFinds(player), town:GetPower(player))
 end
 
@@ -441,7 +502,7 @@ local function near(session: Session, spot: { X: number, Z: number }): boolean
 end
 
 local function onEnter(player: Player, number: unknown)
-	if not Validate.Integer(number, 0, #DeepConfig.Levels) then
+	if not Validate.Integer(number, 0, EndlessConfig.Most) then
 		return
 	end
 	local goal = number :: number
@@ -452,6 +513,10 @@ local function onEnter(player: Player, number: unknown)
 	if session.Level == 0 then
 		if not near(session, CAMP.Lift) then
 			return
+		elseif goal > LAST then
+			if not Endless.MayStart(services.TownService:GetDepth(player), goal) then
+				return
+			end
 		elseif goal > services.TownService:GetDeepest(player) then
 			notify(player, `Find the shaft on level {goal - 1} first.`, "Bad")
 			return
@@ -523,7 +588,7 @@ end
 -- Somebody puts a party together: what they are going to see takes a while to make
 local function onLook(player: Player)
 	if sessions[player] == nil and services.TownService:GetState(player.UserId) then
-		wantSculptures(player, 0)
+		makeReady(player, 0)
 	end
 end
 
@@ -590,6 +655,8 @@ local function sendState(session: Session, now: number)
 		Lift = if level then DeepSim.LiftAt(level.Map, miner.X, miner.Z) else nil,
 		Down = miner.Down,
 		Deepest = service:GetDeepest(session.Player),
+		Depth = service:GetDepth(session.Player),
+		Goal = if level then level.Goal else nil,
 		Power = service:GetPower(session.Player),
 		Goods = if town then town.Goods else {},
 		Stash = if stash
@@ -620,7 +687,7 @@ end
 local function keep(session: Session, index: number)
 	local number, service = session.Level, services.TownService
 	local finds = service:GetFinds(session.Player)
-	if number == 0 or DeepSim.HasFind(finds, number, index) then
+	if number == 0 or number > LAST or DeepSim.HasFind(finds, number, index) then
 		return
 	end
 	local more = DeepSim.WithFind(finds, number, index)
@@ -649,7 +716,8 @@ local function react(session: Session, event: DeepSim.Event, now: number)
 	elseif event.Kind == "Spoils" then
 		local town, party = services.TownService, session.Party
 		local day = math.floor(os.time() / RULES.DaySeconds)
-		local id, count = town:FindGear(player, session.Level, event.Name :: any, day, party.Hero)
+		local from = DeepConfig.Levels[session.Level].Area or session.Level
+		local id, count = town:FindGear(player, from, event.Name :: any, day, party.Hero)
 		if id then
 			party.Gift = town:GetGift(player, party.Hero) -- they may have put it on
 			session.StateAt = 0
@@ -741,7 +809,7 @@ local function stepSession(session: Session, dt: number, now: number)
 	local deeper = session.Level + 1
 	if
 		level
-		and deeper <= #DeepConfig.Levels
+		and deeper <= LAST
 		and DeepSim.LiftAt(level.Map, miner.X, miner.Z) == "Shaft"
 		and services.TownService:GetDeepest(player) < deeper
 		and mayGoDown(player, session.Level)
@@ -848,21 +916,9 @@ function DeepService:Init(loaded: { [string]: any })
 	local folder = Instance.new("Model")
 	folder.Name = "DeepFloors"
 	folder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
-	for index = 1, #DeepConfig.Levels + 1 do
-		local number = index - 1
-		local look = DeepConfig.Levels[number]
-		local width = if look then RULES.Size * RULES.Cell else (RULES.CampRadius * 2 + 6) * RULES.Cell
-		local floor = Instance.new("Part")
-		floor.Name = `Floor{number}`
-		floor.Anchored = true
-		floor.Size = Vector3.new(width, 8, width)
-		floor.CFrame = CFrame.new(DeepPlace.Center(number) - UP * 4)
-		floor.Color = if look then look.Floor else CAMP.Floor
-		floor.Material = if look and look.Ground then look.Ground else Enum.Material.Slate
-		floor.TopSurface = Enum.SurfaceType.Smooth
-		floor.CastShadow = false
-		floor.Transparency = 1 -- they would hang in the sky over the island; DeepWorld shows the one a player stands on
-		floor.Parent = folder
+	ground = folder
+	for number = 0, LAST do
+		layGround(number)
 	end
 	DeepDoor.Build(folder)
 	folder.Parent = workspace

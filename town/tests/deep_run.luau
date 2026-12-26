@@ -267,6 +267,18 @@ Loader.Replace("src/shared/Remotes.luau", Remotes)
 -- The screen, as a list of what it was told -----------------------------------------------------------------------------------
 
 local screen = { Notices = {}, Marks = {} }
+-- The levels the server made, to help the hero along
+local made = {}
+do
+	local rules = table.clone(Loader.Require("src/shared/Sim/DeepSim.luau"))
+	local makeLevel = rules.NewLevel
+	rules.NewLevel = function(number, ...)
+		made[number] = makeLevel(number, ...)
+		return made[number]
+	end
+	Loader.Replace("src/shared/Sim/DeepSim.luau", rules)
+end
+
 local actions
 local isOpen = false
 local view = {}
@@ -320,6 +332,9 @@ function view.Down()
 	screen.Down = true
 end
 function view.Boss() end
+function view.Goal(text)
+	screen.Goal = text
+end
 function view.Loot(goods)
 	screen.Loot = goods
 end
@@ -454,6 +469,9 @@ function TownService:GetFinds()
 end
 function TownService:GetDeepest()
 	return math.max(1, town.Totals.Deepest)
+end
+function TownService:GetDepth()
+	return town.Totals.Depth or 0
 end
 toServer.BuyPower = function(who, id)
 	local may, why = TownService.MayUseAnvil(who)
@@ -803,6 +821,54 @@ wait(1.5)
 check(screen.State.Level == 1 and screen.State.Party.Hero == "Clay", "another hero sets out")
 actions.Go(0)
 wait(1.5)
+
+-- The endless depths, started behind the second landmark
+actions.Leave()
+wait(0.5)
+town.Hurt = nil
+KingdomSim.CountDeep(town, { Depth = 16 })
+DeepService:Lead(player, 16, "Clay", { Settlers = 2 })
+wait(1.5)
+check(screen.State.Level == 16 and made[16] ~= nil, `a party starts on floor 16 ({news.Notify and news.Notify[1]})`)
+check(screen.State.Goal and screen.State.Goal.Need > 0 and screen.Goal, `it is told what to do: {screen.Goal}`)
+check(
+	workspace.DeepFloors:FindFirstChild("Floor16") and workspace.DeepFloors:FindFirstChild("Floor17"),
+	"on solid ground"
+)
+local function toShaft()
+	local here, shaft = made[screen.State.Level], map().Shaft
+	for _ = 1, 90 do
+		here.Mobs = {}
+		for _, miner in here.Miners do
+			miner.Health = miner.Stats.Health
+		end
+		goTo(shaft.X, shaft.Z, 6, 1)
+	end
+	wait(0.6)
+	check(screen.State.Lift == "Shaft", `floor {here.Number}: one can walk to the shaft`)
+end
+toShaft()
+actions.Go(17)
+wait(1.5)
+check(screen.State.Level == 16, "the shaft waits for the goal")
+wait(2)
+for floor = 16, 20 do
+	made[floor].Goal.Done = made[floor].Goal.Need
+	if floor > 16 then
+		toShaft()
+	end
+	actions.Go(floor + 1)
+	wait(1.5)
+	check(screen.State.Level == floor + 1 and screen.State.Depth == floor + 1, `down to floor {floor + 1}, a record`)
+end
+check(town.Totals.Depth == 21 and news.RecordCount == 5 and news.LandmarkCount == 1, "and a mark for the landmark")
+check(town.Totals.Deepest == 5, "the levels are counted by themselves")
+toServer.DeepEnter(player, 99)
+wait(0.5)
+check(screen.State.Level == 21, "nobody jumps ahead")
+actions.Go(0)
+wait(1.5)
+check(screen.State.Level == 0, "and back to the camp")
 
 -- The anvil
 local power = screen.State.Power.Skin or 0

@@ -57,8 +57,15 @@ local FIND_HINTS = { "The guardian has it.", "A riddle of this level.", "Behind 
 local REWARD_WORDS: { [string]: string } =
 	{ Health = "health", Fist = "fist", Pick = "pick", Bag = "bag", Heal = "healing" }
 local SPEECH_SECONDS = 6
-local MARKS: { [string]: Color3 } =
-	{ Lift = Theme.Leaf, Shaft = Theme.Sky, Stash = Theme.Honey, Guardian = Theme.Berry }
+local LAST = #DeepConfig.Levels -- the endless depths are below it
+local MARKS: { [string]: Color3 } = {
+	Lift = Theme.Leaf,
+	Shaft = Theme.Sky,
+	Stash = Theme.Honey,
+	Guardian = Theme.Berry,
+	Seal = Theme.Berry,
+	Coffer = Theme.Berry,
+}
 local MOODS =
 	{ "Quiet", "Quiet", "Restless", "Restless", "Dangerous", "Dangerous", "Very dangerous", "Get out!", "Get out!" }
 
@@ -424,6 +431,25 @@ function DeepView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -20, 0, 9),
 		Parent = boss,
 	}, Theme.Berry)
+
+	-- What opens the shaft of a floor in the endless depths: in the same place, while no guardian is awake
+	local hasGoal = false
+	local goal = Kit.Panel({ Name = "Goal", Radius = 12, Visible = false, Parent = hud })
+	local goalName = Kit.Label({
+		Name = "Name",
+		Heading = true,
+		TextSize = 14,
+		TextXAlignment = CENTER,
+		Position = UDim2.fromOffset(6, 1),
+		Size = UDim2.new(1, -12, 0, 17),
+		Parent = goal,
+	})
+	local goalBar = Kit.Bar({
+		Name = "Bar",
+		Position = UDim2.new(0, 10, 1, -14),
+		Size = UDim2.new(1, -20, 0, 9),
+		Parent = goal,
+	}, Theme.Honey)
 
 	-- One line of help, and big news
 	local notice = Kit.Panel({ Name = "Notice", Radius = 12, Visible = false, Parent = hud })
@@ -835,7 +861,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		end
 	end
 
-	-- The lift: a shaft with six stops
+	-- The lift: a shaft with a stop for the camp, one for each level and one for all floors below them
 	local ride: DeepLayout.Ride = { Current = 0, Deepest = 1, CanGoDown = false }
 	type StopRow = { Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
 	local rope = Kit.new("Frame", { Name = "Rope", BackgroundColor3 = Theme.TextSoft, ZIndex = 2, Parent = liftList })
@@ -843,8 +869,11 @@ function DeepView.new(root: Frame, actions: Actions)
 	Kit.Corner(cage)
 	icon("Lift", { Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(22, 22), Parent = cage })
 	local stops: { [number]: StopRow } = {}
-	for index = 1, #DeepConfig.Levels + 1 do
-		local level = index - 1
+	-- The floor that the last stop leads to now
+	local function goesTo(): number
+		return if ride.Current >= LAST then ride.Current + 1 else ride.Floor or LAST + 1
+	end
+	for level = 0, LAST + 1 do
 		local look: any = if level == 0 then DeepConfig.Camp else DeepConfig.Levels[level]
 		local row = newRow(liftList, "Stop" .. level)
 		-- The rock of that depth, with the shaft cut through it
@@ -886,7 +915,10 @@ function DeepView.new(root: Frame, actions: Actions)
 			Name = Kit.Label({
 				Name = "Name",
 				Heading = true,
-				Text = if level == 0 then look.Name else `{level}  {look.Name}`,
+				Text = if level == 0
+					then look.Name
+					elseif level > LAST then "The Endless Depths"
+					else `{level}  {look.Name}`,
 				TextSize = 16,
 				Position = UDim2.fromOffset(60, 3),
 				Size = UDim2.new(1, -66, 0, 18),
@@ -903,7 +935,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			}),
 			Finds = finds,
 			Key = Kit.Key({ Name = "Go", Text = "Go", TextSize = 18, Color = Theme.Leaf, Parent = row }, function()
-				actions.Go(level)
+				actions.Go(if level > LAST then goesTo() else level)
 			end),
 			Lock = lock,
 		}
@@ -915,7 +947,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		sheetTitle.Text = "The Lift"
 		liftList.Position = UDim2.fromOffset(10, place.Top)
 		liftList.Size = UDim2.new(1, -20, 1, -place.Top - 8)
-		local count = #DeepConfig.Levels + 1
+		local count = LAST + 2
 		liftList.CanvasSize = UDim2.fromOffset(0, place.RowHeight * count)
 		local across = place.Panel.W - 20 - (if place.Scrolls then 8 else 0)
 		local rowH = place.RowHeight - 4
@@ -946,7 +978,12 @@ function DeepView.new(root: Frame, actions: Actions)
 				local gate = if level == ride.Deepest + 1 then ride.Gate else nil
 				stop.Text.Text = if gate then gate else `Find the shaft on level {level - 1}.`
 			elseif can == "Here" then
-				stop.Text.Text = "You are here."
+				stop.Text.Text = if level > LAST
+					then `You are on floor {ride.Current}. Its shaft is still barred.`
+					else "You are here."
+			elseif level > LAST and can == "Go" then
+				local floor = goesTo()
+				stop.Text.Text = `Floor {floor}, {DeepConfig.Levels[floor].Name}. {DeepConfig.Levels[floor].Text}`
 			elseif can == "Camp" then
 				stop.Text.Text = "Ride to the camp first."
 			elseif level == 0 then
@@ -955,9 +992,10 @@ function DeepView.new(root: Frame, actions: Actions)
 				stop.Text.Text = DeepConfig.Levels[level].Text
 			end
 		end
+		local at = math.min(ride.Current, LAST + 1)
 		rope.Position = UDim2.fromOffset(24, 0)
-		rope.Size = UDim2.fromOffset(2, ride.Current * place.RowHeight + rowH / 2)
-		cage.Position = UDim2.fromOffset(8, ride.Current * place.RowHeight + (rowH - 32) / 2)
+		rope.Size = UDim2.fromOffset(2, at * place.RowHeight + rowH / 2)
+		cage.Position = UDim2.fromOffset(8, at * place.RowHeight + (rowH - 32) / 2)
 		cage.Size = UDim2.fromOffset(34, 32)
 	end
 
@@ -1117,7 +1155,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			drawShelf()
 		else
 			drawLift()
-			for level = #DeepConfig.Levels, 0, -1 do
+			for level = LAST + 1, 0, -1 do
 				if DeepLayout.Stop(level, ride) == "Go" then
 					view.CardFirst = stops[level].Key.Root
 					break
@@ -1183,6 +1221,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		end
 		if mode ~= "Mine" then
 			boss.Visible = false
+			goal.Visible = false
 			edges.Visible = false
 			down.Visible = false
 			for _, mark in markViews do
@@ -1219,6 +1258,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		Layout.Place(danger, new.Danger)
 		Layout.Place(leave.Root, new.Leave)
 		Layout.Place(boss, new.Boss)
+		Layout.Place(goal, new.Boss)
 		Layout.Place(notice, new.Notice)
 		Layout.Place(banner, new.Banner)
 		Layout.Place(speech, DeepLayout.Speech(new.Banner))
@@ -1470,9 +1510,21 @@ function DeepView.new(root: Frame, actions: Actions)
 
 	function view.Boss(name: string?, share: number?)
 		boss.Visible = name ~= nil and mode == "Mine"
+		goal.Visible = hasGoal and name == nil and mode == "Mine"
 		if name then
 			bossName.Text = name
 			bossBar.Set(share or 1)
+		end
+	end
+
+	-- What opens the shaft of a floor, and how much of it is done; nil on the levels above
+	function view.Goal(text: string?, share: number?)
+		hasGoal = text ~= nil
+		goal.Visible = hasGoal and not boss.Visible and mode == "Mine"
+		if text and goalName.Text ~= text then
+			goalName.Text = text
+			goalBar.Set(share or 0, if (share or 0) >= 1 then Theme.Leaf else Theme.Honey)
+			Kit.Bump(goal, 0.06)
 		end
 	end
 
