@@ -1885,15 +1885,32 @@ local function drawLinks(town: Town)
 	end
 	local detail = if town.Mine then LandStyle.Links.Detail[quality] else 0
 	local built = if town.Mine or town.Near then town.State.Links else nil
-	if built and focus and GridConfig.Grids[focus].Roof and town.Mine then
-		-- No steps to a shelf that is out of sight
-		built = table.clone(built)
-		for link, config in LinkConfig.Links do
-			if overhead(config.A) or overhead(config.B) then
+	local concealed: { [string]: boolean }? = nil
+	if built then
+		-- No steps to a shelf that is hidden for planning, nor where both ends are out of sight
+		for link in built do
+			local config = LinkConfig.Links[link]
+			if
+				config
+				and config.Own
+				and config.Look ~= "Gate"
+				and (
+					(town.Mine and (overhead(config.A) or overhead(config.B)))
+					or not (town.Seen[config.A] or town.Seen[config.B])
+				)
+			then
+				concealed = concealed or {}
+				(concealed :: { [string]: boolean })[link] = true
+			end
+		end
+		if concealed then
+			built = table.clone(built)
+			for link in concealed do
 				built[link] = nil
 			end
 		end
 	end
+	Links.Conceal(town.State.TownId, concealed)
 	local changed = Links.Update(town.Links, built, detail, town.Scale, town.Folder, function(id: GridId)
 		return (carrierOf(town.Host, id))
 	end)
@@ -2314,6 +2331,7 @@ function CityRenderer.Remove(townId: number)
 		clear(town)
 		town.Folder:Destroy()
 		towns[townId] = nil
+		Links.Conceal(townId, nil)
 	end
 end
 

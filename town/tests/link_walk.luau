@@ -252,6 +252,17 @@ for link, config in LinkConfig.Links do
 		table.insert(empty, link)
 	end
 end
+-- Where the steps are not drawn nobody walks through the air; they set out from the door for a frame or two
+do
+	local all = {}
+	for link in LinkConfig.Links do
+		all[link] = true
+	end
+	Links.Conceal(7, all)
+	local seen = busy(moss, 90)
+	Links.Conceal(7, nil)
+	check("nobody is seen on links that are not drawn", seen < 0.05, `{math.round(seen * 100)}% of the time`)
+end
 check("on Old Moss every link is used within three minutes", #empty == 0, table.concat(empty, " "))
 check("and hardly ever are all empty", share > 0.9, string.format("%.0f%% of the time somebody is on one", share * 100))
 

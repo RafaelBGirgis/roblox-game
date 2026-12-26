@@ -147,6 +147,17 @@ local function turn(from: Vector3, to: Vector3): CFrame
 	return CFrame.fromAxisAngle(axis / size, math.atan2(size, from:Dot(to)))
 end
 
+-- Links of a town that are not drawn just now (CityRenderer), by town: nobody is seen on them either (CityPeople)
+local concealed: { [number]: { [string]: boolean } } = {}
+function Links.Conceal(townId: number, links: { [string]: boolean }?)
+	concealed[townId] = links :: any
+end
+
+function Links.IsConcealed(townId: number, link: string): boolean
+	local links = concealed[townId]
+	return links ~= nil and links[link] == true
+end
+
 -- `detail`: 0 = a few plain pieces, else as for Kit.
 -- Brings what is drawn in line with `built` (state.Links): at most one is built per call. `carrier` finds a district's body
 -- part. True when something has changed.

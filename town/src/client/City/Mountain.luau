@@ -558,7 +558,7 @@ function Mountain.Water(b: Kit.Sketch, field: Field)
 	-- Where a stream reaches the rim it falls. Never over the golem's eyes, nor where a moat runs along the rim
 	local spills: { [number]: boolean } = {} -- by cell * 4 + side
 	for side = 1, 4 do
-		if field.Walled[side] or level < 1 then
+		if field.Walled[side] or (level < 1 and GridConfig.Grids[field.View.Id].Pack == nil) then
 			continue
 		end
 		local alongX = side % 2 == 1

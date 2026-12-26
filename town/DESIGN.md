@@ -373,6 +373,8 @@ Rock on an arm or on the back opens shelves at levels 2, 5 and 8, from the upper
   from before them the ledges on the arms are paid back in full.
 - **Way in** (`LinkConfig`, `Own`): a gate from each shoulder into its arm, because arms swing, steps from the back, and steps from shelf to
   shelf. They come with the shelf as soon as both ends are free ground, cost nothing and are not on the page "Bridges".
+  The land they start from opens with the first shelf, however few people there are, and stays open (`Grid.Earned`). Steps are drawn only
+  while one of their ends is in sight; who is on steps that are not drawn is not seen either (`Links.Conceal`).
 - **Height**: a shelf under another one has a `Roof`; what is in `GridConfig.TooTall`, the Keep, can't stand there. It fits on the uppermost
   ones. `tests/shelf_test` measures the models.
 - **Water** falls down the back from shelf to shelf (`Fall` in `ShelfData`); a street across it is a bridge.

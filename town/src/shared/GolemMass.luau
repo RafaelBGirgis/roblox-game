@@ -94,8 +94,10 @@ function GolemMass.Show(model: Model, scale: number, levels: Levels)
 		part.Material = GolemConfig.SculptedMaterial
 		part.Anchored, part.Massless, part.RootPriority = false, true, -127
 		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-		part.CastShadow = true
+		-- Lumps lie in the shadow of the body, or in their own: only shelves cast one worth drawing
+		part.CastShadow = data.Level ~= nil
 		part:SetAttribute(Golem.Sculpted, true)
+		part:SetAttribute("Shadeless", data.Level == nil or nil)
 		local weld = Instance.new("Weld")
 		weld.Name = "Hold"
 		place(part, weld, holder, data, level, scale)
