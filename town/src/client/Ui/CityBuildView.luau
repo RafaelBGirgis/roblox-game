@@ -1823,7 +1823,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				end
 				Pieces.Row(riseCost, items, 0, 0, 400, 13)
 				if rise.Label then
-					rise.Label.Size = UDim2.new(1, -8, 0, 22)
+					-- Without a price below it, the words have the whole key
+					rise.Label.Size = if items[1] then UDim2.new(1, -8, 0, 22) else UDim2.new(1, -8, 1, -2)
 					rise.Label.Position = UDim2.fromOffset(4, 1)
 				end
 			end
