@@ -10,6 +10,17 @@ local BodyConfig = {
 	StandUnits = 3, -- soles to the middle of the root part
 	SitUnits = 1.46, -- the same while sitting on the ground
 	SitTweenSeconds = 0.35,
+	-- Where the ground rises beside a seated golem it sits higher, so that the lowest shelf in the rock on his arms
+	-- (GridConfig, `Pack`) stays clear of it: from which level of rock on, and how low that shelf lies under the root
+	SitShelves = { { Level = 2, Low = -0.32 }, { Level = 5, Low = -0.75 }, { Level = 8, Low = -1.36 } },
+	SitSpots = { -- where the ground is felt for: to the side, and to the back
+		{ Out = 2.3, Back = 0 },
+		{ Out = 3.1, Back = -0.5 },
+		{ Out = 3.1, Back = 0.5 },
+		{ Out = 3.95, Back = -0.3 },
+		{ Out = 3.95, Back = 0.7 },
+	},
+	SitRaise = 1.8, -- at most, in units
 	SitWaitSeconds = 3, -- a sit asked for in mid-air waits this long for the ground
 	GrowSeconds = 1.8,
 	GrowSteps = 14,

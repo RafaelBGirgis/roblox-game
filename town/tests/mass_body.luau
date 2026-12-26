@@ -201,6 +201,30 @@ Golem.Shade(shell, true)
 check(not arm.CastShadow, "a lump on the body never has one: nobody would see it")
 check(rockOf(shell).MassLeftArm2 == arm and shell.LowerTorso.CastShadow, "the body has, when it is on")
 
+-- What the server knows of the shelves on a seated golem's arms fits where they are
+do
+	local Grid = Loader.Require("src/shared/Grid.luau")
+	local BodyConfig = Loader.Require("src/shared/Config/BodyConfig.luau")
+	local seated = Rig.Body(1, Rig.Poses.Sit)
+	local root = seated.HumanoidRootPart.CFrame
+	for index, shelf in BodyConfig.SitShelves do
+		for _, side in { "Left", "Right" } do
+			local id = `{side}Cliff{index}`
+			local grid, lowest = GridConfig.Grids[id], math.huge
+			for cell = 1, Grid.Count(id) do
+				if string.sub(Grid.Start(id), cell, cell) ~= "x" then
+					local at = root:Inverse() * seated[grid.BodyPart].CFrame * Grid.Place(id, cell)
+					lowest = math.min(lowest, at.Y)
+				end
+			end
+			check(shelf.Level == grid.Pack.Level, `{id}: the level that opens it`)
+			check(shelf.Low <= lowest and shelf.Low > lowest - 0.06, `{id} lies {lowest} low, not {shelf.Low}`)
+		end
+	end
+	local last = BodyConfig.SitShelves[#BodyConfig.SitShelves].Low
+	check(last > -BodyConfig.SitUnits, "on level ground nobody has to sit higher")
+end
+
 GolemMass.Show(model, SCALE, { Head = 2 })
 check(count(rockOf(shell)) == 1, "taken off again")
 Golem.Dress(model, SCALE, "Fieldstone", 5)
