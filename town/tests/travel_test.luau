@@ -130,6 +130,7 @@ return function(h)
 				end,
 			},
 			workspace = {
+				FindFirstChild = function() end, -- no scenery: tests/arrival_run.luau looks at that
 				GetPartBoundsInBox = function()
 					local part = {
 						IsA = function()

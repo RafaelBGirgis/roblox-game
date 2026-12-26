@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ArrivalView = require(Shared.ArrivalView)
 local Body = require(Shared.Body)
 local BodyConfig = require(Shared.Config.BodyConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
@@ -505,17 +506,8 @@ local function stepArrival(camera: Camera)
 	local scale = Body.Scale(character)
 	local distance = walkStuds(fightUnits or walkUnits, scale)
 	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)
-	local direction = (flatFacing(root).LookVector - Vector3.new(0, 0.35, 0)).Unit
-	local place = bound
-	if place and walkFactor > 1 and (place - head).Magnitude < UiConfig.ArriveReach then
-		direction = ViewMath.OverShoulder(
-			place - head,
-			distance,
-			UiConfig.ArrivePitch,
-			UiConfig.ArriveAside,
-			UiConfig.ArriveRise
-		)
-	end
+	local place = if bound then bound - head else nil
+	local direction = ArrivalView.Direction(flatFacing(root).LookVector, place, distance, walkFactor)
 	camera.CFrame = CFrame.lookAt(head - direction * distance, head)
 end
 

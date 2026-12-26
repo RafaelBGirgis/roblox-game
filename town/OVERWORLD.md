@@ -11,6 +11,7 @@ Deep). So something worth seeing comes every 20 seconds or so, and the map takes
 **Teleports.** `Shared/Destinations` lists where one can travel from the map: every place of `DiscoveryConfig` but the runes, and the sites, which
 are the little kingdoms and the stair to the Deep. Each opens by going there once (kept in `state.Discoveries`) and glows on the map from then on.
 `TravelService` decides and finds dry, free ground beside the place in the same region; how close counts as found is `TravelConfig.SiteReach`.
+Of these spots it takes the first from which the camera behind the golem sees it, clear of trees, rocks and hills (`Shared/ArrivalView`, `tests/arrival_run`).
 A new kind of place needs only an entry in Destinations.
 
 **Walking by itself.** The map's Walk key sends the golem to a place or to any spot touched on the map, found or not.
