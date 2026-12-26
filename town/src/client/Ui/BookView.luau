@@ -264,7 +264,7 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 	links.Wide = true
 	for _, id in sorted(LinkConfig.Links) do
 		local config = LinkConfig.Links[id]
-		if loose.Land == nil or not (loose.Open[config.A] and loose.Open[config.B]) then
+		if config.Own or loose.Land == nil or not (loose.Open[config.A] and loose.Open[config.B]) then
 			continue
 		end
 		local level = (loose.Links or {})[id] or 0

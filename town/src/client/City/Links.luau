@@ -79,6 +79,12 @@ function Links.Walk(
 		goal = near.CFrame:PointToObjectSpace(far.CFrame:PointToWorldSpace(goal * scale)) / scale
 	end
 	local long = (goal - start).Magnitude
+	if LinkConfig.Links[link].Look == "Gate" then
+		-- Through the rock: in at the one door, along the middle of the limb and out at the other
+		local place = start:Lerp(goal, share)
+		local deep = math.clamp(math.min(share, 1 - share) * LOOK.GateIn, 0, 1)
+		return place:Lerp(Vector3.new(0, place.Y - LOOK.GateDown, 0), deep * 0.7) + Vector3.new(0, LOOK.Top, 0), long
+	end
 	local sag = 0
 	if LinkConfig.Links[link].Look == "Bridge" then
 		sag = LinkShapes.Sag(long, level)
@@ -161,6 +167,9 @@ function Links.Update(
 		end
 	end
 	for link, level in built or {} do
+		if LinkConfig.Links[link] == nil or LinkConfig.Links[link].Look == "Gate" then
+			continue -- its doors belong to the land (DeckLand)
+		end
 		local ends = ENDS[link]
 		local part, far = if ends then carrier(ends.A) else nil, if ends then carrier(ends.B) else nil
 		local drawn = set[link]

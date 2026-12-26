@@ -31,6 +31,7 @@ local GolemConfig = require(Shared.Config.GolemConfig)
 local Grid = require(Shared.Grid)
 local Carve = require(Shared.Carve)
 local GridConfig = require(Shared.Config.GridConfig)
+local LinkConfig = require(Shared.Config.LinkConfig)
 local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local LandStyle = require(Shared.Config.LandStyle)
@@ -199,6 +200,7 @@ local LAND_COST: { [string]: { [number]: number } } = {
 	Mountain = { [0] = 20, [1] = 90, [2] = 150, [3] = 230, [4] = 350 },
 	Cavern = { [0] = 12, [1] = 100, [2] = 140, [3] = 270, [4] = 330 },
 	Storey = { [0] = 8, [1] = 35, [2] = 65, [3] = 105, [4] = 130 },
+	Shelf = { [0] = 10, [1] = 45, [2] = 80, [3] = 125, [4] = 180 },
 }
 local MOUTH = LandStyle.ChestMouth.Cost
 local MOUTH_COST: { [number]: number } = { [0] = MOUTH, [1] = MOUTH, [2] = MOUTH, [3] = MOUTH, [4] = MOUTH }
@@ -465,6 +467,22 @@ local function rockOf(town: Town, id: GridId): string?
 	return Carve.Rock(id, known)
 end
 
+-- The cells of a grid with a door into the rock: the ways to the shelves that are there
+local function gatesOf(town: Town, id: GridId): { number }
+	local gates: { number } = {}
+	for link, config in LinkConfig.Links do
+		if config.Look == "Gate" and (town.State.Links or {})[link] then
+			for _, place in { Grid.LinkEnds(link) } do
+				if place.Grid == id then
+					table.insert(gates, place.Cell)
+				end
+			end
+		end
+	end
+	table.sort(gates)
+	return gates
+end
+
 local function viewOf(town: Town, id: GridId): (Land.View, string)
 	local state = town.State
 	if isMouth(town.Host, id) then
@@ -509,6 +527,7 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		},
 			table.concat(sign, "|")
 	end
+	local gates = gatesOf(town, id)
 	local view: Land.View = {
 		Id = id,
 		Cells = cellsOf(town, id),
@@ -523,9 +542,13 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Inner = (state :: any).Inner,
 		Stands = town.Stands[id],
 		Meshed = Mountain.Meshed(),
+		Gates = gates,
 	}
 	return view,
-		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{view.Meshed}|{InnerLand.Sign(view)}|{view.Rock or ""}|{view.Ceiling}`
+		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{view.Meshed}|{InnerLand.Sign(view)}|{view.Rock or ""}|{view.Ceiling}|{table.concat(
+			gates,
+			","
+		)}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.
@@ -1327,8 +1350,12 @@ local function planFor(town: Town): Detail.Plan
 		if town.Seen[id] then
 			local costs = town.Costs[id]
 			if costs == nil then
-				costs =
-					table.clone(LAND_COST[if GridConfig.Mountains[id] then "Mountain" else GridConfig.Grids[id].Kind])
+				costs = table.clone(
+					LAND_COST[if GridConfig.Grids[id].Pack
+						then "Shelf"
+						elseif GridConfig.Mountains[id] then "Mountain"
+						else GridConfig.Grids[id].Kind]
+				)
 				town.Costs[id] = costs
 			end
 			-- A level never counts as cheaper than the one below, or it would be passed over
@@ -1716,8 +1743,10 @@ local function look(town: Town, camera: Camera, now: number)
 		local carrier, limb = carrierOf(town.Host, id)
 		local before = town.Seen[id] == true
 		local seen = false
-		-- A mountain is there before its first house: without its slopes the golem would be flat on top
-		if carrier and (town.State.Open[id] or (GridConfig.Mountains[id] ~= nil and not stage)) then
+		-- A mountain is there before its first house: without its slopes the golem would be flat on top. Not a shelf, whose
+		-- rock has yet to be packed on
+		local bare = GridConfig.Mountains[id] ~= nil and grid.Pack == nil and not stage
+		if carrier and (town.State.Open[id] or bare) then
 			local base = carrier.CFrame * scaled(limb, scale)
 			local eye = base:PointToObjectSpace(frame.Position) / scale
 			local distance = (eye - center).Magnitude * scale

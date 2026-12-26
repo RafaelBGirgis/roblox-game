@@ -41,6 +41,8 @@ end
 for id, grid in GridConfig.Grids do
 	if grid.Kind == "Storey" then
 		continue -- its stairs open it, not people (STOREYS.md)
+	elseif grid.Pack then
+		continue -- the rock of its part opens it (MassConfig)
 	end
 	table.insert(list, {
 		Id = id,
@@ -72,7 +74,10 @@ end
 
 function Unlocks.IsOpen(state: Kingdom, id: string): boolean
 	local step = byId[id]
-	if step == nil or state.MostPeople >= step.People then
+	local grid = GridConfig.Grids[id :: any]
+	if grid and grid.Pack then
+		return state.Open[id :: any] == true
+	elseif step == nil or state.MostPeople >= step.People then
 		return true
 	elseif GridConfig.Grids[id :: any] then
 		return false -- the simulation opens these, and only by people

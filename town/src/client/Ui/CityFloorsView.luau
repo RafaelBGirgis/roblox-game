@@ -128,7 +128,7 @@ function CityFloorsView.new(root: Instance, page: Instance, actions: Actions)
 			end
 			entry.Floor = floor
 			entry.Mark.Text = if floor.Look == "New" then "+" else tostring(floor.Number)
-			entry.Name.Text = `Floor {floor.Number}`
+			entry.Name.Text = `{floor.Name or "Floor"} {floor.Number}`
 			entry.Text.Text = floor.Text
 			entry.Key.SetColor(colorOf(floor))
 			entry.Key.SetFocus(floor.Look == "Here")
@@ -230,6 +230,9 @@ function CityFloorsView.new(root: Instance, page: Instance, actions: Actions)
 			local at = cut.Picture
 			Layout.Place(body, { X = at.X - EDGE, Y = at.Y - EDGE, W = at.W, H = at.H })
 		end
+		for id, hole in holes do
+			hole.Room.Visible = cut.Rooms[id] ~= nil -- packed rock can be taken off again
+		end
 		for _, room in rooms do
 			local spot = cut.Rooms[room.Id]
 			if spot == nil then
@@ -277,6 +280,7 @@ function CityFloorsView.new(root: Instance, page: Instance, actions: Actions)
 						hole.Keys[floor.Id] = key
 					end
 					Layout.Place(key.Root, spots[index])
+					-- The key with the name: a cave's own floor, and of shelves the one that is looked at
 					local ground = index == #list
 					if key.Label then
 						key.Label.TextSize = if ground then 14 else 18

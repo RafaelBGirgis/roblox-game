@@ -660,7 +660,15 @@ export type Cut = {
 local CUT_GAP, CUT_EDGE = 6, 8
 local CUT_SIGN, CUT_LEAST = 132, 78 -- how wide a name's key is
 local CUT_FLOOR = ROW + 3 -- one more floor beside it
-local CUT_DECKS = { Crown = true, Back = true, RightShoulder = true, LeftShoulder = true }
+local CUT_DECKS = {
+	Crown = true,
+	Back = true,
+	RightShoulder = true,
+	LeftShoulder = true,
+	LeftCliff1 = true,
+	RightCliff1 = true,
+	BackCliff1 = true,
+}
 local CUT_RATIO = 4 / 3 -- of the picture "Body"
 local CUT_LEAST_PICTURE = 250 -- lower than this the signs would lie over each other on him
 -- Where each part of him is on that picture, as shares; and the parts from the top down
@@ -673,15 +681,37 @@ local CUT_AT: { { Y: number, Parts: { { Id: string, X: number } } } } = {
 	{ Y = 0.6, Parts = { { Id = "RightArm", X = 0.14 }, { Id = "Chest", X = 0.5 }, { Id = "LeftArm", X = 0.86 } } },
 	{ Y = 0.88, Parts = { { Id = "RightLeg", X = 0.33 }, { Id = "LeftLeg", X = 0.67 } } },
 }
+-- The same with a row for the shelves in his packed rock, once there are any
+local CUT_CLIFFS: typeof(CUT_AT) = {
+	CUT_AT[1],
+	{ Y = 0.33, Parts = CUT_AT[2].Parts },
+	{ Y = 0.52, Parts = CUT_AT[3].Parts },
+	{
+		Y = 0.7,
+		Parts = { { Id = "RightCliff1", X = 0.14 }, { Id = "BackCliff1", X = 0.5 }, { Id = "LeftCliff1", X = 0.86 } },
+	},
+	CUT_AT[4],
+}
 
 CityLayout.CutHigh = 500
 
 -- A sign on every part of him, for so many floors in each (`counts`, 1 where nothing is said).
 function CityLayout.Cut(area: Rect, counts: { [string]: number }): Cut
 	local room = area.W - CUT_EDGE * 2
+	local rows = {}
+	local cliffs = counts.LeftCliff1 or counts.RightCliff1 or counts.BackCliff1
+	for _, row in if cliffs then CUT_CLIFFS else CUT_AT do
+		local parts = {}
+		for _, part in row.Parts do
+			if counts[part.Id] or not string.find(part.Id, "Cliff") then
+				table.insert(parts, part)
+			end
+		end
+		table.insert(rows, { Y = row.Y, Parts = parts })
+	end
 	-- Beside each other the fullest row has to fit; else the upper floors go under the names
 	local fullest = 0
-	for _, row in CUT_AT do
+	for _, row in rows do
 		local more = 0
 		for _, part in row.Parts do
 			more += (counts[part.Id] or 1) - 1
@@ -690,7 +720,7 @@ function CityLayout.Cut(area: Rect, counts: { [string]: number }): Cut
 	end
 	local sign = (room - CUT_GAP * 2 - fullest * CUT_FLOOR) / 3
 	local lines = 0
-	for _, row in CUT_AT do
+	for _, row in rows do
 		local most = 1
 		for _, part in row.Parts do
 			most = math.max(most, counts[part.Id] or 1)
@@ -718,8 +748,8 @@ function CityLayout.Cut(area: Rect, counts: { [string]: number }): Cut
 
 	local places: { [string]: Rect } = {}
 	local y = area.Y + 4
-	local spare = area.H - 8 - (if tall then lines else #CUT_AT) * CUT_FLOOR
-	for index, row in CUT_AT do
+	local spare = area.H - 8 - (if tall then lines else #rows) * CUT_FLOOR
+	for index, row in rows do
 		local list: { Rect } = {}
 		local deep = ROW
 		for _, part in row.Parts do
@@ -756,7 +786,7 @@ function CityLayout.Cut(area: Rect, counts: { [string]: number }): Cut
 			place.Y = y
 		end
 		if tall or not picture then
-			y += deep + 3 + (if index < #CUT_AT then math.max(0, spare) / (#CUT_AT - 1) else 0)
+			y += deep + 3 + (if index < #rows then math.max(0, spare) / (#rows - 1) else 0)
 		end
 	end
 	return { Rooms = places, Decks = CUT_DECKS, Picture = picture, Tall = tall }

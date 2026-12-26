@@ -42,7 +42,7 @@ local function place(
 	level: number,
 	scale: number
 )
-	local share = GolemMass.Share(level)
+	local share = if data.Level then 1 else GolemMass.Share(level)
 	local at = CFrame.new(data.From:Lerp(data.At, share) * scale)
 	part.Size = data.Size * share * scale
 	if weld.Part0 == nil then
@@ -70,7 +70,7 @@ function GolemMass.Show(model: Model, scale: number, levels: Levels)
 	for name, data in rock do
 		local level = levels[partOf(name)] or 0
 		local worn = shell:FindFirstChild(name)
-		if level <= 0 then
+		if level < (data.Level or 1) then
 			if worn then
 				worn:Destroy()
 			end

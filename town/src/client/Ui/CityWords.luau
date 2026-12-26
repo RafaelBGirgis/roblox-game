@@ -118,8 +118,9 @@ CityWords.KindOrder = KIND_ORDER
 
 local GRID_ORDER: { GridId } = {}
 for id, grid in GridConfig.Grids do
-	-- The floors of a cave belong to it: Ui/CityFloors leads from one to the other
-	if (grid :: any).Kind ~= "Storey" then
+	-- The floors of a cave belong to it, and the lower shelves of packed rock to the first: Ui/CityFloors leads from one to
+	-- the other
+	if (grid :: any).Kind ~= "Storey" and (grid.Pack == nil or grid.Roof == nil) then
 		table.insert(GRID_ORDER, id)
 	end
 end

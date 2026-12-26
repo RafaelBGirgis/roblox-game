@@ -2,6 +2,7 @@
 -- Tuning for the kingdom's screens and for the camera while building. Pixels are layout pixels. What it does not hold
 -- (taps, pinches, camera speeds) is still in UiConfig.
 local GridConfig = require(script.Parent.GridConfig)
+local ShelfData = require(script.Parent.ShelfData)
 
 export type View = {
 	Yaw: number, -- degrees around the body: 0 looks at its face, 180 at its back
@@ -82,6 +83,8 @@ local CityUiConfig = {
 		-- North of each district, and how it opens: turned a little, on the side away from the head
 		North = { LeftShoulder = 0, RightShoulder = 0, Back = 180, Crown = 0 } :: { [string]: number },
 		First = { LeftShoulder = -30, RightShoulder = 30, Back = 150, Crown = 30 } :: { [string]: number },
+		-- Under another shelf the camera stays lower, or that one would hide the houses next to the rock
+		Under = { First = 30, Far = 32, Most = 44 },
 		HouseCells = 3, -- a house, so many cells high,
 		HouseShare = 1 / 3, -- fills this much of the picture's height at street level
 		-- Layout pixels for a cell in the middle of the view as it opens: this share of the screen's shorter side, so that
@@ -224,5 +227,20 @@ for id, grid in GridConfig.Grids do
 	end
 end
 
+-- A shelf in packed rock is looked at from where it looks, and the limb it runs round is stone to the camera
+for id, grid in GridConfig.Grids do
+	if grid.Pack then
+		local shelf = ShelfData[grid.Pack.Part .. string.sub(id, -1)]
+		local x = (shelf.Axis.Column - (grid.Columns + 1) / 2) * GridConfig.Cell
+		local z = (shelf.Axis.Row - (grid.Rows + 1) / 2) * GridConfig.Cell
+		local yaw = math.round(math.deg(math.atan2(-x, z)))
+		local wide = shelf.Wall * GridConfig.Cell * 0.7
+		CityUiConfig.Views[id] = deck(yaw, if grid.Roof then 40 else 50)
+		CityUiConfig.Orbit.First[id] = yaw
+		CityUiConfig.Orbit.North[id] = if grid.Pack.Part == "Back" then 180 else 0
+		CityUiConfig.Orbit.Body[id] =
+			{ { Low = Vector3.new(x - wide, -1.5, z - wide), High = Vector3.new(x + wide, 2, z + wide) } }
+	end
+end
 table.freeze(CityUiConfig.Views)
 return table.freeze(CityUiConfig)

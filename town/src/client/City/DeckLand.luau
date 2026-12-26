@@ -1094,6 +1094,24 @@ local function nature(b: Kit.Sketch, field: Field)
 			LinkShapes.Gate(b, Vector3.new(x, field.Y + field.Rise((down - 1) % field.Columns + 1, row), z), DOWNHILL)
 		end
 	end
+	-- Into the arm and out of it: on a shelf the door looks away from the arm, on a shoulder at the town
+	if level >= 2 then
+		local axis = if GridConfig.Grids[view.Id].Pack then GridConfig.Mountains[view.Id] else nil
+		for _, cell in view.Gates or {} do
+			local column, row = (cell - 1) % field.Columns + 1, (cell - 1) // field.Columns + 1 - field.First
+			if again(b, field, `g{cell}`, "") then
+				continue
+			end
+			local out = if axis
+				then Vector3.new(column - axis.Column, 0, row - axis.Row)
+				else Vector3.new((field.Columns + 1) / 2 - column, 0, (field.Rows + 1) / 2 - row)
+			LinkShapes.Gate(
+				b,
+				Vector3.new(px(field, column), field.Y + field.Rise(column, row), pz(field, row)),
+				out.Unit
+			)
+		end
+	end
 end
 
 -- The rim ------------------------------------------------------------------------------------------------------------
@@ -1411,6 +1429,13 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 		crown(b, view, level, memo)
 	elseif view.Id == "Back" then
 		back(b, view, fields[1], level, memo)
+	elseif GridConfig.Grids[view.Id].Pack then
+		-- All its rock is the golem's (GolemMass); only the root, deep in the limb
+		if not Land.Again(b, memo, "root", "") then
+			local axis = GridConfig.Mountains[view.Id]
+			local x, z = px(fields[1], axis.Column), pz(fields[1], axis.Row)
+			b:Block(0.1, 0.05, 0.1, at(x, BASE_TOP - 0.12, z), LAND.EarthDark, ON)
+		end
 	else
 		shoulder(b, view, level, memo)
 	end

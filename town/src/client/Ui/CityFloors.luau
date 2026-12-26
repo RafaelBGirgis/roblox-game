@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityUiConfig = require(Shared.Config.CityUiConfig)
+local GridConfig = require(Shared.Config.GridConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Grid = require(Shared.Grid)
 local KingdomSim = require(Shared.Sim.KingdomSim)
@@ -17,7 +18,8 @@ type GridId = KingdomTypes.GridId
 
 export type Floor = {
 	Id: string,
-	Number: number, -- 1 is the cavern's own ground
+	Number: number, -- 1 is the cavern's own ground, or the uppermost shelf
+	Name: string?, -- what it is, if no floor
 	Look: "Here" | "Open" | "New", -- New: can be asked for
 	Text: string,
 	Can: boolean,
@@ -25,9 +27,29 @@ export type Floor = {
 
 local CityFloors = {}
 
+-- The shelves in the packed rock of one part of the golem, from above: they are chosen like the floors of a cave
+local shelves: { [string]: { GridId } } = {}
+for id, grid in GridConfig.Grids do
+	if grid.Pack then
+		shelves[grid.Pack.Part] = shelves[grid.Pack.Part] or {}
+		table.insert(shelves[grid.Pack.Part], id)
+	end
+end
+for _, list in shelves do
+	table.sort(list, function(a, b)
+		return GridConfig.Grids[a].Order < GridConfig.Grids[b].Order
+	end)
+	table.freeze(list)
+end
+
 -- A cave's floors from below, for any of them; a grid without others is its only one.
 function CityFloors.Of(id: GridId): { GridId }
-	return Grid.Storeys(id)
+	local pack = GridConfig.Grids[id].Pack
+	return if pack then shelves[pack.Part] else Grid.Storeys(id)
+end
+
+function CityFloors.IsShelf(id: GridId): boolean
+	return GridConfig.Grids[id].Pack ~= nil
 end
 
 function CityFloors.Ground(id: GridId): GridId
@@ -71,6 +93,21 @@ function CityFloors.List(state: State, here: GridId): { Floor }
 	local list: { Floor } = {}
 	local all = CityFloors.Of(here)
 	local at = table.find(all, here) or 1
+	if CityFloors.IsShelf(here) then
+		for number, id in all do
+			if state.Open[id] == true then
+				table.insert(list, {
+					Id = id,
+					Number = number,
+					Name = "Shelf",
+					Look = if id == here then "Here" else "Open",
+					Text = if id == here then "You are here" elseif number < at then "Above" else "Below",
+					Can = true,
+				})
+			end
+		end
+		return if #list > 1 then list else {}
+	end
 	for number, id in all do
 		if state.Open[id] == true then
 			local floor: Floor = { Id = id, Number = number, Look = "Open", Text = "Above", Can = true }
@@ -96,7 +133,7 @@ end
 -- The next open floor up (1) or down (-1), if there is one
 function CityFloors.Step(state: State, here: GridId, way: number): GridId?
 	local all = CityFloors.Of(here)
-	local id = all[(table.find(all, here) or 1) + way]
+	local id = all[(table.find(all, here) or 1) + (if CityFloors.IsShelf(here) then -way else way)]
 	return if id and state.Open[id] == true then id else nil
 end
 

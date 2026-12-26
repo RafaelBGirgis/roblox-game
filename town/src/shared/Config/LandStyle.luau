@@ -110,6 +110,8 @@ local LandStyle = {
 		Pieces = 4, -- of a bridge that is drawn plainly
 		Sag = 0.09, -- of a bridge's length
 		Top = 0.008, -- what one walks on, over the ground at its ends
+		GateIn = 7, -- who goes through the rock is all inside after 1 / this of the way
+		GateDown = 0.15, -- and so far under the straight line between the doors
 		Slack = 0.002, -- so far the head may move before a bridge follows
 		LongLeast = 0.6, -- a bridge to the head is drawn together or out to no less and no more than this share of its length
 		LongMost = 1.8,
@@ -154,6 +156,7 @@ local LandStyle = {
 		FoamFrom = 0.5, -- a stream that falls more than this for its length has foam
 		FallOut = 0.05, -- how far beyond the turf of the rim water falls free
 		FallDown = 0.26, -- and how far: down to the golem's own rock
+		FallShelf = 0.5, -- from a shelf in packed rock: down to the next one
 		AfarCells = 5, -- at level 0 shorter walls and streams are left out
 
 		-- A house on a slope stands on a knoll of meadow: where the ground falls by more than this under it
@@ -215,6 +218,7 @@ local LandStyle = {
 	-- When a grid can be seen. Degrees between the way a cave opens and the eye.
 	CaveWide = 78,
 	BackWide = 126, -- further round to the front than this the body hides the terraces
+	ShelfWide = 104, -- the same for a shelf in packed rock, from the way it looks
 	Slack = 5,
 	FrameSlack = 0.12, -- of a view's half width: a grid just outside the picture stays
 	HideSeconds = 0.8, -- out of the picture this long before it goes

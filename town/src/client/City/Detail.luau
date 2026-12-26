@@ -45,6 +45,16 @@ function Detail.Faces(id: GridId, eye: Vector3, before: boolean): boolean
 		local turn = math.deg(math.atan2(math.abs(eye.X), eye.Z)) -- 0 straight behind
 		local rise = math.deg(math.atan2(math.abs(eye.Y), math.sqrt(eye.X * eye.X + eye.Z * eye.Z)))
 		return turn < LandStyle.BackWide + slack or rise > 62 - slack
+	elseif grid.Pack then
+		-- Round the limb the shelf runs on, whose middle its mountain knows
+		local axis = GridConfig.Mountains[id]
+		local out = -Vector3.new(axis.Column - (grid.Columns + 1) / 2, 0, axis.Row - (grid.Rows + 1) / 2).Unit
+		local to = eye - grid.Center
+		local flat = Vector3.new(to.X, 0, to.Z)
+		if flat.Magnitude < math.abs(to.Y) * 0.4 then
+			return true -- from high above
+		end
+		return math.deg(math.acos(math.clamp(flat.Unit:Dot(out), -1, 1))) < LandStyle.ShelfWide + slack
 	end
 	return true
 end
