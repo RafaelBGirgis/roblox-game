@@ -226,7 +226,7 @@ Measured in Studio on the Mac, one player, no phone (2026-12-25):
   (i9, RTX 4070, Studio as server and client in one), and the game lagged.
 - Never set `Weld.C0` on the golem every frame: with a town on him one costs 20 to 35 microseconds. Tiny people are anchored and moved
   together by `PeopleFigure.Place`.
-- In Studio `PaceController` writes lines that begin with `[Pace]` to the log: frame rate, longest frame, stutters, triangles.
+- In Studio, and in the Roblox app for the game's owner, `PaceController` writes lines that begin with `[Pace]` to the log: frame rate, longest frame, stutters, triangles.
 - 400 meshes take 13.4 s one by one, 1.7 s with eight at a time, and 0.8 s with 64, but then the server runs at 43 frames a second.
   Whether a mesh has 1,000 or 4,000 triangles hardly matters: **few big meshes load faster than many small ones.**
 - 800 different meshes reached the client after 7 s (small ones) or 16 s (large ones) and took 60 to 342 MB there.
