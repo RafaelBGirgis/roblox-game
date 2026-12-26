@@ -271,7 +271,11 @@ end
 function DeedController:Start()
 	loadRegions()
 	RuneMarks.Start()
-	local mount = Screen.Mount("Deed", 6, function() end)
+	local mount = Screen.Mount("Deed", 6, function(width: number, height: number, input: Screen.Input)
+		if view then
+			view.Apply(width, height, input == "Touch")
+		end
+	end)
 	view = DeedView.new(mount.Root)
 	Remotes.OnClientEvent("Deed", onDeed)
 	RunService.Heartbeat:Connect(function(dt: number)

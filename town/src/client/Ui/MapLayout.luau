@@ -175,6 +175,19 @@ function MapLayout.Walk(w: number, h: number, touch: boolean): Rect
 	return rect(place.X + (place.W - width) / 2, place.Y, width, 52)
 end
 
+-- The card of a deed that is going on: at the right, a little over the middle. On a screen held upright that is where the
+-- names of regions and the walking golem's sign are, and on a low one the sign's edge, so it goes under them.
+function MapLayout.Deed(w: number, h: number, touch: boolean, width: number, height: number): Rect
+	local sign = if w >= 540 then MapLayout.Walk(w, h, touch) else MapLayout.Region(w, h, touch)
+	local x, y = w - 14 - width, h * 0.42 - height / 2
+	local under = sign.Y + sign.H + 2
+	if x < sign.X + sign.W and y < under and sign.Y < y + height + 2 then
+		-- Small phones have their keys there: over the sign, where notes come and go
+		y = if w < 540 and h < 650 then sign.Y - 2 - height else under
+	end
+	return rect(x, y, width, height)
+end
+
 -- The keys at the foot of the card, `count` of them side by side.
 function MapLayout.Keys(sheet: Sheet, count: number): { Rect }
 	if count <= 1 then

@@ -1,6 +1,7 @@
 --!strict
 -- The card of the deed that is going on: its name, what to do now, how far that is, and the seconds left.
 local Kit = require(script.Parent.Kit)
+local MapLayout = require(script.Parent.MapLayout)
 local Theme = require(script.Parent.Theme)
 
 local DeedView = {}
@@ -18,8 +19,6 @@ local WIDTH, HEIGHT = 250, 84
 function DeedView.new(root: Frame)
 	local panel = Kit.Panel({
 		Name = "Deed",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.42, 0),
 		Size = UDim2.fromOffset(WIDTH, HEIGHT),
 		Visible = false,
 		Parent = root,
@@ -60,6 +59,11 @@ function DeedView.new(root: Frame)
 	}, Theme.Honey)
 
 	local view = {}
+
+	function view.Apply(w: number, h: number, touch: boolean)
+		local at = MapLayout.Deed(w, h, touch, WIDTH, HEIGHT)
+		panel.Position = UDim2.fromOffset(at.X, at.Y)
+	end
 
 	-- nil hides the card.
 	function view.Set(card: Card?)
