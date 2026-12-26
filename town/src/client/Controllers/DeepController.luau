@@ -687,7 +687,7 @@ local function onEvent(event: DeepSim.Event)
 	elseif (kind == "Woke" or kind == "Fury") and event.Name then
 		local config = DeepConfig.Mobs[event.Name]
 		if config and config.Boss then
-			view.Banner(config.Name, if kind == "Fury" and config.Fury then config.Fury.Text else config.Text, 2.8)
+			view.Wake(config.Name, if kind == "Fury" and config.Fury then config.Fury.Text else config.Text, 2.8)
 		end
 	elseif kind == "Danger" then
 		danger = event.Amount or 0

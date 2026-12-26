@@ -35,7 +35,8 @@ Numbers for the eye and ear only: `Config/Deep/Feel`. Nothing in it decides who 
   shows a guardian that wakes, rages or falls.
 - `DeepCamera.Fit` steps back and looks higher until the heads of all guardians near are below the bars at the top
   (`Feel.Camera.Fit`), on phones too, and keeps the hero on the screen. `DeepView.Covered` says how much the bars cover.
-- Each guardian that is awake has its own bar, two side by side. While the hero is in the mine, `CameraController.SetAway(true)`
+- Each guardian that is awake has its own bar, two side by side. When one wakes or rages, a slim sign says so above the bars
+  (`DeepView.Wake`), never below them, where its head is. While the hero is in the mine, `CameraController.SetAway(true)`
   keeps the golem's camera from learning the zoom of the mine.
 - Blows come in threes, the third is the big one (`Inside/HeroPose.Strike`; event `Big`). A hit flashes, throws the creature back
   on the screen and stops both for a moment. The five runes look different: `DeepRunes`. Small flying things: `DeepBits`.

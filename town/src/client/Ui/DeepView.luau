@@ -542,6 +542,37 @@ function DeepView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -20, 1, -46),
 		Parent = banner,
 	})
+	local wake = Kit.Panel({
+		Name = "Wake",
+		BackgroundColor3 = Theme.Persimmon,
+		Edge = Theme.OnColor,
+		Radius = 14,
+		ZIndex = 4,
+		Visible = false,
+		Parent = hud,
+	})
+	local wakeCount = 0
+	local wakeName = Kit.Label({
+		Name = "Title",
+		Heading = true,
+		TextSize = 16,
+		TextColor3 = Theme.OnColor,
+		TextXAlignment = CENTER,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(8, 4),
+		Size = UDim2.new(1, -16, 0, 18),
+		Parent = wake,
+	})
+	local wakeText = Kit.Label({
+		Name = "Sub",
+		TextSize = 13,
+		TextColor3 = Theme.OnColor,
+		TextXAlignment = CENTER,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(8, 22),
+		Size = UDim2.new(1, -16, 0, 17),
+		Parent = wake,
+	})
 	local down = Kit.Panel({ Name = "Down", Radius = 22, ZIndex = 9, Visible = false, Parent = hud })
 	Kit.Label({
 		Name = "Title",
@@ -879,7 +910,8 @@ function DeepView.new(root: Frame, actions: Actions)
 
 	-- The lift: a shaft with a stop for the camp, one for each level and one for all floors below them
 	local ride: DeepLayout.Ride = { Current = 0, Deepest = 1, CanGoDown = false }
-	type StopRow = { Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
+	type StopRow =
+		{ Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
 	local rope = Kit.new("Frame", { Name = "Rope", BackgroundColor3 = Theme.TextSoft, ZIndex = 2, Parent = liftList })
 	local cage = Kit.new("Frame", { Name = "Cage", BackgroundColor3 = Theme.Persimmon, ZIndex = 4, Parent = liftList })
 	Kit.Corner(cage)
@@ -1279,6 +1311,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		Layout.Place(goal, new.Boss)
 		Layout.Place(notice, new.Notice)
 		Layout.Place(banner, new.Banner)
+		Layout.Place(wake, new.Wake)
 		Layout.Place(speech, DeepLayout.Speech(new.Banner))
 		Layout.Place(confirm, new.Confirm)
 		Layout.Place(down, new.Down)
@@ -1490,6 +1523,20 @@ function DeepView.new(root: Frame, actions: Actions)
 			if bannerCount == mine then
 				banner.Visible = false
 				notice.Visible = noticeText.Text ~= "" -- it waited underneath
+			end
+		end)
+	end
+
+	-- A guardian wakes or rages. Nothing waits for it: it only covers the name of the level
+	function view.Wake(name: string, text: string, seconds: number)
+		wakeCount += 1
+		local mine = wakeCount
+		wakeName.Text, wakeText.Text = name, text
+		wake.Visible = true
+		Kit.Bump(wake, 0.1)
+		task.delay(seconds, function()
+			if wakeCount == mine then
+				wake.Visible = false
 			end
 		end)
 	end

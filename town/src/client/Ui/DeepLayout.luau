@@ -27,6 +27,7 @@ export type Mine = {
 	Jump: Rect?,
 	-- Shown over the others for a moment
 	Banner: Rect,
+	Wake: Rect, -- a guardian wakes or rages: over the name of the level, so that it never hides the guardian's head
 	Confirm: Rect,
 	Down: Rect,
 }
@@ -164,6 +165,7 @@ function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine
 		Stick = stick,
 		Jump = jump,
 		Banner = banner,
+		Wake = if narrow then rect(EDGE, second, w - EDGE * 2, TOP) else rect(boss.X, EDGE, boss.W, TOP),
 		Confirm = rect(w - EDGE - confirmW, second, confirmW, 128),
 		Down = rect((w - downW) / 2, (h - 130) / 2, downW, 130),
 	}

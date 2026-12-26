@@ -331,6 +331,9 @@ end
 function view.Banner(title)
 	screen.Banner = title
 end
+function view.Wake(name)
+	screen.Wake = name
+end
 function view.Hurt() end
 function view.Down()
 	screen.Down = true

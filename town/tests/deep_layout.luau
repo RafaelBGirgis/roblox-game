@@ -110,7 +110,14 @@ for _, size in SIZES do
 	local mine = DeepLayout.Mine(w, h, touch)
 	local rects = {}
 	for name, rect in mine do
-		if type(rect) == "table" and rect.X and name ~= "Banner" and name ~= "Confirm" and name ~= "Down" then
+		if
+			type(rect) == "table"
+			and rect.X
+			and name ~= "Banner"
+			and name ~= "Wake"
+			and name ~= "Confirm"
+			and name ~= "Down"
+		then
 			rects[name] = rect
 		end
 	end
@@ -131,6 +138,9 @@ for _, size in SIZES do
 			h
 		)
 	end
+	-- The sign of a guardian that wakes stays above its bar, where the camera keeps its head from
+	apart(`{where} Wake`, { Wake = mine.Wake, Boss = mine.Boss, Health = mine.Health, Leave = mine.Leave }, w, h)
+	check(mine.Wake.Y + mine.Wake.H <= mine.Boss.Y, `{where}: the sign of a guardian hangs below its bar`)
 	apart(where, { Down = mine.Down }, w, h)
 	-- The golem is in the middle: nothing that stays covers it
 	local golem = { X = w / 2 - 40, Y = h / 2 - 20, W = 80, H = 60 }
@@ -363,6 +373,7 @@ for _, size in SIZES do
 		{ Name = "Stash", Angle = 3, Far = 84 },
 	})
 	view.Boss({ { Name = "Hollowheart", Share = 0.6 }, { Name = "The Unblinking", Share = 0.3 } })
+	view.Wake("Hollowheart", "A golem whose heart went out", 2.8)
 	view.Notice("This rock needs a sharper pick.", "Bad")
 	view.Loot({ Ore = 3, Stone = 1, Gems = 2 })
 	save("mine", true)
