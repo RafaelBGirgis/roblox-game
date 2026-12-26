@@ -2140,7 +2140,9 @@ local function stepMiner(level: Level, miner: Miner, dt: number)
 		report(level, { Kind = "Danger", For = miner.Id, Id = miner.Id, Amount = math.floor(danger) })
 	end
 
-	miner.NextMob -= dt
+	-- Where they have to be beaten, nobody waits long for the next ones
+	local eager = DeepConfig.Levels[level.Number].Eager
+	miner.NextMob -= if eager and mobsNear(level, miner) == 0 then dt * eager else dt
 	if miner.NextMob <= 0 then
 		local pause = RULES.Danger.Pause
 		miner.NextMob = pause[1] + (pause[2] - pause[1]) * danger / RULES.Danger.Most

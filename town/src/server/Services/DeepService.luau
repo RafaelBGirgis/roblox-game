@@ -62,7 +62,8 @@ local emptySince: { [number]: number } = {}
 local carried: { [Player]: Goods } = {} -- what did not fit into the stores waits in the bag for the next visit
 local movesAt = 0
 local ground: Instance -- holds a part to stand on for every level
-local laid: { [number]: boolean } = {} -- which levels have one
+local laid: { [number]: Part } = {}
+local closeAt: { [number]: number } = {} -- when somebody was last close to a floor of the endless depths
 local bringing: { [Player]: boolean } = {} -- on their way down
 
 local function try(what: string, action: () -> ())
@@ -173,12 +174,18 @@ end
 
 -- Ground -----------------------------------------------------------------------------------------------------------
 
+local function stayClose(number: number, now: number)
+	if number > LAST then
+		closeAt[number] = now
+	end
+end
+
 -- What one stands on. The levels have it from the start, a floor of the endless depths once somebody is near.
 local function layGround(number: number)
+	stayClose(number, os.clock())
 	if laid[number] then
 		return
 	end
-	laid[number] = true
 	local look = DeepConfig.Levels[number]
 	local width = if look then RULES.Size * RULES.Cell else (RULES.CampRadius * 2 + 6) * RULES.Cell
 	local floor = Instance.new("Part")
@@ -192,6 +199,7 @@ local function layGround(number: number)
 	floor.CastShadow = false
 	floor.Transparency = 1 -- they would hang in the sky over the island; DeepWorld shows the one a player stands on
 	floor.Parent = ground
+	laid[number] = floor
 end
 
 -- Levels -----------------------------------------------------------------------------------------------------------
@@ -209,6 +217,23 @@ local function levelOf(number: number): DeepSim.Level
 end
 
 local function closeEmpty(now: number)
+	-- Whoever is on a floor or right above it is close, and so is whoever may start on it from the camp
+	for _, session in sessions do
+		local start = if session.Level == 0 then Endless.Start(services.TownService:GetDepth(session.Player)) else nil
+		if start then
+			stayClose(start, now)
+		end
+		stayClose(session.Level, now)
+		stayClose(session.Level + 1, now)
+	end
+	for number, at in closeAt do
+		if levels[number] == nil and now - at > EndlessConfig.GroundSeconds then
+			if laid[number] then
+				laid[number]:Destroy()
+			end
+			laid[number], closeAt[number] = nil, nil
+		end
+	end
 	for number, level in levels do
 		if next(level.Miners) then
 			emptySince[number] = nil
@@ -962,7 +987,7 @@ function DeepService:Start()
 		if waited >= 1 / RULES.StepRate then
 			if next(sessions) then
 				step(math.min(waited, 0.25))
-			elseif next(levels) then
+			elseif next(levels) or next(closeAt) then
 				closeEmpty(os.clock())
 			end
 			waited = 0
