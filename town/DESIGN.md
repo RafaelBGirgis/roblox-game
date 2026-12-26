@@ -266,6 +266,9 @@ multiplied by `Settings.Particles()`.
 | buildings with a shadow | all | parts of 3.5 cells and more | none |
 | scenery with a shadow | all | from 30 studs on | landmarks only |
 
+An upright phone sees only about 35 degrees from side to side. There the walking camera stands up to 1.8 times further back
+(`UiConfig.WalkNarrow`), and a full-grown golem takes about 60 % of the width instead of all of it (calculated).
+
 **Limits on a phone** (Medium; targets until a real phone has been measured):
 
 - In view: 500,000 triangles, 500 draw calls. Shadows: 700,000 triangles more, of which scenery at most 320,000.

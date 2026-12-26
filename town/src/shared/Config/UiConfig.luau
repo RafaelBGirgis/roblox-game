@@ -86,6 +86,10 @@ local UiConfig = {
 	WalkDistance = 11,
 	WalkDistanceMin = 5,
 	WalkDistanceMax = 26,
+	-- On a screen narrower than this (width by height: a phone or tablet held upright) the camera stands further back by as much
+	-- as is missing, or a grown golem fills it from side to side; at most so many times as far
+	WalkNarrow = 0.83,
+	WalkNarrowMost = 1.8,
 	WalkHeight = 1.5, -- what the camera looks at, above the middle of the hips
 	RobloxCameraHeight = 2, -- studs; where Roblox's camera looks by itself when the Humanoid does not scale the body
 	WalkHoldSeconds = 0.2, -- the distance stays put this long after it was set

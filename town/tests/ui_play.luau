@@ -945,6 +945,17 @@ local function playWalking()
 	host:SetAttribute("BodyScale", 4)
 	walk(2)
 	near(wish, 45 / 7.5 * 4, "another size for another place comes at once")
+	local wide = camera.ViewportSize
+	camera.ViewportSize = Vector2.new(390, 844) -- a phone held upright
+	walk(2)
+	near(wish, 45 / 7.5 * 4 * 1.8, "further back on an upright phone")
+	walk(200)
+	near(wish, 45 / 7.5 * 4 * 1.8, "and there it stays")
+	camera.ViewportSize = Vector2.new(844, 390)
+	walk(200)
+	near(wish, 45 / 7.5 * 4, "and nearer again when it is turned")
+	camera.ViewportSize = wide
+	walk(2)
 	check(player.CameraMinZoomDistance <= player.CameraMaxZoomDistance, "limits in order")
 	camera.CFrame, camera.Focus = at, focus
 	frames(1)
