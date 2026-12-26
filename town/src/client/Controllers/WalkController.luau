@@ -279,11 +279,9 @@ local function show()
 	if words and os.clock() > words.Until then
 		said, words = nil, nil
 	end
-	if busy then
-		sign.Hide()
-	elseif walk then
+	if walk and not busy then
 		sign.Show(`Walking to {walk.Name}`, WalkController.LeftText(), true)
-	elseif words then
+	elseif words and not busy then
 		sign.Show(words.Text, "", false)
 	else
 		sign.Hide()
@@ -295,8 +293,9 @@ function WalkController:Init(loaded: { [string]: any })
 	local mount = Screen.Mount("TownWalk", 4, function(width: number, height: number, input: Screen.Input)
 		sign.Apply(MapLayout.Walk(width, height, input == "Touch"))
 	end)
-	sign = MapParts.Walk(mount.Root, WalkController.Stop)
-	sign.Hide()
+	local new = MapParts.Walk(mount.Root, WalkController.Stop)
+	new.Hide()
+	sign = new
 end
 
 function WalkController:Start()
