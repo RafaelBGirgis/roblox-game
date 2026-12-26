@@ -353,11 +353,14 @@ end
 
 -- Everybody sees how far a hero has come: client/Deep/DeepLegend draws it.
 local function showRank(session: Session)
-	local host = heroOf(session.Player)
-	if host then
-		host:SetAttribute("HeroKind", session.Party.Hero)
-		host:SetAttribute("HeroRank", services.TownService:GetHeroRank(session.Player, session.Party.Hero))
-	end
+	-- Only a look: nobody stays at home for it
+	try("the glow", function()
+		local host = heroOf(session.Player)
+		if host then
+			host:SetAttribute("HeroKind", session.Party.Hero)
+			host:SetAttribute("HeroRank", services.TownService:GetHeroRank(session.Player, session.Party.Hero))
+		end
+	end)
 end
 
 -- A hero of this town leads people down, straight to a level. Says why not, if it can't be.
@@ -491,10 +494,12 @@ local function release(session: Session)
 	try("body", function()
 		services.BodyService:SetFighting(player, false)
 	end)
-	try("the golem", function()
+	try("the glow", function()
 		if player.Character then
 			player.Character:SetAttribute("HeroRank", nil)
 		end
+	end)
+	try("the golem", function()
 		services.BodyService:BecomeGolem(player)
 	end)
 	Remotes.FireClient("DeepState", player, {})

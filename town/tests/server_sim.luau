@@ -194,6 +194,7 @@ local function newHost(player)
 		GetAttribute = function(_, name)
 			return if name == "Sitting" then player.Sitting else nil
 		end,
+		SetAttribute = function() end,
 	}
 end
 
