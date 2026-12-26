@@ -67,6 +67,7 @@ local walkingFov: number? = nil -- Roblox's own field of view, while it is chang
 local leaving = false
 local arriving = false -- Roblox's camera rests, because the body has just jumped
 local arrivedAt = -math.huge -- when the body last jumped to another place
+local bound: Vector3? = nil -- the place it travels to
 
 local shakeStrength, shakeUntil = 0, 0
 local kickStrength, kickedAt = 0, -math.huge
@@ -504,6 +505,10 @@ local function stepArrival(camera: Camera)
 	local distance = walkStuds(fightUnits or walkUnits, scale)
 	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)
 	local direction = (flatFacing(root).LookVector - Vector3.new(0, 0.35, 0)).Unit
+	local place = bound
+	if place and walkFactor > 1 and (place - head).Magnitude < UiConfig.ArriveReach then
+		direction = ViewMath.OverShoulder(place - head, distance, UiConfig.ArrivePitch, UiConfig.ArriveAside)
+	end
 	camera.CFrame = CFrame.lookAt(head - direction * distance, head)
 end
 
@@ -735,6 +740,11 @@ end
 -- The angle the view is turned to, for keys that move a cursor over the ground.
 function CameraController.Yaw(): number
 	return if CityCamera.Active() then CityCamera.Yaw() else aim.Yaw
+end
+
+-- The golem is about to travel to this place; nil when it stays or has been there for a while. See ArrivePitch.
+function CameraController.Bound(place: Vector3?)
+	bound = place
 end
 
 -- Looks at a place in the world for a moment, then hands the camera back. Walking on ends it at once.

@@ -12,6 +12,25 @@ function ViewMath.WalkFactor(size: Vector2, narrow: number, most: number): numbe
 	return math.clamp(narrow * size.Y / size.X, 1, most)
 end
 
+-- Which way a camera looks that stands `distance` from a golem's head, `pitch` degrees above it, and sees a place over his
+-- shoulder, `aside` degrees right of the middle. `place` counts from the head. For screens too narrow for both beside
+-- each other.
+function ViewMath.OverShoulder(place: Vector3, distance: number, pitch: number, aside: number): Vector3
+	local far = math.sqrt(place.X * place.X + place.Z * place.Z)
+	if far < 1 then
+		return Vector3.new(0, 0, -1)
+	end
+	local cos, sin = math.cos(math.rad(pitch)), math.sin(math.rad(pitch))
+	local turn = 0
+	for _ = 1, 4 do -- how deep the place lies in the picture depends on the turn, a little
+		local depth = distance + far * math.cos(turn) * cos - place.Y * sin
+		turn = math.asin(math.clamp(math.tan(math.rad(aside)) * depth / far, 0, 1))
+	end
+	local x, z = place.X / far, place.Z / far
+	local a, b = math.cos(turn), math.sin(turn)
+	return Vector3.new((x * a + z * b) * cos, -sin, (z * a - x * b) * cos)
+end
+
 -- How far away the camera must stand for every point to land inside the free part of the screen.
 -- Points are relative to what the camera looks at, in the body's axes; the answer is in the same unit.
 function ViewMath.FitDistance(

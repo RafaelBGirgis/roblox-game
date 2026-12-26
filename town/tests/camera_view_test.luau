@@ -705,4 +705,44 @@ return function(h)
 		check(near(camera.UpVector, flat.UpVector, 1e-9), "the cave's rows are not up on the screen")
 		check(near(camera.Position, v(0, 10, 0), 1e-9), "is not above the cave")
 	end)
+
+	test("on an upright phone a golem of any size sees the place it travelled to, over its shoulder", function()
+		local Destinations = h.load("Destinations")
+		local TravelConfig = h.load("Config/TravelConfig")
+		local size = { X = 390, Y = 844 }
+		local factor = ViewMath.WalkFactor(size, UiConfig.WalkNarrow, UiConfig.WalkNarrowMost)
+		check(factor > 1, "an upright phone counts as wide")
+		local tall = math.tan(math.rad(70) / 2) -- the field of view Roblox walks with
+		local wide = tall * size.X / size.Y
+		local count = 0
+		for id, place in Destinations.Places do
+			for _, scale in { 4, 7.5, 14 } do
+				for step = 0, 7 do -- the golem arrives on any side
+					local angle = step * math.pi / 4
+					local far = place.Radius + TravelConfig.Gap * scale
+					-- The head is about 4.5 above the ground for each unit of scale
+					local at = v(math.cos(angle) * far, -4.5 * scale, math.sin(angle) * far)
+					local distance = UiConfig.WalkDistance * scale * factor
+					local look = ViewMath.OverShoulder(at, distance, UiConfig.ArrivePitch, UiConfig.ArriveAside)
+					check(math.abs(look.Magnitude - 1) < 1e-6, `{id}: not a direction`)
+					local camera = CFrame.lookAt(look * -distance, v())
+					local away = at - camera.Position
+					local depth = away:Dot(camera.LookVector)
+					local x, y = away:Dot(camera.RightVector) / depth, away:Dot(camera.UpVector) / depth
+					local name = `{id} at size {scale}`
+					check(
+						math.abs(math.deg(math.atan(x)) - UiConfig.ArriveAside) < 0.5,
+						`{name}: not Aside to the right`
+					)
+					check(x < wide * 0.6, `{name}: too near the edge of the screen`)
+					check(y > 0 and y < tall * 0.6, `{name}: not in the upper half of the screen ({y})`)
+					count += 1
+				end
+			end
+		end
+		check(count >= 35 * 24, "places are missing")
+		-- A place right under the golem has no direction, and must not break the camera
+		local under = ViewMath.OverShoulder(v(0, -9, 0), 50, UiConfig.ArrivePitch, UiConfig.ArriveAside)
+		check(under.Magnitude == 1, "not a direction over the place itself")
+	end)
 end

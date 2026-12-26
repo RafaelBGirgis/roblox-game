@@ -97,6 +97,11 @@ local UiConfig = {
 	WalkLearnSeconds = 2.5, -- nearer than before for this long: the player wants it so, it is not a wall
 	TeleportStuds = 100, -- a body that moves this far between two frames was teleported
 	ArriveSeconds = 0.35, -- so long the camera then stays right behind the body
+	-- On a narrow screen there is no room beside the golem for the place it travelled to. The camera then looks down over
+	-- its shoulder: degrees, and Aside to the right of the middle
+	ArrivePitch = 45,
+	ArriveAside = 8,
+	ArriveReach = 500, -- studs: a place further away than this is not what the golem came to
 
 	-- Shake: share of the camera's distance at strength 1. Kept tiny: 0.012 is about 7 pixels on a screen 780 high.
 	ShakeShare = 0.012,

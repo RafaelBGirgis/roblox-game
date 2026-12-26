@@ -585,11 +585,20 @@ local function uncover(mineJump: number, after: number)
 	refreshKey()
 end
 
+-- Tells the camera where the golem goes, for the first look at the place.
+local function bindCamera(place: Vector3?)
+	local camera: any = controllers.CameraController
+	if camera ~= nil then
+		camera.Bound(place)
+	end
+end
+
 local function onTravelled(step: string, id: string)
 	asked = nil
 	if step == "Go" and Destinations.Places[id] then
 		jump += 1
 		covered = true
+		bindCamera(Destinations.Places[id].Position)
 		MapController.Close()
 		curtain.Close(`Off to {placeName(id)}...`)
 		refreshKey()
@@ -597,7 +606,14 @@ local function onTravelled(step: string, id: string)
 	elseif step == "There" then
 		readyAt = os.clock() + TravelConfig.Cooldown
 		uncover(jump, CLIENT.Settle)
+		local thisJump = jump
+		task.delay(CLIENT.BoundSeconds, function()
+			if jump == thisJump then
+				bindCamera(nil) -- the next jump may be to a fight
+			end
+		end)
 	elseif step == "Stay" then
+		bindCamera(nil)
 		uncover(jump, 0)
 	end
 end
