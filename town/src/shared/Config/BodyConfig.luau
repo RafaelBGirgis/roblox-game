@@ -10,8 +10,9 @@ local BodyConfig = {
 	StandUnits = 3, -- soles to the middle of the root part
 	SitUnits = 1.46, -- the same while sitting on the ground
 	SitTweenSeconds = 0.35,
-	-- Where the ground rises beside a seated golem it sits higher, so that the lowest shelf in the rock on his arms
-	-- (GridConfig, `Pack`) stays clear of it: from which level of rock on, and how low that shelf lies under the root
+	SitTurnSeconds = 0.8, -- added when it turns right round to sit
+	-- Shared/Seat: where the ground rises beside a seated golem, the shelves in the rock on its arms (GridConfig, `Pack`)
+	-- have to stay clear of it: from which level of rock on, and how low that shelf lies under the root
 	SitShelves = { { Level = 2, Low = -0.32 }, { Level = 5, Low = -0.75 }, { Level = 8, Low = -1.36 } },
 	SitSpots = { -- where the ground is felt for: to the side, and to the back
 		{ Out = 2.3, Back = 0 },
@@ -20,7 +21,12 @@ local BodyConfig = {
 		{ Out = 3.95, Back = -0.3 },
 		{ Out = 3.95, Back = 0.7 },
 	},
-	SitRaise = 1.8, -- at most, in units
+	SitFeet = { Out = 1.6, Back = -1.6 },
+	SitStays = 0.12, -- units it may sit too high before it turns instead
+	SitTurns = 24, -- ways to face that are tried
+	SitHangWeight = 0.5, -- a foot in the air, against sitting as much too high
+	SitTurnWeight = 0.02, -- keeps it from turning further than it helps
+	SitRaise = 0.6, -- at most, in units: higher, and it seems to float
 	SitWaitSeconds = 3, -- a sit asked for in mid-air waits this long for the ground
 	GrowSeconds = 1.8,
 	GrowSteps = 14,
