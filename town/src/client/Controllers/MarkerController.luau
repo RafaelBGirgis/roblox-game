@@ -1,32 +1,25 @@
 --!strict
--- The glowing key on the golem's chest that leads into the caves. And the way to what the people asked for: a column of light in the world, and a pin that sits on the place
+-- The way to what the people asked for: a column of light in the world, and a pin that sits on the place
 -- when it is in view or slides along the edge of the screen, pointing, when it is not.
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
-local CityUiConfig = require(Shared.Config.CityUiConfig)
 local DeepConfig = require(Shared.Config.DeepConfig)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local Land = require(Shared.World.Land)
-local Grid = require(Shared.Grid)
-local GridConfig = require(Shared.Config.GridConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
-local CityLand = require(Ui.CityLand)
-local CityMath = require(Ui.CityMath)
 local Icons = require(Ui.Icons)
 local Kit = require(Ui.Kit)
 local Layout = require(Ui.Layout)
 local MapLayout = require(Ui.MapLayout)
 local PinView = require(Ui.PinView)
 local Screen = require(Ui.Screen)
-local Theme = require(Ui.Theme)
 
 local MarkerController = { Priority = 55 }
 
@@ -39,8 +32,6 @@ local mount: Screen.Mount
 local pin: any = nil
 local bounds: Layout.Rect? = nil
 local beam: BasePart
-local chest: Kit.Key? = nil
-local halo: Frame
 
 local function flat(a: Vector3, b: Vector3): number
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
@@ -181,63 +172,7 @@ local function currentTarget(): (Target?, Vector3)
 	return if target and not target.Arrived then target else nil, here
 end
 
--- The key sits on the chest, for a new player also when the camera stands behind the golem; later only while the chest is
--- in view, or it would always lie in the middle of the screen.
-local function stepChest()
-	local key, camera, area = chest, workspace.CurrentCamera, bounds
-	if key == nil then
-		return
-	end
-	local store = controllers.TownStore
-	local state, host = store and store.Mine(), store and store.MyHost()
-	local seen: Vector3? = nil
-	local hud = controllers.HudController
-	if
-		state
-		and host
-		and camera
-		and not controllers.CityController.IsOpen()
-		and not store.IsFighting()
-		and not store.IsHero()
-		and not (hud and hud.IsSheetOpen())
-	then
-		local id = GridConfig.Heart.Grid
-		local scale = Body.Scale(host)
-		-- A cavern is not on the body: there the key sits on its mouth
-		local mouth = Grid.Mouth(host, id)
-		local base = mouth or CityMath.Base(host, id, scale)
-		if base then
-			local cave = GridConfig.Caves[id]
-			local middle = if mouth
-				then Vector3.new(0, cave.Rows * GridConfig.Cell / 2, -cave.Depth / 2)
-				else CityMath.Middle(id)
-			local at = base * (middle * scale)
-			local facing = (camera.CFrame.Position - at).Unit:Dot(base.LookVector)
-			if facing > CityUiConfig.ChestFacing or CityLand.IsLearning(state) then
-				seen = camera:WorldToScreenPoint(at)
-			end
-		end
-	end
-	local half = CityUiConfig.ChestPixels / 2
-	local shown = false
-	if seen and seen.Z > 0 and area then
-		local at = mount.ToLayout(Vector2.new(seen.X, seen.Y))
-		shown = at.X > area.X + half
-			and at.X < area.X + area.W - half
-			and at.Y > area.Y + half
-			and at.Y < area.Y + area.H - half
-		key.Root.Position = UDim2.fromOffset(at.X, at.Y)
-		local swell = if GuiService.ReducedMotionEnabled then 0.5 else 0.5 + 0.5 * math.sin(os.clock() * 3.5)
-		local size = CityUiConfig.ChestPixels + 14 + swell * 16
-		halo.Position = key.Root.Position
-		halo.Size = UDim2.fromOffset(size, size)
-		halo.BackgroundTransparency = 0.45 + swell * 0.35
-	end
-	key.Root.Visible, halo.Visible = shown, shown
-end
-
 local function step()
-	stepChest()
 	local target, here = currentTarget()
 	local camera = workspace.CurrentCamera
 	local area = bounds
@@ -273,30 +208,6 @@ function MarkerController:Init(loaded: { [string]: any })
 		bounds = MapLayout.Marker(width, height, input == "Touch")
 	end)
 	pin = PinView.new(mount.Root)
-	local size = CityUiConfig.ChestPixels
-	halo = Kit.new("Frame", {
-		Name = "Halo",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = Theme.Honey,
-		Visible = false,
-		Parent = mount.Root,
-	})
-	Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = halo })
-	local key = Kit.Key({
-		Name = "Chest",
-		Icon = "Caves",
-		IconSize = size - 20,
-		Radius = size // 2,
-		Color = Theme.Persimmon,
-		Size = UDim2.fromOffset(size, size),
-	}, function()
-		controllers.CityController.GoInside()
-	end)
-	key.Root.AnchorPoint = Vector2.new(0.5, 0.5)
-	key.Root.ZIndex = 2
-	key.Root.Visible = false
-	key.Root.Parent = mount.Root
-	chest = key
 	beam = Kit.new("Part", {
 		Name = "RequestBeam",
 		Shape = Enum.PartType.Cylinder,
@@ -317,9 +228,6 @@ function MarkerController:Start()
 		local ok, problem = pcall(step)
 		if not ok then
 			pin.SetVisible(false)
-			if chest then
-				chest.Root.Visible, halo.Visible = false, false
-			end
 			RunService:UnbindFromRenderStep(STEP_NAME)
 			warn("[MarkerController] " .. tostring(problem))
 		end

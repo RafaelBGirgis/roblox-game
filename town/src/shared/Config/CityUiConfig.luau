@@ -181,9 +181,6 @@ local CityUiConfig = {
 	ArriveWithin = 40, -- after joining; later the player has found something else to do
 	HintRestSeconds = 5, -- without a stroke before the hint shows again
 
-	-- The key on the golem's chest
-	ChestPixels = 58,
-	ChestFacing = 0.35, -- how far the camera must stand before the chest once the player knows the way
 	PaintCalls = 14, -- where RemoteConfig says nothing else
 	PaintWindow = 2,
 

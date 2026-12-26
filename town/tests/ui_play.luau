@@ -2372,7 +2372,8 @@ local function play()
 
 	-- "Show me" for the very first wish: into the chest, digging
 	frames(3)
-	check(find("TownMarker", "^/Chest$") ~= nil, "the key on the chest is there")
+	same(find("TownMarker", "^/Chest$"), nil, "nothing floats on the golem")
+	check(find("TownHud", "^/Inside$") ~= nil, "the key that leads inside is there")
 	check(find("TownHud", "^/Outside$") ~= nil, "and the one that leads outside")
 	press("TownHud", "^/Outside$")
 	same(City.Grid(), "LeftShoulder", "outside is open from the first minute")
