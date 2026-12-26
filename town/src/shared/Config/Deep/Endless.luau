@@ -60,7 +60,9 @@ return table.freeze({
 	Tints = table.freeze(Tints),
 	Shapes = table.freeze(Shapes),
 	Twists = table.freeze(Twists),
-	TintShare = 0.55, -- of the area's own colour that gives way
+	-- Of the area's own colours, what gives way to the tint: a floor has to look like its name
+	TintShare = 0.85,
+	LightShare = 0.35,
 
 	-- The first floor is a little harder than the last level, and every one these times harder than the one before
 	Tough = 1.11,
@@ -80,8 +82,10 @@ return table.freeze({
 		Waves = table.freeze({ First = 3, Every = 15, Most = 5 }), -- of guards at one coffer
 	}),
 	HuntHaste = 1.8, -- times as fast danger rises where creatures have to be beaten
+	HuntEager = 5, -- and times as fast the next ones come there while none is near
 	Seal = "RuneSeal", -- the site of Seals
 
+	GroundSeconds = 60, -- the ground of a floor is taken away that long after anybody was close to it
 	KeepSeconds = 10, -- a floor that everybody left is soon a new one, with its shaft barred
 	-- A lasting mark for every landmark behind one: that much more health and force, in the mine
 	Mark = table.freeze({ Health = 0.03, Fist = 0.03 }),

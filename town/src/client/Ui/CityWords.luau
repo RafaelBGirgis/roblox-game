@@ -836,8 +836,8 @@ function CityWords.PeopleTip(state: State): string
 end
 
 -- What a house says about going up a level.
--- `Roof`: it is ready but for the ceiling, and the key raises that.
-export type Rise = { Can: boolean, Text: string, Cost: { CostPart }, Level: number, Roof: boolean? }?
+-- `Roof`: it is ready but for the ceiling of this cavern, and the key raises that.
+export type Rise = { Can: boolean, Text: string, Cost: { CostPart }, Level: number, Roof: GridId? }?
 local function riseOf(state: State, building: Building): Rise
 	if building.Progress < 1 then
 		return nil
@@ -890,31 +890,35 @@ local function riseOf(state: State, building: Building): Rise
 	}
 end
 
--- Whether the ceiling is what keeps a building from its next level: why, and whether people raise it already.
-function CityWords.LowRoof(state: State, building: Building): (string?, boolean)
+-- Whether the ceiling is what keeps a building from its next level: why, whether people raise it already, and the cavern
+-- where that can be done; nil when raising it doesn't help.
+function CityWords.LowRoof(state: State, building: Building): (string?, boolean, GridId?)
 	if building.Progress < 1 or (building.Kind == "House" and (building.Rise or 0) < NEARLY) then
-		return nil, false
+		return nil, false, nil
 	end
 	local why = KingdomSim.LowRoof(state, building)
 	if why == nil then
-		return nil, false
+		return nil, false, nil
 	end
-	local _, waits =
-		CityCarve.Room(state, building.Grid, building.Kind, building.Plot, building.Turn, building.Level + 1)
-	return why, waits
+	local cavern, waits =
+		CityCarve.Lifting(state, building.Grid, building.Kind, building.Plot, building.Turn, building.Level + 1)
+	return why, waits, cavern
 end
 
 function CityWords.Rise(state: State, building: Building): Rise
 	local rise = riseOf(state, building)
 	if rise and (rise.Can or building.Kind == "House") then
-		local low, waits = CityWords.LowRoof(state, building)
+		local low, waits, cavern = CityWords.LowRoof(state, building)
 		if low then
 			return {
-				Can = not waits,
-				Text = if waits then "Your people are raising the ceiling." else "It needs a higher ceiling to grow.",
+				Can = cavern ~= nil and not waits,
+				Text = if cavern == nil
+					then low
+					elseif waits then "Your people are raising the ceiling."
+					else "It needs a higher ceiling to grow.",
 				Cost = {},
 				Level = rise.Level,
-				Roof = true,
+				Roof = cavern,
 			}
 		end
 	end

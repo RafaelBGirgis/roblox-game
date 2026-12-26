@@ -89,7 +89,7 @@ export type Inspect = {
 	Workers: string?,
 	Needs: { CityWords.Need }?,
 	Repair: { CityWords.CostPart }?,
-	Rise: { Can: boolean, Text: string, Cost: { CityWords.CostPart }, Roof: boolean? }?,
+	Rise: { Can: boolean, Text: string, Cost: { CityWords.CostPart }, Roof: string? }?,
 	Level: string?, -- "Level 1 of 3", for what can rise
 	Next: string?, -- what the next level gives; nil at the top
 	NextBrief: string?, -- the same in a few words, for when the card is full

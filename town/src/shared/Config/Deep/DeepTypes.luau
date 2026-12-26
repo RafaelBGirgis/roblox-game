@@ -158,6 +158,7 @@ export type Level = {
 	Loot: number?, -- times what is found
 	Crowd: number?, -- times the creatures that come at once
 	Haste: number?, -- times as fast danger rises
+	Eager: number?, -- times as fast the next creatures come while none is near
 }
 
 export type Area = {

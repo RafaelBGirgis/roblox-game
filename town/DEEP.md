@@ -86,6 +86,8 @@ for it; `#DeepConfig.Levels` stays 5, so saved bits and lists keep their places.
 - Creatures get 11% tougher and hit 7% harder with every floor. Loot grows by 6% a floor, up to three times as much.
 - The record is `Totals.Depth`, the deepest floor reached. Nobody can be sent there alone: `Parties` refuses it.
 - `DeepService` lays the ground of a floor when somebody comes, and makes the floor new ten seconds after the last one left.
+  The ground goes a minute after anybody was close.
+- The first five floors show all five goals. Hunts send the next creatures sooner while none is near (`Eager`).
 - A creature of any area can stand on a floor, so ask `DeepAreas.PoseOf(kind)`, never the area of the level.
 - Level 5 has a shaft too. Only its own guardian opens it.
 
