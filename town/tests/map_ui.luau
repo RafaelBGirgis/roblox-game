@@ -92,6 +92,8 @@ Stub.Services.Players = {
 }
 
 local mounts = {}
+local shots = {}
+local dump = require("./preview/ui_dump")(Stub)
 Loader.Replace("src/client/Ui/Screen.luau", {
 	Input = function()
 		return input
@@ -133,7 +135,23 @@ local changed, opened, closed = Stub.Signal(), Stub.Signal(), Stub.Signal()
 local function push()
 	changed:Fire(ME, town)
 end
+local walk: any = nil -- what the golem walks by itself
+local walks = {}
 Controller:Init({
+	WalkController = {
+		Now = function()
+			return walk
+		end,
+		Go = function(name, x, z)
+			table.insert(walks, { Name = name, X = x, Z = z })
+		end,
+		Stop = function()
+			walk = nil
+		end,
+		LeftText = function()
+			return "2 min left"
+		end,
+	},
 	TownStore = {
 		Changed = changed,
 		Mine = function()
@@ -556,6 +574,121 @@ heard.Travelled("Go", "WayHome")
 wait(10)
 check(find("TownTravel", "Curtain") == nil, "the curtain stays when the server is silent")
 
+-- Walking there by itself: to any land that is open, found or not, and to what stands on it
+Controller.Open()
+local WalkTargets = Loader.Require("src/shared/World/WalkTargets.luau")
+local WalkRoute = Loader.Require("src/shared/World/WalkRoute.luau")
+local Land = Loader.Require("src/shared/World/Land.luau")
+local function walksTo(what: string, name: string?, to: any)
+	check(find("TownMap", "Walk"), `{what}: no key to walk there`)
+	tap("Walk")
+	local last = walks[#walks]
+	check(last and (name == nil or last.Name == name), `{what}: walks to {last and last.Name}`)
+	check(math.abs(last.X - to[1]) < 1 and math.abs(last.Z - to[2]) < 1, `{what}: walks to {last.X}, {last.Z}`)
+	check(not Controller.IsOpen(), `{what}: the map stays over the walk`)
+	Controller.Open()
+end
+check(find("TownMap", "Walk") == nil, "walks without a goal")
+openRegion("Fen")
+do
+	local at, land = find("TownMap", "Flag"), find("TownMap", "Map")
+	check(at and at.Object.Visible, "no flag where the land was tapped")
+	local x, z = MapLayout.World((at.X + at.W / 2 - land.X) / land.W, (at.Y + at.H / 2 - land.Y) / land.H)
+	check(Land.RegionAt(x, z) == "Fen", "the flag is not in the region")
+	tap("Walk")
+	local last = walks[1]
+	-- A pixel of the map is some ten studs
+	check(last.Name == "Weeping Fen" and math.abs(last.X - x) < 20 and math.abs(last.Z - z) < 20, "walks past the flag")
+	check(not Controller.IsOpen(), "the map stays over the walk")
+	Controller.Open()
+end
+tap("WayElderwood")
+check(find("TownMap", "Go") and find("TownMap", "More"), "a found stone lost its keys")
+walksTo("a found stone", "Elderwood", WalkTargets.Of("WayElderwood"))
+tap("WayFrostcrown")
+walksTo("a stone nobody found", "Frostcrown", WalkTargets.Of("WayFrostcrown"))
+look("HatStump")
+walksTo("a riddle", "something hidden", WalkTargets.Of("HatStump"))
+look("DeepDoor")
+walksTo("the stair", "The Deep", WalkTargets.Of("DeepDoor"))
+touch(-2500, 1150)
+check(find("TownMap", "Walk") == nil, "walks out to sea")
+town.MostPeople = 0
+push()
+tap("WayElderwood")
+check(find("TownMap", "Walk") == nil, "walks into the mist")
+town.MostPeople = 1000
+push()
+Controller.Close()
+walk = {
+	Name = "Elderwood",
+	X = 1400,
+	Z = 1700,
+	Along = 300,
+	Track = WalkRoute.Track({ { 0, 0 }, { 500, 200 }, { 1400, 1700 } }),
+}
+Controller.Open()
+check(text("CardName") == "Walking to Elderwood" and string.find(text("CardText"), "2 min left"), text("CardName"))
+do
+	local before = 0
+	for _, item in rects("TownMap") do
+		before += if item.Object.Name == "Dot" then 1 else 0
+	end
+	check(before > 12, `{before} dots on the way`)
+	if out then
+		table.insert(shots, { name = "walking", w = W, h = H, scene = "walk", root = dump(mounts.TownMap.Root) })
+	end
+	walk.Along = 1500
+	wait(0.3)
+	local after = 0
+	for _, item in rects("TownMap") do
+		after += if item.Object.Name == "Dot" then 1 else 0
+	end
+	check(after > 0 and after < before, `{after} of {before} dots are left`)
+end
+tap("Walk")
+check(
+	walk == nil and text("CardName") == "Where to?" and find("TownMap", "Dot") == nil,
+	"the key does not stop the walk"
+)
+Controller.Close()
+
+-- What the golem does by itself, at the top of the screen, and its key to stop
+do
+	local Parts = Loader.Require("src/client/Ui/MapParts.luau")
+	local root = Stub.New("Frame")
+	root.Size = UDim2.fromScale(1, 1)
+	local stops = 0
+	local sign = Parts.Walk(root, function()
+		stops += 1
+	end)
+	for _, size in
+		{ { 568, 262 }, { 667, 375 }, { 844, 390 }, { 390, 720 }, { 320, 480 }, { 1280, 660 }, { 1422, 800 } }
+	do
+		sign.Apply(MapLayout.Walk(size[1], size[2], true))
+		sign.Show("Walking to Coral Shallows", "Finding the way...", true)
+		local key, note
+		for _, item in Stub.Rects(root, size[1], size[2]) do
+			key = if item.Object.Name == "Stop" then item else key
+			note = if item.Path == "/Walk/Time" then item else note
+		end
+		check(key and key.W >= 44 and key.H >= 44, `{size[1]}: no key to stop`)
+		check(note == nil or not overlaps(key, note), `{size[1]}: words under the key to stop`)
+		Stub.Tap(key.Object)
+		if out then
+			table.insert(
+				shots,
+				{ name = `walk_{size[1]}`, w = size[1], h = size[2], scene = "walk", root = dump(root) }
+			)
+		end
+		sign.Show("Here we are: Coral Shallows.", "", false)
+		for _, item in Stub.Rects(root, size[1], size[2]) do
+			check(item.Object.Name ~= "Stop", "a key to stop nothing")
+		end
+	end
+	check(stops == 7, "the key to stop is dead")
+end
+
 -- Regions: said once a minute, never while busy
 local function said(): string?
 	local box = find("TownMapKey", "Region")
@@ -684,8 +817,6 @@ local SIZES = {
 	{ 1400, 820 },
 	{ 1422, 800 },
 }
-local shots = {}
-local dump = require("./preview/ui_dump")(Stub)
 local function shoot(name: string, mount: string)
 	if out then
 		table.insert(shots, { name = name, w = W, h = H, scene = "walk", root = dump(mounts[mount].Root) })
@@ -837,6 +968,15 @@ for _, all in { false, true } do
 			most = math.max(most, inspect(name))
 		end
 		shoot(`map_{name}`, "TownMap")
+		do
+			-- Three keys side by side
+			local go, foot, words = find("TownMap", "Go"), find("TownMap", "Walk"), find("TownMap", "CardText")
+			check(foot and foot.W >= 44, `{name}: no room for the key to walk`)
+			check(
+				not overlaps(foot, words) and not (go and overlaps(foot, go)),
+				`{name}: the key to walk covers something`
+			)
+		end
 		-- A region's card, every page of it; the richest regions
 		local named = table.find({ 667, 844, 1024, 1920 }, W) ~= nil
 		for _, id in if named then { "Rest", "Home" } else { "Rest" } do
