@@ -389,7 +389,7 @@ end
 -- The giants' stair (RegionConfig.Stair): the land keeps below its ramps, and rises again beside them
 local BESIDE, BELOW = 30, 1.5 -- studs beside a ramp until the land has its own height; how far below the ramp it stays
 local RAMP_ENDS, RAMP_THICK = 5, 0.6 -- how much a ramp is longer at each end, and higher than its line (FrostThings.Ramp)
-local stairFrom, stairTo = Vector2.zero, Vector2.zero -- the land it may touch, once its ramps are known
+local stairLand = { West = 0, East = 0, North = 0, South = 0 } -- the land it may touch, once its ramps are known
 local function rampAt(ramp: Ramp, x: number, z: number): (number, number)
 	local from, to = ramp.From, ramp.To
 	local dx, dz = to.X - from.X, to.Z - from.Z
@@ -413,7 +413,7 @@ end
 
 function Land.HeightAt(x: number, z: number): number
 	local height = shapeAt(x, z)
-	if x > stairFrom.X and x < stairTo.X and z > stairFrom.Y and z < stairTo.Y then
+	if x > stairLand.West and x < stairLand.East and z > stairLand.North and z < stairLand.South then
 		height = underStair(x, z, height)
 	end
 	local near = roads[key(x, z)]
@@ -474,7 +474,7 @@ end
 -- Where a golem sets its feet: the ground, the deck of a bridge, or a ramp of the giants' stair.
 function Land.FootAt(x: number, z: number): number
 	local height = Land.WayAt(x, z)
-	if x > stairFrom.X and x < stairTo.X and z > stairFrom.Y and z < stairTo.Y then
+	if x > stairLand.West and x < stairLand.East and z > stairLand.North and z < stairLand.South then
 		for _, ramp in Land.Stair do
 			local top, out = rampAt(ramp, x, z)
 			if out <= 0 then
@@ -917,13 +917,15 @@ for index, row in RegionConfig.Stair do
 		To = Vector3.new(row[3], Land.HeightAt(row[3], row[4]) + row[6], row[4]),
 	}
 end
-local lowX, lowZ, highX, highZ = math.huge, math.huge, -math.huge, -math.huge
+local around = RegionConfig.StairHalf + RAMP_ENDS + BESIDE
+stairLand.West, stairLand.North = math.huge, math.huge
+stairLand.East, stairLand.South = -math.huge, -math.huge
 for index, ramp in ramps do
 	Land.Stair[index] = ramp
-	lowX, highX = min(lowX, ramp.From.X, ramp.To.X), max(highX, ramp.From.X, ramp.To.X)
-	lowZ, highZ = min(lowZ, ramp.From.Z, ramp.To.Z), max(highZ, ramp.From.Z, ramp.To.Z)
+	stairLand.West = min(stairLand.West, ramp.From.X - around, ramp.To.X - around)
+	stairLand.East = max(stairLand.East, ramp.From.X + around, ramp.To.X + around)
+	stairLand.North = min(stairLand.North, ramp.From.Z - around, ramp.To.Z - around)
+	stairLand.South = max(stairLand.South, ramp.From.Z + around, ramp.To.Z + around)
 end
-local around = RegionConfig.StairHalf + RAMP_ENDS + BESIDE
-stairFrom, stairTo = Vector2.new(lowX - around, lowZ - around), Vector2.new(highX + around, highZ + around)
 
 return table.freeze(Land)

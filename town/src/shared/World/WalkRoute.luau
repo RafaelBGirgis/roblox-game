@@ -181,28 +181,27 @@ function WalkRoute.Find(asked: Asked): Way?
 	-- no rib that rises higher than a body gets up in one go. `edge` names two neighbours of the lattice.
 	local ledge = max(FINE * 1.7, scale * WalkConfig.LedgeUnits)
 	local function isEven(a: Look, b: Look, flat: number, edge: number?): boolean
-		local rise = if flat > LONG then flat * WalkConfig.SteepMost else LONG * WalkConfig.SteepMost
-		local steepest, highest = if edge then steps[edge] else nil, if edge then rises[edge] else nil
-		if steepest == nil or highest == nil then
-			local count = math.ceil(flat / FINE)
-			local y, most = Land.FootAt(a.X, a.Z), 0
-			local low, high = y, y
-			for index = 1, count do
-				local share = index / count
-				local now = Land.FootAt(a.X + (b.X - a.X) * share, a.Z + (b.Z - a.Z) * share)
-				most = max(most, abs(now - y))
-				low, high = math.min(low, now), max(high, now)
-				if edge == nil and (most > ledge or high - low > rise) then
-					return false
-				end
-				y = now
-			end
-			steepest, highest = most, high - low
-			if edge then
-				steps[edge], rises[edge] = most, high - low
-			end
+		local rise = max(flat, LONG) * WalkConfig.SteepMost
+		if edge and steps[edge] then
+			return steps[edge] <= ledge and rises[edge] <= rise
 		end
-		return steepest :: number <= ledge and highest :: number <= rise
+		local count = math.ceil(flat / FINE)
+		local y: number = Land.FootAt(a.X, a.Z)
+		local most, low, high = 0, y, y
+		for index = 1, count do
+			local share = index / count
+			local now: number = Land.FootAt(a.X + (b.X - a.X) * share, a.Z + (b.Z - a.Z) * share)
+			most = max(most, abs(now - y))
+			low, high = math.min(low, now), max(high, now)
+			if edge == nil and (most > ledge or high - low > rise) then
+				return false
+			end
+			y = now
+		end
+		if edge then
+			steps[edge], rises[edge] = most, high - low
+		end
+		return most <= ledge and high - low <= rise
 	end
 
 	-- What one step between two places counts as; nil where it is too steep

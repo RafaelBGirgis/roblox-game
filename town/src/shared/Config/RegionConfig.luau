@@ -152,7 +152,7 @@ RegionConfig.Stair = {
 	{ 1080, -138, 1128, -88, 6, 1 },
 	{ 1128, -88, 1088, 52, 0, 0 },
 	{ 1086, 58, 1184, 42, 0, 0 },
-	{ 1206, 44, 1254, 66, 0, 0 },
+	{ 1184, 42, 1254, 66, 0, 0 },
 } :: { { number } }
 RegionConfig.StairHalf = 17 -- half as wide as a ramp
 RegionConfig.SnowFrom = 215 -- height of the ground
