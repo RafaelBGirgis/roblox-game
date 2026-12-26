@@ -466,6 +466,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	comeBack[player] = nil
 	character:SetAttribute("TownId", player.UserId)
 	character:SetAttribute("Sitting", false)
+	character:SetAttribute("Fighting", fighting[player] == true)
 	character:SetAttribute("Runes", runeMarks[player] or "")
 	CollectionService:AddTag(character, "TownHost")
 	root.Anchored = false
@@ -693,6 +694,7 @@ function BodyService:SetFighting(player: Player, isFighting: boolean, asHero: bo
 	if body == nil then
 		return
 	end
+	body.Character:SetAttribute("Fighting", fighting[player] == true) -- its owner's feet are quicker then (HeftController)
 	if isFighting then
 		standUp(body)
 		body.SitBefore = nil

@@ -3,7 +3,6 @@
 -- every giant's feet on the ground, standing or sitting.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 
@@ -40,7 +39,8 @@ local function stretchLegs(host: Instance)
 	end
 end
 
-local function plantFeet()
+-- Called by GolemController in every frame: after the animations, and before the limbs are touched any further.
+function BodyController.PlantFeet()
 	for _, host in CollectionService:GetTagged(HOST_TAG) do
 		plantHips(host)
 		if host:GetAttribute("Sitting") == true then
@@ -79,7 +79,6 @@ local function onCharacter(character: Model)
 end
 
 function BodyController:Start()
-	RunService.PreSimulation:Connect(plantFeet) -- after animation, before the pose is used
 	player.CharacterAdded:Connect(onCharacter)
 	if player.Character then
 		onCharacter(player.Character)
