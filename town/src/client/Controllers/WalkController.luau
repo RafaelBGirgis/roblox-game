@@ -35,7 +35,8 @@ type Going = Walk & {
 	Again: boolean, -- the way in hand is given up, a new one is asked for
 	Near: string?, -- said on arriving, when it is not quite there
 	Body: Model?,
-	Last: Vector3?,
+	Last: Vector3?, -- where the golem stood last; the inside is far from there
+	AwayAt: number?, -- since when its body is somewhere else
 	Held: number, -- seconds of the player's hand
 	Free: boolean, -- it was off the stick once since the walk began
 	Best: number, -- how far along it was when it last got further
@@ -120,6 +121,7 @@ function WalkController.Go(name: string, x: number, z: number)
 		Near = nil,
 		Body = player.Character,
 		Last = nil,
+		AwayAt = nil,
 		Held = 0,
 		Free = false,
 		Best = 0,
@@ -189,7 +191,7 @@ local function step(dt: number)
 	walk.Waits = hero or (character ~= nil and character:GetAttribute("Sitting") == true)
 	if walk.Waits then
 		steer(nil)
-		walk.Last, walk.BestAt, walk.Held, walk.Free = nil, now, 0, false
+		walk.AwayAt, walk.BestAt, walk.Held, walk.Free = nil, now, 0, false
 		return
 	end
 	if character == nil or humanoid == nil or root == nil or humanoid.Health <= 0 or character ~= walk.Body then
@@ -198,11 +200,17 @@ local function step(dt: number)
 	end
 	local at = root.Position
 	local last = walk.Last
-	walk.Last = at
 	if last and (at - last).Magnitude > WalkConfig.JumpAway then
-		finish(nil) -- it travelled
+		-- On its way into the golem or out again, which is a moment before or after the game says so; or it travelled
+		local since = walk.AwayAt or now
+		walk.AwayAt, walk.BestAt = since, now
+		steer(nil)
+		if now - since > WalkConfig.AwaySeconds then
+			finish(nil)
+		end
 		return
 	end
+	walk.Last, walk.AwayAt = at, nil
 
 	-- The player's hand goes before everything. One that was on the stick before the walk began must let go of it first.
 	if controllers.HeftController.IsHeld() then

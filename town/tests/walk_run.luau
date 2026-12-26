@@ -168,7 +168,7 @@ Service:Init({
 })
 Service:Start()
 
-local steered, held, fighting, building = nil, false, false, false
+local steered, held, fighting, building, hero = nil, false, false, false, false
 local Walker = Loader.Require("src/client/Controllers/WalkController.luau")
 Walker:Init({
 	TownStore = {
@@ -176,7 +176,7 @@ Walker:Init({
 			return state
 		end,
 		IsHero = function()
-			return false
+			return hero
 		end,
 		IsFighting = function()
 			return fighting
@@ -318,7 +318,27 @@ Walker.Go("Elderwood", 1400, 1700)
 pass(2)
 start(-1000, 1200)
 pass(0.1)
-check(over(), "walks on after a jump over the map")
+check(steered == nil, "walks on after a jump over the map")
+pass(3.5)
+check(over(), "the walk goes on after a jump over the map")
+
+-- Into the golem and out again: the body moves a moment before the game says so, and comes back a moment after
+start(0, 0)
+Walker.Go("Elderwood", 1400, 1700)
+pass(4)
+x, z = body.X, body.Z
+body.X, body.Z = -6003, -6033
+pass(0.5)
+hero = true
+pass(20)
+check(not over() and Walker.Now().Waits and steered == nil, "the inside ends the walk")
+hero = false
+pass(0.5)
+check(not over() and steered == nil, "the way out ends the walk")
+body.X, body.Z = x, z
+pass(4)
+check(not over() and apart(x, z) > 40, "does not go on after the inside")
+Walker.Stop()
 
 -- A wall nobody knew of when the way was found: another way round it
 start(0, 40)

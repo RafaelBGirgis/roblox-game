@@ -717,6 +717,10 @@ local function onTravelled(step: string, id: string)
 		jump += 1
 		covered = true
 		bindCamera(Destinations.Places[id].Position)
+		local walker: any = controllers.WalkController
+		if walker ~= nil then
+			walker.Stop()
+		end
 		MapController.Close()
 		curtain.Close(`Off to {placeName(id)}...`)
 		refreshKey()
