@@ -166,7 +166,7 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 	local stair = Kit.Folder(folder, "Stair")
 	for _, ramp in Land.Stair do
 		local from, to = ramp.From, ramp.To
-		FrostThings.Ramp(stair, from, to)
+		FrostThings.Ramp(stair, ramp)
 		for step = 0, 6 do
 			local at = from:Lerp(to, step / 6)
 			table.insert(taken, { at.X, at.Z, 24 })

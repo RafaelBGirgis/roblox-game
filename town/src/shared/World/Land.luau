@@ -54,7 +54,8 @@ local BUCKET = 128
 local HAMLET_EDGE = 6 -- a voxel and the length of the blades
 local WARP = 230 -- how far the borders of regions wander
 
-export type Ramp = { From: Vector3, To: Vector3 }
+-- Head and Tail: how much longer it is than its line at each end
+export type Ramp = { From: Vector3, To: Vector3, Head: number, Tail: number, Landing: boolean }
 
 local Land = { SeaBed = BED, Bridges = {} :: { Bridge }, Stair = {} :: { Ramp } }
 
@@ -389,6 +390,7 @@ end
 -- The giants' stair (RegionConfig.Stair): the land keeps below its ramps, and rises again beside them
 local BESIDE, BELOW = 30, 1.5 -- studs beside a ramp until the land has its own height; how far below the ramp it stays
 local RAMP_ENDS, RAMP_THICK = 5, 0.6 -- how much a ramp is longer at each end, and higher than its line (FrostThings.Ramp)
+local JOINT = 2 -- before a landing a ramp ends this much early, and the landing reaches back over it
 local stairLand = { West = 0, East = 0, North = 0, South = 0 } -- the land it may touch, once its ramps are known
 local function rampAt(ramp: Ramp, x: number, z: number): (number, number)
 	local from, to = ramp.From, ramp.To
@@ -396,9 +398,9 @@ local function rampAt(ramp: Ramp, x: number, z: number): (number, number)
 	local long = sqrt(dx * dx + dz * dz)
 	local along = ((x - from.X) * dx + (z - from.Z) * dz) / long
 	local aside = math.abs((x - from.X) * dz - (z - from.Z) * dx) / long - RegionConfig.StairHalf
-	local over = max(-along, along - long) - RAMP_ENDS
+	local over = max(-along - ramp.Head, along - long - ramp.Tail)
 	local out = if over > 0 then sqrt(over * over + max(0, aside) ^ 2) else aside
-	return from.Y + (to.Y - from.Y) * clamp(along, -RAMP_ENDS, long + RAMP_ENDS) / long + RAMP_THICK, out
+	return from.Y + (to.Y - from.Y) * clamp(along, -ramp.Head, long + ramp.Tail) / long + RAMP_THICK, out
 end
 
 local function underStair(x: number, z: number, height: number): number
@@ -483,6 +485,16 @@ function Land.FootAt(x: number, z: number): number
 		end
 	end
 	return height
+end
+
+-- Studs from a place to the edge of the nearest ramp of the stair; less than 0 on it
+function Land.StairGap(x: number, z: number): number
+	local gap = math.huge
+	for _, ramp in Land.Stair do
+		local _, out = rampAt(ramp, x, z)
+		gap = min(gap, out)
+	end
+	return gap
 end
 
 -- As high as someone travels at a place: a road's bridge, the water's surface on a raft, or the ground. The second value
@@ -914,7 +926,14 @@ local ramps: { Ramp } = {}
 for index, row in RegionConfig.Stair do
 	local from = Land.HeightAt(row[1], row[2]) + row[5]
 	local to = if row[6] then Land.HeightAt(row[3], row[4]) + row[6] else from
-	ramps[index] = { From = Vector3.new(row[1], from, row[2]), To = Vector3.new(row[3], to, row[4]) }
+	local after = RegionConfig.Stair[index + 1]
+	ramps[index] = {
+		From = Vector3.new(row[1], from, row[2]),
+		To = Vector3.new(row[3], to, row[4]),
+		Head = if row[6] then RAMP_ENDS else JOINT,
+		Tail = if after and not after[6] then -JOINT else RAMP_ENDS,
+		Landing = row[6] == nil,
+	}
 end
 local around = RegionConfig.StairHalf + RAMP_ENDS + BESIDE
 stairLand.West, stairLand.North = math.huge, math.huge

@@ -49,6 +49,7 @@ LUNE_RUNS = [
     ("link_walk", ""),
     ("map_ui", ""),
     ("walk_run", ""),
+    ("stair_run", ""),
     ("walk_ways", "small"),
     ("walk_ways", "big"),
     ("life_run", ""),
