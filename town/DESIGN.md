@@ -378,6 +378,10 @@ Rock on an arm or on the back opens shelves at levels 2, 5 and 8, from the upper
 - **Height**: a shelf under another one has a `Roof`; what is in `GridConfig.TooTall`, the Keep, can't stand there. It fits on the uppermost
   ones. `tests/shelf_test` measures the models.
 - **Water** falls down the back from shelf to shelf (`Fall` in `ShelfData`); a street across it is a bridge.
+  All falls of the back hang in one plane, in front of the shelf that sticks out most, so each ends in the arc of the next one; the last,
+  and one whose next shelf is closed or has its stream filled in, goes on to the ground (`Mountain`, `LandStyle.Mountain.FallGround`).
+- **Sitting**: on a slope a seated golem sits higher, up to `BodyConfig.SitRaise`, until the open shelves on its arms are clear of the
+  terrain (`BodyService`, `SitShelves`, `SitSpots`). `tests/mass_body` holds those heights against the land.
 - **City view**: `CityFloors` leads from shelf to shelf like from floor to floor, the golem to tap has a sign for each part with shelves.
   While one plans on a lower shelf, those over it and their rock are out of sight on that screen (`CityRenderer`, `GolemMass.Uncover`).
 - **Rock** (`Mass<Kind>`, entries with `Level`): modelled with the land, there in full from its level on.

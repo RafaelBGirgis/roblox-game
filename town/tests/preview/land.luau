@@ -136,6 +136,7 @@ local function scene(options)
 			Taken = taken,
 			Paved = options.Paved == true,
 			Stands = {},
+			Lower = id ~= "BackCliff3",
 			Inner = { Found = {}, Heart = 3 },
 			Sculpted = model.Golem:GetAttribute("Sculpted") == true,
 			Meshed = Mountain.Meshed(),

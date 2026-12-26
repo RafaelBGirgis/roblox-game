@@ -529,6 +529,8 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 			table.concat(sign, "|")
 	end
 	local gates = gatesOf(town, id)
+	local next = Mountain.NextShelf(id)
+	local lower = next ~= nil and state.Open[next] == true and Mountain.SpillsOver(next, cellsOf(town, next))
 	local view: Land.View = {
 		Id = id,
 		Cells = cellsOf(town, id),
@@ -544,9 +546,10 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Stands = town.Stands[id],
 		Meshed = Mountain.Meshed(),
 		Gates = gates,
+		Lower = lower,
 	}
 	return view,
-		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{view.Meshed}|{InnerLand.Sign(view)}|{view.Rock or ""}|{view.Ceiling}|{table.concat(
+		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{view.Meshed}|{InnerLand.Sign(view)}|{view.Rock or ""}|{view.Ceiling}|{lower}|{table.concat(
 			gates,
 			","
 		)}`
@@ -1899,7 +1902,7 @@ local function drawLinks(town: Town)
 					or not (town.Seen[config.A] or town.Seen[config.B])
 				)
 			then
-				concealed = concealed or {};
+				concealed = concealed or {}
 				(concealed :: { [string]: boolean })[link] = true
 			end
 		end

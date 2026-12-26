@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GridConfig = require(Shared.Config.GridConfig)
+local Grid = require(Shared.Grid)
 local LandMeshData = require(Shared.Config.LandMeshData)
 local LandStyle = require(Shared.Config.LandStyle)
 local Meshes = require(Shared.Meshes)
@@ -480,6 +481,62 @@ end
 
 -- Water --------------------------------------------------------------------------------------------------------------
 
+-- The shelves on the back lie one under the other, the upper ones further out. All their water comes down in one plane,
+-- clear of every shelf, so that each fall runs into the next one and the last to the ground. In units of the body part.
+type Shelf = { Out: number, Top: number, First: number, Last: number, Line: number, Rim: { number }, Next: GridId? }
+local shelves: { [GridId]: Shelf } = {}
+local plane = -math.huge
+do
+	local before: GridId? = nil
+	for _, id in Grid.Ids do
+		local grid = GridConfig.Grids[id]
+		local stream = grid.Fall
+		if stream == nil or grid.Pack == nil then
+			continue
+		end
+		local data = LandMeshData[id]
+		local turf = math.max(data.Size.X - grid.Columns * CELL, data.Size.Z - grid.Rows * CELL) / 2
+		local out, line = -math.huge, grid.Rows
+		local rim: { number } = {}
+		for column = stream[1], stream[2] do
+			for row = grid.Rows, 1, -1 do
+				local cell = Grid.Cell(id, column, row)
+				if string.sub(Grid.Start(id), cell, cell) ~= "x" then
+					local place = Grid.Place(id, cell)
+					out, line = math.max(out, place.Z + CELL / 2), math.min(line, row)
+					table.insert(rim, cell)
+					break
+				end
+			end
+		end
+		local top = grid.Center.Y + Grid.Rise(id, (stream[1] + stream[2]) / 2, line)
+		shelves[id] = { Out = out, Top = top, First = stream[1], Last = stream[2], Line = line, Rim = rim, Next = nil }
+		plane = math.max(plane, out + turf + LOOK.FallOut)
+		if before then
+			shelves[before].Next = id
+		end
+		before = id
+	end
+end
+
+-- Whether the stream of a shelf still runs over its rim: a player may have filled it in
+local function spillsOver(id: GridId, cells: string): boolean
+	local shelf = shelves[id]
+	for _, cell in if shelf then shelf.Rim else {} do
+		if string.sub(cells, cell, cell) ~= "w" then
+			return false
+		end
+	end
+	return shelf ~= nil
+end
+Mountain.SpillsOver = spillsOver
+
+-- The shelf that the water of this one falls onto, if it is there
+function Mountain.NextShelf(id: GridId): GridId?
+	local shelf = shelves[id]
+	return if shelf then shelf.Next else nil
+end
+
 -- How far water runs out over the rim before it falls free, and how far it falls
 local function fall(b: Kit.Sketch, field: Field, side: number, line: number, first: number, last: number, wide: number)
 	local ox, oz = OUT_X[side], OUT_Z[side]
@@ -493,8 +550,12 @@ local function fall(b: Kit.Sketch, field: Field, side: number, line: number, fir
 	local data = LandMeshData[field.View.Id]
 	local turf = (math.max(data.Size.X - grid.Columns * CELL, data.Size.Z - grid.Rows * CELL) / 2)
 	local reach = (if field.View.Meshed then turf else 0.06) + LOOK.FallOut
+	local shelf = if oz > 0 then shelves[field.View.Id] else nil
 	local high = field.Rise(c, r)
 	local out = CFrame.new(spot(field, c + ox / 2, r + oz / 2)) * CFrame.Angles(0, math.atan2(ox, oz), 0)
+	if shelf then
+		reach = plane - grid.Center.Z - out.Position.Z
+	end
 	-- Over the turf in an arc, then straight down
 	local thick = LOOK.WaterThick
 	local arc = {
@@ -519,8 +580,20 @@ local function fall(b: Kit.Sketch, field: Field, side: number, line: number, fir
 	end
 	local top = arc[#arc][2]
 	local down = if grid.Pack then LOOK.FallShelf else LOOK.FallDown
+	local ground = false
+	if shelf then
+		local lower = if field.View.Lower
+				and shelf.Next
+				and first >= shelf.First
+				and last <= shelf.Last
+			then shelves[shelf.Next]
+			else nil
+		ground = lower == nil
+		-- Into the arc of the next fall, or a little way into the ground under a standing golem
+		down = grid.Center.Y + top - (if lower then lower.Top + arc[#arc][2] - high else -LOOK.FallGround)
+	end
 	b:Block(wide, down, 0.024, out * at(0, top - down / 2, reach - 0.006), COLORS.Water, SHINE)
-	if field.Level < 2 then
+	if field.Level < 2 or ground then
 		return
 	end
 	b:Blob(wide * 1.3, 0.07, 0.1, out * at(0, top - down, reach), COLORS.Foam, ON)
@@ -562,6 +635,12 @@ function Mountain.Water(b: Kit.Sketch, field: Field)
 			continue
 		end
 		local alongX = side % 2 == 1
+		-- The stream of a shelf goes over its uneven rim as one fall
+		local main = if side == 3 and spillsOver(field.View.Id, field.View.Cells) then shelves[field.View.Id] else nil
+		if main then
+			local wide = (main.Last - main.First + 0.9) * CELL
+			fall(b, field, side, main.Line, main.First, main.Last, wide)
+		end
 		for line = 1, if alongX then rows else columns do
 			local first: number? = nil
 			for i = 1, (if alongX then columns else rows) + 1 do
@@ -570,6 +649,7 @@ function Mountain.Water(b: Kit.Sketch, field: Field)
 				local place = spot(field, c, r)
 				if
 					wet(c, r)
+					and not (main and c >= main.First and c <= main.Last)
 					and field.Char(c + ox, r + oz) == nil
 					and wet(c - ox, r - oz)
 					and not (field.Round and place.Z < 0.2 and math.abs(place.X) < 0.66)

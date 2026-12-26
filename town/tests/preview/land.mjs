@@ -53,7 +53,8 @@ const cliffWhole = { eye: [-31, 5, -22], look: [0, -4, 0], fov: 42 };
 const cliffClose = { eye: [-19, 0.5, -11], look: [-8, -3.6, -3.5], fov: 34 };
 const cliffTop = { eye: [-20, 14, -12], look: [-8, -3.4, -4], fov: 30 };
 const cliffFall = { eye: [3, 1, 19], look: [1.5, -2, 6], fov: 32 };
-const views = { cliffTop, cliffFall, cliffLeft, cliffBack, cliffWhole, cliffClose, front, back, top, above, chest, room, crown, left, right, hunch, aside, seam, seamSide, linkLeft, linkRight, gate, arm, leg, skull };
+const cliffSide = { eye: [15, -1, 13], look: [0, -4.5, 7.5], fov: 44 };
+const views = { cliffSide, cliffTop, cliffFall, cliffLeft, cliffBack, cliffWhole, cliffClose, front, back, top, above, chest, room, crown, left, right, hunch, aside, seam, seamSide, linkLeft, linkRight, gate, arm, leg, skull };
 const shots = {};
 for (const scene of ["moat", "moat3", "moat2", "moat1", "moatWide", "moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "outside", "linked", "empty", "marks", "shelves", "shelvesFar", "shelf1"])
 	for (const [name, view] of Object.entries(views)) shots[`${scene}_${name}`] = [scene, { ...view, night: scene === "night" }];

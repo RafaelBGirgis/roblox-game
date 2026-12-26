@@ -185,6 +185,12 @@ local function applyHealth(body: Body)
 	body.Character:SetAttribute("BaseHealth", most)
 end
 
+-- Only the land itself: trees and houses under an arm don't lift a seated golem
+local slopeParams = RaycastParams.new()
+slopeParams.FilterType = Enum.RaycastFilterType.Include
+slopeParams.FilterDescendantsInstances = { workspace.Terrain }
+slopeParams.IgnoreWater = true
+
 local function groundUnder(position: Vector3, reach: number): number?
 	-- Giants are not ground, except Old Moss, who doesn't mind
 	local giants: { Instance } = {}
@@ -528,6 +534,32 @@ end
 
 -- Sitting --------------------------------------------------------------------------------------------------
 
+-- How much higher than on level ground a body has to sit at `seat` for the shelves on its arms to be clear of the ground
+local function seatRaise(body: Body, seat: CFrame): number
+	local levels: { [string]: number } = masses[body.Player] or {}
+	local scale, raise = body.Scale, 0
+	local most = BodyConfig.SitRaise * scale
+	for _, arm in { { Part = "LeftArm", Side = -1 }, { Part = "RightArm", Side = 1 } } do
+		local low: number? = nil
+		for _, shelf in BodyConfig.SitShelves do
+			if (levels[arm.Part] or 0) >= shelf.Level then
+				low = shelf.Low
+			end
+		end
+		if low == nil then
+			continue
+		end
+		for _, spot in BodyConfig.SitSpots do
+			local above = seat * (Vector3.new(arm.Side * spot.Out, BodyConfig.HeightUnits, spot.Back) * scale)
+			local hit = workspace:Raycast(above, Vector3.new(0, -2 * BodyConfig.HeightUnits * scale, 0), slopeParams)
+			if hit then
+				raise = math.max(raise, hit.Position.Y - (seat.Position.Y + low * scale))
+			end
+		end
+	end
+	return math.min(raise, most)
+end
+
 local function moveSeat(body: Body, seconds: number)
 	local ground = groundUnder(body.Root.Position, standHeight(body) * 2)
 	if ground == nil then
@@ -535,6 +567,7 @@ local function moveSeat(body: Body, seconds: number)
 	end
 	local at = body.Root.Position
 	local goal = uprightAt(body, Vector3.new(at.X, ground + BodyConfig.SitUnits * body.Scale, at.Z))
+	goal += Vector3.new(0, seatRaise(body, goal), 0)
 	if body.SitTween then
 		body.SitTween:Cancel()
 		body.SitTween = nil
@@ -819,6 +852,9 @@ function BodyService:SetMass(player: Player, levels: Mass.Levels, settled: Cliff
 	local body = bodies[player]
 	if body then
 		applySpeed(body)
+		if body.Sitting then
+			moveSeat(body, BodyConfig.SitTweenSeconds)
+		end
 	end
 	showMass(player)
 end

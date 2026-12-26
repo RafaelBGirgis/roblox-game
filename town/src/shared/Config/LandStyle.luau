@@ -156,7 +156,8 @@ local LandStyle = {
 		FoamFrom = 0.5, -- a stream that falls more than this for its length has foam
 		FallOut = 0.05, -- how far beyond the turf of the rim water falls free
 		FallDown = 0.26, -- and how far: down to the golem's own rock
-		FallShelf = 0.5, -- from a shelf in packed rock: down to the next one
+		FallShelf = 0.5, -- from a shelf on an arm
+		FallGround = 3.4, -- on the back: where the last fall ends, under the middle of the chest
 		AfarCells = 5, -- at level 0 shorter walls and streams are left out
 
 		-- A house on a slope stands on a knoll of meadow: where the ground falls by more than this under it

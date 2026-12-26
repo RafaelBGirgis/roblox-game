@@ -1836,13 +1836,17 @@ local function cross(crowd: Crowd, person: Person, pace: number, now: number, dt
 	end
 	local w = person.Walker
 	local place, long = Links.Walk(over.Link, level, person.Grid, over.Share, near.Part, far.Part, crowd.Scale)
-	w.X, w.Y, w.Z = place.X, place.Y, place.Z
 	if Links.IsConcealed(crowd.State.TownId, over.Link) then
-		-- The steps are out of sight, so they are too, for as long as the rest of the way takes
+		-- The steps are out of sight, so they are too, for as long as the rest of the way takes; or for good, if there is
+		-- nothing to be seen on the other side
+		if crowd.Weights[onward.Grid] == nil then
+			return false
+		end
 		person.Cross = nil
 		person.WaitUntil = now + (1 - over.Share) * long / math.max(pace, 1e-3)
 		return true
 	end
+	w.X, w.Y, w.Z = place.X, place.Y, place.Z
 	over.Share += pace * dt / long
 	if over.Share >= 1 then
 		person.Cross = nil
