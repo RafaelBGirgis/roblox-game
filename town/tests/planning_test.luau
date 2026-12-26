@@ -126,7 +126,7 @@ return function(h)
 		state.MostPeople = 1000
 		state.Tier = #KINGDOM.Tiers
 		for id in state.Open do
-			state.Open[id] = true
+			state.Open[id] = not Grid.Of(id).Pack -- those need packed rock
 		end
 		for _, way in GridConfig.Ways do
 			if way.B == SHOULDER then

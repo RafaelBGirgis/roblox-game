@@ -494,8 +494,11 @@ return function(h)
 	test("every dug cell of a grown kingdom is free, and the hero gets there", function()
 		local state = oldMoss()
 		local views = dugAndReached(state, "Old Moss")
-		-- All ten districts are open on Old Moss, and the hero has been in each
+		-- All ten districts are open on Old Moss, and the hero has been in each. He has no shelves: they need packed rock
 		for _, id in Grid.Ids do
+			if Grid.Of(id).Pack then
+				continue
+			end
 			check(state.Open[id], `{id} is not open on Old Moss`)
 			check(next(views[id].Reached) ~= nil, `the hero never got to {id}`)
 		end
@@ -613,6 +616,9 @@ return function(h)
 			for index, a in Grid.Ids do
 				for other = index + 1, #Grid.Ids do
 					local b = Grid.Ids[other]
+					if Grid.Of(a).Pack or Grid.Of(b).Pack then
+						continue -- the shelves lie in rock right against the caves' fronts; nobody goes there on foot
+					end
 					for _, one in all[a] do
 						local x1, x2, y1, y2, z1, z2 = span(one)
 						for _, two in all[b] do

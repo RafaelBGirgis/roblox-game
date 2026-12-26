@@ -296,7 +296,7 @@ function CityGap.Words(building: Building, gap: Gap): string
 		local fine = if Grid.Of(building.Grid).Kind == "Cave" then "The tunnel is fine" else "The road is fine"
 		return if cave
 			then `{fine}, but {count} of rock in the {name} are in the way. Dig through!`
-			else `{fine}, but {count} of road are missing on the {name}. Draw them!`
+			else `{fine}, but {count} of road are missing on the {name}.`
 	elseif cave then
 		return `{count} of rock are in the way of its tunnel. Dig through!`
 	end

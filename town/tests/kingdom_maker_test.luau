@@ -98,7 +98,10 @@ return function(h)
 			local mean = climbs / math.max(1, lots)
 			print(string.format("    %s: %d lots, the ground climbs %.3f under each", id, lots, mean))
 			-- His back is small: the land ends where the rock begins
-			check(lots >= (if id == "Crown" then 25 elseif id == "Back" then 20 else 40), `{id}: {lots} lots`)
+			check(
+				lots >= (if id == "Crown" then 25 elseif id == "Back" then 20 elseif Grid.Of(id).Pack then 10 else 40),
+				`{id}: {lots} lots`
+			)
 			check(
 				mean < (if id == "Crown" or id == "Back" then 0.1 else 0.065),
 				`{id}: the ground climbs {mean} under a lot`
@@ -159,7 +162,7 @@ return function(h)
 		check(#state.Buildings >= 320 and #state.Buildings <= 420, `{#state.Buildings} buildings`)
 		check(people > 1000, `{people} people`)
 		for _, id in Grid.Ids do
-			if Grid.Shape(id).Storey then
+			if Grid.Shape(id).Storey or Grid.Of(id).Pack then -- nor has he packed any rock
 				check(not state.Open[id] and on[id] == nil, `nobody built stairs to {id}`)
 				continue
 			end

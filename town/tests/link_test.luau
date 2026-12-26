@@ -167,7 +167,10 @@ return function(h)
 
 	test("Old Moss has every link, with streets to both ends", function()
 		local moss = h.load("Sim/KingdomMaker").OldMoss(1, "Old Moss", 5)
-		for link in LinkConfig.Links do
+		for link, config in LinkConfig.Links do
+			if config.Own then
+				continue -- the steps to the shelves come with the rock, and he has packed none
+			end
 			expect(moss.Links[link], link).toBe(#LinkConfig.Levels)
 			for _, place in { Grid.LinkEnds(link) } do
 				check(#Grid.Neighbours(moss, place.Grid, place.Cell) >= 2, `{link}: no street in {place.Grid}`)

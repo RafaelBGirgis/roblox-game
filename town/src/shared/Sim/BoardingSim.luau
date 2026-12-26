@@ -12,6 +12,7 @@ local Core = require(Shared.Sim.Kingdom.Core)
 local GridConfig = require(Shared.Config.GridConfig)
 local Grid = require(Shared.Grid)
 local KingdomTypes = require(Shared.KingdomTypes)
+local LinkConfig = require(Shared.Config.LinkConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 
 type GridId = GridConfig.GridId
@@ -159,13 +160,24 @@ for node = 1, COUNT do
 		root = if root == 0 then node else root
 	end
 end
-for _, way in GridConfig.Ways do
-	local a = BoardingSim.Node(way.A, Grid.Cell(way.A, way.ColumnA, way.RowA))
-	local b = BoardingSim.Node(way.B, Grid.Cell(way.B, way.ColumnB, way.RowB))
+local function join(a: number, b: number)
 	table.insert(beside[a], b)
 	table.insert(beside[b], a)
 	table.insert(climbs[a], false)
 	table.insert(climbs[b], false)
+end
+for _, way in GridConfig.Ways do
+	join(
+		BoardingSim.Node(way.A, Grid.Cell(way.A, way.ColumnA, way.RowA)),
+		BoardingSim.Node(way.B, Grid.Cell(way.B, way.ColumnB, way.RowB))
+	)
+end
+for link, config in LinkConfig.Links do
+	if config.Own then
+		-- The steps to the shelves are there whenever both ends are open
+		local a, b = Grid.LinkEnds(link)
+		join(BoardingSim.Node(a.Grid, a.Cell), BoardingSim.Node(b.Grid, b.Cell))
+	end
 end
 
 function BoardingSim.IsHeart(node: number): boolean

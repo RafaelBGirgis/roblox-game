@@ -250,6 +250,9 @@ function CityFloorsView.new(root: Instance, page: Instance, actions: Actions)
 			hole.Dot.Visible = room.Open and (room.Alert or room.Wanted)
 			hole.Dot.BackgroundColor3 = if room.Alert then Theme.Berry else Theme.Persimmon
 			local list: { Floor } = room.Floors or {}
+			if cut.Single[room.Id] and #list > 1 then
+				list = { list[#list] }
+			end
 			local used: { [string]: boolean } = {}
 			if room.Open then
 				local spots = CityLayout.CutFloors(spot, math.max(1, #list), cut.Tall)

@@ -2679,6 +2679,9 @@ local function play()
 	fire("TownState", kingdom)
 	frames(3)
 	for _, id in Grid.Ids do
+		if Grid.Of(id).Pack then
+			continue -- the older map has no keys for the shelves; that of the caverns has (tests/ui_run.luau)
+		end
 		press("KingdomBuild", "^/Figure")
 		press("KingdomBuild", `^/Panel/Map/{id}$`)
 		same(City.Grid(), id, "the little golem leads there")

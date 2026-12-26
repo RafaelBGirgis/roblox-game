@@ -6,7 +6,7 @@ local Loader = require("./roblox_loader")
 
 local ROOT = "src/server/Sculpture"
 local GOLEM, LIGHT = 80_000, 34_000 -- a whole golem, full and light
-local ROCK, ROCK_LIGHT = 40_000, 12_500 -- and all the rock that can be packed onto it
+local ROCK, ROCK_LIGHT = 70_000, 21_000 -- and all the rock that can be packed onto it, with the nine shelves
 local CLIFF, CLIFF_LIGHT = 60_000, 14_500 -- and every ledge that can open in it, settled
 local ALWAYS = 460_000 -- all sets that every client gets at the start
 local MESHES = 1_300 -- different meshes among them

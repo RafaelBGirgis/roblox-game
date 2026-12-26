@@ -110,11 +110,12 @@ function Detail.Share(
 		end
 	end
 
-	-- Open ground before caves, if there is not enough for both
-	for turn = 1, 2 do
+	-- Open ground before caves, and the shelves in packed rock last, if there is not enough for all
+	for turn = 1, 3 do
 		for _, ask in lands do
-			local deck = GridConfig.Grids[ask.Id].Kind == "Deck"
-			if deck == (turn == 1) and (mine or spent + ask.Cost[0] <= parts * 0.75) then
+			local grid = GridConfig.Grids[ask.Id]
+			local own = if grid.Pack then 3 elseif grid.Kind == "Deck" then 1 else 2
+			if own == turn and (mine or spent + ask.Cost[0] <= parts * 0.75) then
 				plan.Lands[ask.Id] = 0
 				spent += ask.Cost[0]
 				landSpent += ask.Cost[0]

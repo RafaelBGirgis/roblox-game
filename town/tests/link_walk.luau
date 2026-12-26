@@ -75,8 +75,8 @@ end
 local folder = Instance.new("Folder")
 local set = {}
 local total = 0
-for _ in LinkConfig.Links do
-	total += 1
+for _, config in LinkConfig.Links do
+	total += if config.Look == "Gate" then 0 else 1 -- doors in the rock are part of the land
 end
 for detail = 0, 3 do
 	for level = 1, #LinkConfig.Levels do
@@ -89,7 +89,7 @@ for detail = 0, 3 do
 			calls += 1
 			assert(calls <= total, "it never ends")
 		end
-		local most = ({ [0] = 16, 90, 160, 420 })[detail]
+		local most = ({ [0] = 24, 140, 270, 600 })[detail] -- with the steps to nine shelves
 		check(
 			`level {level} at detail {detail}`,
 			Links.Count(set) <= most and calls == total,
@@ -247,8 +247,8 @@ local function busy(state, seconds)
 end
 local share, over = busy(moss, 240)
 local empty = {}
-for link in LinkConfig.Links do
-	if over[link] == nil then
+for link, config in LinkConfig.Links do
+	if over[link] == nil and not config.Own then -- he has no shelves
 		table.insert(empty, link)
 	end
 end

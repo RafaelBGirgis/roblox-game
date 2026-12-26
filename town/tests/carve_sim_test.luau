@@ -44,7 +44,7 @@ return function(h)
 	local function fresh(townId)
 		local state = KingdomSim.new(townId or 7, "Test")
 		for _, id in Grid.Ids do
-			state.Open[id] = not Grid.Shape(id).Storey -- those open by their stairs (STOREYS.md)
+			state.Open[id] = not Grid.Shape(id).Storey and not Grid.Of(id).Pack -- those open by their stairs (STOREYS.md) and by rock
 		end
 		return state
 	end

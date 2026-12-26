@@ -40,19 +40,19 @@ return function(h)
 	end)
 
 	test("cliffs: settled ledge by ledge, cleared from the last one, for some of the price", function()
-		local state = fresh({ LeftArm = 2 })
+		local state = fresh({ Belly = 4 })
 		local settlers = state.Homes.Settlers
 		local wood = state.Goods.Wood
-		check(KingdomSim.SettleCliff(state, "LeftArm", "Homes"))
+		check(KingdomSim.SettleCliff(state, "Belly", "Homes"))
 		expect(state.Goods.Wood).toBe(wood - CliffConfig.Kinds.Homes.Cost.Wood)
 		expect(state.Homes.Settlers).toBe(settlers + CliffConfig.Kinds.Homes.Beds)
-		check(KingdomSim.SettleCliff(state, "LeftArm", "Garden"))
-		expect(state.Cliffs).toEqual({ LeftArm = { "Homes", "Garden" } })
-		expect((KingdomSim.SettleCliff(state, "LeftArm", "Quarry"))).toBe(false)
-		check(KingdomSim.SettleCliff(state, "LeftArm"))
-		check(KingdomSim.SettleCliff(state, "LeftArm"))
+		check(KingdomSim.SettleCliff(state, "Belly", "Garden"))
+		expect(state.Cliffs).toEqual({ Belly = { "Homes", "Garden" } })
+		expect((KingdomSim.SettleCliff(state, "Belly", "Quarry"))).toBe(false)
+		check(KingdomSim.SettleCliff(state, "Belly"))
+		check(KingdomSim.SettleCliff(state, "Belly"))
 		expect(state.Cliffs).toEqual({})
-		expect((KingdomSim.SettleCliff(state, "LeftArm"))).toBe(false)
+		expect((KingdomSim.SettleCliff(state, "Belly"))).toBe(false)
 		expect(state.Homes.Settlers).toBe(settlers)
 		check(state.Goods.Wood < wood, "building and clearing must never earn wood")
 	end)
@@ -79,27 +79,28 @@ return function(h)
 	end)
 
 	test("cliffs: gardens and quarries make what they say", function()
-		local state = fresh({ LeftArm = 3 })
+		local state = fresh({ Belly = 6 })
 		for _, kind in { "Garden", "Quarry", "Quarry" } do
-			check(KingdomSim.SettleCliff(state, "LeftArm", kind))
+			check(KingdomSim.SettleCliff(state, "Belly", kind))
 		end
 		expect(Cliffs.Makes(state.Cliffs)).toEqual({ Mushrooms = 5, Stone = 8 })
 	end)
 
 	test("cliffs: saved, and nonsense in a save is dropped", function()
-		local state = fresh({ LeftArm = 3, Belly = 2 })
-		KingdomSim.SettleCliff(state, "LeftArm", "Homes")
-		KingdomSim.SettleCliff(state, "LeftArm", "Quarry")
+		local state = fresh({ LeftLeg = 4, Belly = 2 })
+		KingdomSim.SettleCliff(state, "LeftLeg", "Homes")
+		KingdomSim.SettleCliff(state, "LeftLeg", "Quarry")
 		local data = KingdomSim.Export(state)
-		expect(KingdomSim.Import(data, 1, "Test").Cliffs).toEqual({ LeftArm = { "Homes", "Quarry" } })
+		expect(KingdomSim.Import(data, 1, "Test").Cliffs).toEqual({ LeftLeg = { "Homes", "Quarry" } })
 		data.State.Cliffs = {
-			LeftArm = { "Homes", "Castle", "Homes" },
+			LeftLeg = { "Homes", "Castle", "Homes" },
 			Belly = { "Garden", "Garden", "Garden" },
-			LeftLeg = { "Homes" },
+			LeftArm = { "Homes" }, -- the arms have shelves instead
+			RightLeg = { "Homes" },
 			Tail = { "Homes" },
 			Head = 4,
 		}
-		expect(KingdomSim.Import(data, 1, "Test").Cliffs).toEqual({ LeftArm = { "Homes" }, Belly = { "Garden" } })
+		expect(KingdomSim.Import(data, 1, "Test").Cliffs).toEqual({ LeftLeg = { "Homes" }, Belly = { "Garden" } })
 		data.State.Cliffs = nil -- a save from before there were any
 		expect(KingdomSim.Import(data, 1, "Test").Cliffs).toEqual({})
 	end)

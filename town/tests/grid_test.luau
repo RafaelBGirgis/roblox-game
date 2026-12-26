@@ -66,8 +66,8 @@ return function(h)
 		end
 	end
 
-	test("ten grids with sound starts, cells and places", function()
-		expect(#Grid.Ids).toBe(10)
+	test("ten grids and nine shelves with sound starts, cells and places", function()
+		expect(#Grid.Ids).toBe(19)
 		local all = 0
 		for _, id in Grid.Ids do
 			local config, count = Grid.Of(id), Grid.Count(id)
@@ -167,6 +167,11 @@ return function(h)
 			Crown = { 0.074, 0.03 },
 			Back = { 0.074, 0.042 },
 		}
+		for id, config in GridConfig.Grids do
+			if config.Pack then
+				most[id] = most.Back
+			end
+		end
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
 			check(config.Kind == "Deck" and config.Shelf == nil and GridConfig.Hills[id] == nil, id)
@@ -278,7 +283,10 @@ return function(h)
 			-- Beside the deck the ground goes on as at its rim
 			expect(rise(-3, 7)).toBe(rise(1, 7))
 			expect(rise(5, config.Rows + 9)).toBe(rise(5, config.Rows))
-			expect(#mountain.Tiers).toBe(if config.Land then 6 else 7)
+			expect(#mountain.Tiers).toBe(if config.Pack then 3 elseif config.Land then 6 else 7)
+			if config.Pack then
+				continue -- a shelf runs along the limb: it has no peak and no rings
+			end
 			-- Every ring goes all the way round, and the summit holds two houses (a house covers 9 cells)
 			for index = 1, #mountain.Tiers + 1 do
 				check(count[index] >= 20, `{id}: tier {index - 1} has {count[index]} cells`)
@@ -352,9 +360,12 @@ return function(h)
 			end
 			-- Every slope carries houses. Who wants level ground finds it on the crown's level ring, on the shoulders near the
 			-- rim; the shoulders' peaks are too narrow for it. A cell is 0.046 wide: a base is never higher than a house is wide
-			check(places > (if id == "Back" then 350 else 600), `{id}: only {places} places for a house`)
+			check(
+				places > (if config.Pack then 100 elseif id == "Back" then 350 else 600),
+				`{id}: only {places} places for a house`
+			)
 			-- His back slopes everywhere
-			check(level >= (if id == "Back" then 0 else 25), `{id}: only {level} level places`)
+			check(level >= (if id == "Back" or config.Pack then 0 else 25), `{id}: only {level} level places`)
 			check(upper >= (if id == "Crown" then 40 else 0), `{id}: only {upper} level places up on the mountain`)
 			check(steepest < 3.7 * GridConfig.Cell, `{id}: a base {steepest} high under a house`)
 			print(
@@ -390,7 +401,7 @@ return function(h)
 					continue
 				end
 				for _, tool in { "Water", "Wall", "Road" } do
-					if not (tool == "Road" and start == "r") then
+					if not (tool == "Road" and start == "r" or tool == "Water" and start == "w") then
 						local ok, reason = Grid.CanPaint(state, id, cell, tool)
 						check(ok, `{id} {column}, {row}: {tool}: {reason}`)
 					end
@@ -832,7 +843,7 @@ return function(h)
 			-- From 51 degrees above nothing hides a shoulder's cells. The crown's slope behind its level ring is steeper
 			-- than that, so a few cells there can only be tapped from another side
 			check(steep <= (if id == "Crown" then 18 else 0), `{id}: {steep} cells are hidden from high above`)
-			check(hidden > 30 and seen > hidden * 2, `{id}: {seen} seen, {hidden} hidden`)
+			check((hidden > 30 or config.Pack) and seen > hidden * 2, `{id}: {seen} seen, {hidden} hidden`)
 			print(
 				string.format(
 					"    %s: %d rays, %d meet higher ground first (%d from above), %.1f us each",
@@ -848,14 +859,16 @@ return function(h)
 			local out = { X = config.Center.X - half - 0.5, Y = config.Center.Y + 1, Z = config.Center.Z }
 			local far = Grid.Meets(id, out, { X = 0, Y = -1, Z = 0 }, 0)
 			expect(far).toBeNear(1 - Grid.Rise(id, 1, (config.Rows + 1) / 2), 1e-9)
-			-- Nothing under the ground is met
+			-- Nothing under the ground is met. A shelf is a thin one: there its middle isn't under it by as much
 			check(
-				Grid.Meets(
-					id,
-					{ X = config.Center.X, Y = config.Center.Y + 0.1, Z = config.Center.Z },
-					{ X = 1, Y = -1, Z = 0 },
-					0
-				) <= 0
+				config.Pack
+					or Grid.Meets(
+							id,
+							{ X = config.Center.X, Y = config.Center.Y + 0.1, Z = config.Center.Z },
+							{ X = 1, Y = -1, Z = 0 },
+							0
+						)
+						<= 0
 			)
 		end
 	end)
@@ -1372,7 +1385,7 @@ return function(h)
 	test("every grid is roomy, and every kind fits somewhere", function()
 		for _, id in Grid.Ids do
 			local config = Grid.Of(id)
-			check(config.Columns >= 14 and config.Rows >= 12, id)
+			check(config.Columns >= 14 and config.Rows >= (if config.Pack then 10 else 12), id)
 		end
 		for kind in CityConfig do
 			local found = false

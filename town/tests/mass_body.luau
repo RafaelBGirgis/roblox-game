@@ -112,7 +112,7 @@ check(wanted.MassFieldstone and count(rockOf(shell)) == 0, "the first rock asks 
 sets.MassFieldstoneLight = blocks(MassData.Fieldstone)
 GolemMass.Show(model, SCALE, { LeftArm = 3 })
 local rock = rockOf(shell)
-check(count(rock) == 3 and rock.MassLeftArm2, "three pieces on the left arm, none elsewhere")
+check(count(rock) == 4 and rock.MassLeftArm2, "three pieces and a shelf on the left arm, none elsewhere")
 local arm = rock.MassLeftArm2
 check(
 	arm.Hold.Part0 == model.LeftLowerArm and arm.Massless and not arm.CanCollide and not arm.CanQuery,
@@ -161,7 +161,9 @@ end
 do
 	local asked = 0
 	local worn: { [string]: any } = {}
+	local each = 0
 	for name in MassData.Fieldstone do
+		each += 1
 		worn[name] = {
 			IsA = function()
 				return true
@@ -187,8 +189,8 @@ do
 	check(not GolemMass.Wear(fake, "Fieldstone", false) and asked == 0, "without full meshes it keeps the light ones")
 	local before = sets.MassFieldstoneLight
 	sets.MassFieldstoneLight, sets.MassFieldstone = set(), set()
-	check(GolemMass.Wear(fake, "Fieldstone", true) and asked == 14, "light: every piece changes")
-	check(GolemMass.Wear(fake, "Fieldstone", false) and asked == 28, "full: every piece changes back")
+	check(GolemMass.Wear(fake, "Fieldstone", true) and asked == each, "light: every piece changes")
+	check(GolemMass.Wear(fake, "Fieldstone", false) and asked == 2 * each, "full: every piece changes back")
 	worn = {}
 	sets.MassFieldstoneLight, sets.MassFieldstone = before, nil
 	check(GolemMass.Wear(fake, "Fieldstone", true), "no rock: nothing to wait for")

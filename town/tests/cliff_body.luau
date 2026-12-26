@@ -57,7 +57,7 @@ local HELD: { [string]: { string } } = {}
 for part, every in CliffConfig.LevelsPerLedge do
 	FULL[part], HELD[part] = MOST, table.create(MOST // every, "Homes")
 end
-HELD.LeftArm[2], HELD.LeftArm[3] = "Garden", "Quarry"
+HELD.LeftLeg[2], HELD.LeftLeg[3] = "Garden", "Quarry"
 
 local function villages(shell: any): ({ [string]: any }, number)
 	local list, count = {}, 0
@@ -103,46 +103,46 @@ sets.GolemFieldstoneLight = blocks(GolemData.Fieldstone)
 local shell = Golem.Dress(model, SCALE, "Fieldstone", 5)
 GolemCliffs.Show(model, SCALE, {}, {})
 check(wanted.CliffTown == nil, "a golem without rock asks for no meshes")
-GolemCliffs.Show(model, SCALE, { LeftArm = 1 }, {})
+GolemCliffs.Show(model, SCALE, { LeftLeg = 2 }, {})
 check(
 	wanted.CliffTown and wanted.CliffFieldstoneLight and select(2, villages(shell)) == 0,
 	"the first ledge asks for them"
 )
 sets.CliffTownLight, sets.CliffFieldstoneLight = blocks(CliffData.Town), blocks(CliffData.Kinds.Fieldstone.Shapes)
-GolemCliffs.Show(model, SCALE, { LeftArm = 1 }, {})
+GolemCliffs.Show(model, SCALE, { LeftLeg = 2 }, {})
 local list, count = villages(shell)
-check(count == 1 and list.CliffLeftArm1, "an empty ledge")
-local first = list.CliffLeftArm1
+check(count == 1 and list.CliffLeftLeg1, "an empty ledge")
+local first = list.CliffLeftLeg1
 check(
-	first.Hold.Part0 == model.LeftLowerArm and first.Massless and not first.CanCollide and not first.CanQuery,
-	"it hangs on the arm and touches nothing"
+	first.Hold.Part0 == model.LeftLowerLeg and first.Massless and not first.CanCollide and not first.CanQuery,
+	"it hangs on the leg and touches nothing"
 )
 local before, size = first.Hold.C0.Position, first.Size
-GolemCliffs.Show(model, SCALE, { LeftArm = MOST }, { LeftArm = { "Homes" } })
+GolemCliffs.Show(model, SCALE, { LeftLeg = MOST }, { LeftLeg = { "Homes" } })
 list = villages(shell)
-check(list.CliffLeftArm1 == first and first.Size == size, "the same ledge, no bigger")
+check(list.CliffLeftLeg1 == first and first.Size == size, "the same ledge, no bigger")
 check(first.Hold.C0.Position.X < before.X, "it moved out with the rock")
-check(list.CliffLeftArm1Town and list.CliffLeftArm2Stairs and not list.CliffLeftArm2Town, "homes, stairs, a free ledge")
-local homes = list.CliffLeftArm1Town
-GolemCliffs.Show(model, SCALE, { LeftArm = MOST }, { LeftArm = { "Garden" } })
-check(villages(shell).CliffLeftArm1Town ~= homes, "something else on the same ledge is another mesh")
-GolemCliffs.Show(model, SCALE * 2, { LeftArm = MOST }, {})
+check(list.CliffLeftLeg1Town and list.CliffLeftLeg2Stairs and not list.CliffLeftLeg2Town, "homes, stairs, a free ledge")
+local homes = list.CliffLeftLeg1Town
+GolemCliffs.Show(model, SCALE, { LeftLeg = MOST }, { LeftLeg = { "Garden" } })
+check(villages(shell).CliffLeftLeg1Town ~= homes, "something else on the same ledge is another mesh")
+GolemCliffs.Show(model, SCALE * 2, { LeftLeg = MOST }, {})
 check((first.Size - size * 2).Magnitude < 1e-2, "a bigger golem has bigger ledges")
 GolemCliffs.Show(model, SCALE, FULL, HELD)
 list, count = villages(shell)
-check(list.CliffLeftArm2Town:GetAttribute("CliffShape") == "Garden1", "the garden")
+check(list.CliffLeftLeg2Town:GetAttribute("CliffShape") == "Garden1", "the garden")
 print(`  {count} pieces with everything settled`)
 
--- Looking into the cave of an arm
+-- Looking into the cave of a leg
 for _, part in list do
 	part.LocalTransparencyModifier = 0
 end
-local doors = LimbDoors.new(model, "LeftArm", SCALE)
+local doors = LimbDoors.new(model, "LeftLeg", SCALE)
 LimbDoors.Set(doors, SCALE, 1, true)
-check(list.CliffLeftArm1Town.LocalTransparencyModifier == 1, "the villages make way for the cave")
+check(list.CliffLeftLeg1Town.LocalTransparencyModifier == 1, "the villages make way for the cave")
 LimbDoors.Set(doors, SCALE, 1, false)
 LimbDoors.Destroy(doors)
-check(list.CliffLeftArm1Town.LocalTransparencyModifier == 0, "and come back")
+check(list.CliffLeftLeg1Town.LocalTransparencyModifier == 0, "and come back")
 GolemCliffs.Show(model, SCALE, {}, {})
 check(select(2, villages(shell)) == 0, "all gone with the rock")
 
