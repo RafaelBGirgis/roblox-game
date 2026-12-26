@@ -115,8 +115,8 @@ def ground(deck, rim, inner):
     return np.concatenate([flat, np.array(more).reshape(-1, 2)]), np.array(triangles)
 
 
-def mountain(deck, name, rim, out, reach, hang, seed, inner, thick=None):
-    """`thick`: how far under its rim it is closed; without it under the flat ground. `out`: which way the rim looks at each of its places, `reach` and `hang` how far the turf goes out and down there"""
+def mountain(deck, name, rim, out, reach, hang, seed, inner, thick=None, closed=True):
+    """`thick`: how far under its rim it is closed; without it under the flat ground. `out`: which way the rim looks at each of its places, `closed`: with an underside, `reach` and `hang` how far the turf goes out and down there"""
     flat, T = ground(deck, rim, inner)
     V = np.stack([flat[:, 0], deck.rise(flat[:, 0], flat[:, 1]), flat[:, 1]], -1)
     count = len(rim)
@@ -146,8 +146,10 @@ def mountain(deck, name, rim, out, reach, hang, seed, inner, thick=None):
         then = np.roll(now, -1)
         faces += [np.stack([before, after, then], -1), np.stack([before, then, now], -1)]
         before, after = now, then
-    faces.append(np.stack([before, after, np.full(count, start)], -1))
-    V = np.concatenate([V, *rings, [[0, -0.13, 0]]])
+    if closed:
+        faces.append(np.stack([before, after, np.full(count, start)], -1))
+        rings.append([[0, -0.13, 0]])
+    V = np.concatenate([V, *rings])
     T = np.concatenate(faces)
 
     # Colours ----------------------------------------------------------------------------------------------------------
@@ -169,7 +171,6 @@ def mountain(deck, name, rim, out, reach, hang, seed, inner, thick=None):
     C = mix(C, WORN, 0.6 * bare)
     # Down the skirt it stays the same green, for it dives in between boulders that are overgrown; earth where it is torn off
     C[top + 5 * count :] = EARTH
-    C[-1] = EARTH
     print(f"{name}: {len(T)} triangles, {len(V)} corners, to {reach.max():.2f} beyond the rim, {hang.max():.2f} down")
     return V, T, C
 
@@ -217,8 +218,8 @@ def crown(deck, seed=23):
     return mountain(deck, "Crown", out * (radius + 0.004), out, np.minimum(reach, MOST), hang, seed, lambda X, Z: X * X + Z * Z < edge * edge)
 
 
-def back(deck, seed=37):
-    """Behind the shoulders: its rim follows the outermost cells, whichever there are (GridConfig, Land)"""
+def back(deck, name="Back", seed=37, shelf=False):
+    """Behind the shoulders, and the shelves in packed rock: its rim follows the outermost cells, whichever there are (GridConfig, Land)"""
     fine, pad = 8, 3
     solid = np.pad(np.kron(deck.land, np.ones((fine, fine))), pad * fine)
     soft = ndimage.gaussian_filter(solid, 0.55 * fine)
@@ -241,10 +242,12 @@ def back(deck, seed=37):
     trunk = smooth(0.4, 0.9, -out[:, 1])  # towards the hollow behind his head and the shoulders
     reach = (0.13 + 0.04 * np.sin(4 * s + 0.4) + 0.03 * np.sin(7 * s + 1) + 0.02 * tongues) * (1 - 0.6 * trunk)
     hang = 0.22 + 0.03 * tongues
+    if shelf:  # short: his rock shows between one town and the next
+        reach, hang = 0.3 * reach + 0.02, 0.35 * hang + 0.02
     land = np.argwhere(deck.land)
     middles = cKDTree(np.stack([deck.x[land[:, 1]], deck.z[land[:, 0]]], -1))
     inner = lambda X, Z: (middles.query(np.stack([X, Z], -1))[0] < 1e-6)
-    return mountain(deck, "Back", rim, out, reach, hang, seed, inner, 0.3)
+    return mountain(deck, name, rim, out, reach, hang, seed, inner, 0.12 if shelf else 0.3, not shelf)
 
 
 # Small shapes, stretched to their size in the game --------------------------------------------------------------------
@@ -386,6 +389,13 @@ def main(path):
     write("RightShoulder", V * [-1, 1, 1], T[:, ::-1], C)
     write("Crown", *crown(top))
     write("Back", *back(Deck(dump["Grids"]["Back"], dump["Cell"])))
+    for index in (1, 2, 3):
+        write(f"BackCliff{index}", *back(Deck(dump["Grids"][f"BackCliff{index}"], dump["Cell"]), f"BackCliff{index}", 40 + index, True))
+        left, right = (Deck(dump["Grids"][f"{side}Cliff{index}"], dump["Cell"]) for side in ("Left", "Right"))
+        assert np.abs(left.high - right.high[:, ::-1]).max() < 1e-6, f"the right shelf {index} is no mirror image of the left one"
+        V, T, C = back(left, f"LeftCliff{index}", 50 + index, True)
+        write(f"LeftCliff{index}", V, T, C)
+        write(f"RightCliff{index}", V * [-1, 1, 1], T[:, ::-1], C)
     write("Lane", *sweep(*lane()))
     write("Stream", *sweep(*stream()))
     write("StreamBend", *sweep(*stream(), bend()))

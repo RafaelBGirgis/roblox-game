@@ -12,6 +12,7 @@
 --
 -- "Storey" grids (STOREYS.md) are there with the caverns only: timber floors over a cavern, cell over cell. "x" no floor
 -- there yet, "." floor, "r" road. Their numbers are in StoreyConfig.
+local ShelfData = require(script.Parent.ShelfData)
 local StoreyConfig = require(script.Parent.StoreyConfig)
 
 export type GridId =
@@ -32,6 +33,15 @@ export type GridId =
 	| "LeftLeg2"
 	| "RightLeg2"
 	| "Skull2"
+	| "LeftCliff1"
+	| "LeftCliff2"
+	| "LeftCliff3"
+	| "RightCliff1"
+	| "RightCliff2"
+	| "RightCliff3"
+	| "BackCliff1"
+	| "BackCliff2"
+	| "BackCliff3"
 
 -- The switch of CAVERNS.md. The game runs with it on; tests and previews set it themselves, whatever it says here: see
 -- "Running with the switch on" there. Keep the line exactly like this, they look for it.
@@ -59,6 +69,10 @@ export type Grid = {
 	Order: number,
 	Over: GridId?, -- of a storey: its cavern
 	Storey: number?, -- of a storey: which floor it is, 2 or 3
+	Pack: { Part: string, Level: number }?, -- of a shelf in the packed rock: it is there from this level of a part of MassConfig on,
+	-- however many people live here
+	Roof: number?, -- of a shelf with another one above it: how high a building may be, body units
+	Fall: { number }?, -- first and last column of the water that falls down a cliff: there from birth
 }
 
 local CELL = 0.046 -- body units, both ways: a cottage of 3 x 3 cells is about 0.14 wide
@@ -290,6 +304,45 @@ if CAVERNS then
 		grid.Over, grid.Storey = over, storey.Storey
 		grid.Hint = "A timber floor over your cavern. Stairs lead up to it."
 		Grids[id :: GridId] = grid
+	end
+end
+
+-- Shelves: land for towns on the cliffs of packed rock (Config/MassConfig), three on each arm and three down the back. Their
+-- places come from art/golem/shelves.py, which makes their rock as well
+local SHELF_LEVELS = { 2, 5, 8 } -- of rock on the part, from the uppermost shelf down
+local HasShelves: { [string]: boolean } = {} -- parts of MassConfig
+-- What is too tall to stand on a shelf with another one above it (`Roof`): tests/shelf_test measures the models
+local TooTall: { [string]: boolean } = { Keep = true }
+local SHELF_NAMES = { "Upper", "Middle", "Lower" }
+for _, side in {
+	{ Name = "Left Cliff", Id = "LeftCliff", Part = "LeftArm", On = "LeftLowerArm", Order = 20 },
+	{ Name = "Right Cliff", Id = "RightCliff", Part = "RightArm", On = "RightLowerArm", Order = 23 },
+	{ Name = "Back Cliff", Id = "BackCliff", Part = "Back", On = "UpperTorso", Order = 26 },
+} do
+	HasShelves[side.Part] = true
+	for index, level in SHELF_LEVELS do
+		local shelf = ShelfData[side.Part .. index]
+		Grids[(side.Id .. index) :: GridId] = {
+			Name = `{SHELF_NAMES[index]} {side.Name}`,
+			Kind = "Deck",
+			BodyPart = side.On,
+			Center = shelf.Center,
+			Columns = shelf.Columns,
+			Rows = shelf.Rows,
+			Land = shelf.Land,
+			Faces = if side.Part == "Back" then "Back" else "Front",
+			Depth = 0,
+			People = 0,
+			Pack = { Part = side.Part, Level = level },
+			Roof = if index > 1 then 0.34 else nil,
+			Fall = shelf.Fall,
+			Sun = 0.8,
+			Rain = 0.7,
+			Wind = 0.8,
+			Quake = 1,
+			Hint = "A shelf in your packed rock. Room for a cliffside town.",
+			Order = side.Order + index - 1,
+		}
 	end
 end
 
@@ -528,6 +581,27 @@ local Mountains: { [GridId]: Mountain } = {
 		},
 	},
 }
+-- The ground of a shelf climbs a little from its lip to the rock behind it, all the way round the limb
+local SHELF_SLOPE = { 0.02, 0.045, 0.07 }
+local SHELF_WAVES: { Wave } = { wave(7, 0.5, 0.3), wave(11, 0.3, 1.1) }
+for id, grid in Grids do
+	if grid.Pack then
+		local shelf = ShelfData[grid.Pack.Part .. string.sub(id, -1)]
+		local tiers: { Tier } = {}
+		for index, up in SHELF_SLOPE do
+			local far = shelf.Lip + (shelf.Wall - shelf.Lip) * index / (#SHELF_SLOPE + 1)
+			table.insert(tiers, tier(far, far, up, 0, 0, 1))
+		end
+		Mountains[id] = {
+			Column = shelf.Axis.Column,
+			Row = shelf.Axis.Row,
+			Mirror = grid.Pack.Part == "RightArm" or nil,
+			Waves = SHELF_WAVES,
+			Twist = 0.3,
+			Tiers = tiers,
+		}
+	end
+end
 
 -- On the Back's hills water stays in the valleys: a cell may be painted with it where the ground of every hill, its foot
 -- under the meadow included (Grid.Skin), lies lower than this. Under a river's surface (LandStyle.WaterTop), so that no
@@ -561,6 +635,8 @@ return table.freeze({
 	Caverns = CAVERNS,
 	Grids = table.freeze(Grids),
 	Caves = table.freeze(Caves),
+	HasShelves = table.freeze(HasShelves),
+	TooTall = table.freeze(TooTall),
 	CavernSizes = table.freeze(CavernSizes),
 	Ways = table.freeze(if CAVERNS then CavernWays else Ways),
 	Shells = table.freeze(Shells),

@@ -18,6 +18,7 @@ local MassConfig = require(script.Parent.Parent.Config.MassConfig)
 local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
 local ResidentConfig = require(script.Parent.Parent.Config.ResidentConfig)
+local Shelves = require(script.Parent.Kingdom.Shelves)
 local StoreyConfig = require(script.Parent.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 
@@ -81,12 +82,15 @@ local function supply(state: KingdomState)
 	state.Coins = PLENTY
 end
 
--- A new kingdom in which as many people have lived as it takes for its land.
-local function begin(townId: number, name: string, people: number): KingdomState
+-- A new kingdom in which as many people have lived as it takes for its land. `packed`: with all the rock that holds on it.
+local function begin(townId: number, name: string, people: number, packed: boolean?): KingdomState
 	local state = KingdomSim.new(townId, name)
 	state.MostPeople = people
+	for part in if packed then MassConfig.Parts else {} do
+		state.Mass[part] = MassConfig.MostLevel
+	end
 	for _, id in Grid.Ids do
-		if people >= GridConfig.Grids[id].People and not Grid.Shape(id).Storey then
+		if Grid.Earned(id, people, state.Mass) then
 			state.Open[id] = true
 		end
 	end
@@ -165,7 +169,10 @@ end
 -- Bridges and stairs wherever a street leads to both ends.
 local function joinTowns(state: KingdomState)
 	local links: { [string]: number } = {}
-	for link in LinkConfig.Links do
+	for link, config in LinkConfig.Links do
+		if config.Own then
+			continue
+		end
 		local joined = true
 		for _, place in { Grid.LinkEnds(link) } do
 			local cells = state.Land[place.Grid].Cells
@@ -176,6 +183,7 @@ local function joinTowns(state: KingdomState)
 		end
 	end
 	state.Links = links
+	Shelves.Join(state)
 end
 
 -- How many buildings bigger than a lantern the first stages have ground for.
@@ -523,9 +531,9 @@ local function addFloors(state: KingdomState)
 	end
 end
 
--- Everything there is, on all the land there is; `people` move into the homes.
+-- Everything there is, on all the land there is, with `floors` also over the caverns and on packed rock; `people` move into the homes.
 local function grown(townId: number, name: string, tier: number, people: number, floors: boolean): KingdomState
-	local state = begin(townId, name, people)
+	local state = begin(townId, name, people, floors)
 	state.Tier = tier
 	state.Culture.Rest = 300
 	state.Culture.Rain = 210
@@ -580,7 +588,6 @@ function KingdomMaker.Finished(townId: number, name: string): KingdomState
 		state.Power[id] = power.MostLevel
 	end
 	for part in MassConfig.Parts do
-		state.Mass[part] = MassConfig.MostLevel
 		local settled: { string } = {}
 		for ledge = 1, Cliffs.Open(part, MassConfig.MostLevel) do
 			table.insert(settled, LEDGES[(ledge - 1) % #LEDGES + 1])

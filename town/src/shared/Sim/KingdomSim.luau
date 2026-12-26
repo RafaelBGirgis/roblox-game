@@ -39,6 +39,7 @@ local Requests = require(script.Parent.Kingdom.Requests)
 local Save = require(script.Parent.Kingdom.Save)
 local SaveConfig = require(script.Parent.Parent.Config.SaveConfig)
 local Storeys = require(script.Parent.Kingdom.Storeys)
+local Shelves = require(script.Parent.Kingdom.Shelves)
 local StoreyConfig = require(script.Parent.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Types)
@@ -63,7 +64,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 	local open: any, power = {}, {}
 	for _, id in Grid.Ids do
 		-- A storey opens by its stairs, never by people (STOREYS.md)
-		open[id] = GridConfig.Grids[id].People <= KINGDOM.StartPeople and not Grid.Shape(id).Storey
+		open[id] = Grid.Earned(id, KINGDOM.StartPeople)
 	end
 	for id in PowerConfig do
 		power[id] = 0
@@ -868,10 +869,20 @@ function KingdomSim.PackMass(state: KingdomState, part: string, more: boolean): 
 		if settled and #settled > Cliffs.Open(part, level - 1) then
 			return false, "Somebody lives on that ledge. Clear it first."
 		end
+		local shelf = Shelves.Holds(state, part)
+		if shelf then
+			return false, `People built on the {string.lower(GridConfig.Grids[shelf].Name)}. Clear it first.`
+		end
 		Core.Give(state, "Stone", stone)
 		level -= 1
 	end
 	state.Mass[part] = if level > 0 then level else nil
+	for _, id in Shelves.Settle(state) do
+		local name = GridConfig.Grids[id].Name
+		table.insert(Core.Memory(state).Pending, { Kind = "DistrictUnlocked", Grid = id })
+		Core.TellOnce(state, Core.Memory(state).Pending, id, `The rock grew a shelf: the {string.lower(name)}. We can build there!`)
+	end
+	Core.Refresh(state)
 	table.insert(Core.Memory(state).Pending, { Kind = "Packed", Id = part, Amount = level })
 	return true, nil
 end
@@ -925,6 +936,8 @@ function KingdomSim.CanLink(state: KingdomState, link: string): (boolean, string
 	local config = LinkConfig.Links[link]
 	if config == nil then
 		return false, "Nothing leads there."
+	elseif config.Own then
+		return false, "Those steps come with the rock."
 	end
 	local cost = KingdomSim.LinkCost(state, link)
 	if cost == nil then

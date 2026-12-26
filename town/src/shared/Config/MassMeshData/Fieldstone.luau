@@ -19,4 +19,13 @@ return table.freeze({
 	MassRightLeg1 = { On = "RightUpperLeg", At = v(0.2635, -0.3235, 0.2426), Size = v(1.4251, 0.9672, 1.264), From = v(0.110, -0.236, 0.305) }, -- 1800 triangles
 	MassRightLeg2 = { On = "RightLowerLeg", At = v(0.3482, -0.1561, -0.1266), Size = v(1.7274, 1.2822, 1.8826), From = v(0.124, -0.153, -0.137) }, -- 3000 triangles
 	MassRightLeg3 = { On = "RightFoot", At = v(0.3778, 0.0479, -0.3024), Size = v(1.7337, 0.5215, 2.246), From = v(0.165, 0.031, -0.227) }, -- 3000 triangles
+	MassBack2 = { On = "UpperTorso", At = v(-0.455, -0.1345, 1.8086), Size = v(1.9125, 0.5324, 1.3132), From = v(-0.455, -0.1345, 1.8086), Level = 2 }, -- 2600 triangles
+	MassBack3 = { On = "UpperTorso", At = v(0.4928, -0.711, 1.7827), Size = v(2.2733, 0.6026, 1.3618), From = v(0.4928, -0.711, 1.7827), Level = 5 }, -- 2600 triangles
+	MassBack4 = { On = "UpperTorso", At = v(-0.353, -1.2436, 1.5368), Size = v(2.0641, 0.5822, 1.3939), From = v(-0.353, -1.2436, 1.5368), Level = 8 }, -- 2600 triangles
+	MassLeftArm4 = { On = "LeftLowerArm", At = v(-1.5859, -0.0493, -1.1829), Size = v(1.8556, 0.5696, 1.68), From = v(-1.5859, -0.0493, -1.1829), Level = 2 }, -- 2600 triangles
+	MassLeftArm5 = { On = "LeftLowerArm", At = v(-1.9474, -0.6334, -0.7373), Size = v(1.3761, 0.5765, 2.0185), From = v(-1.9474, -0.6334, -0.7373), Level = 5 }, -- 2600 triangles
+	MassLeftArm6 = { On = "LeftLowerArm", At = v(-1.5353, -1.1782, -1.2139), Size = v(2.1631, 0.6031, 1.2984), From = v(-1.5353, -1.1782, -1.2139), Level = 8 }, -- 2600 triangles
+	MassRightArm4 = { On = "RightLowerArm", At = v(1.5859, -0.0493, -1.1829), Size = v(1.8556, 0.5696, 1.68), From = v(1.5859, -0.0493, -1.1829), Level = 2 }, -- 2600 triangles
+	MassRightArm5 = { On = "RightLowerArm", At = v(1.9474, -0.6334, -0.7373), Size = v(1.3761, 0.5765, 2.0185), From = v(1.9474, -0.6334, -0.7373), Level = 5 }, -- 2600 triangles
+	MassRightArm6 = { On = "RightLowerArm", At = v(1.5353, -1.1782, -1.2139), Size = v(2.1631, 0.6031, 1.2984), From = v(1.5353, -1.1782, -1.2139), Level = 8 }, -- 2600 triangles
 })

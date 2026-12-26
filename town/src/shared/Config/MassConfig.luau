@@ -30,6 +30,7 @@ local MassConfig = {
 		RightLeg = { Name = "Right leg", Text = LEG, Gives = "Steady", PerLevel = 0.03, Order = 4 },
 		Belly = { Name = "Belly", Text = "More health", Gives = "Courage", PerLevel = 0.025, Order = 5 },
 		Head = { Name = "Head", Text = "Charges further", Gives = "Dash", PerLevel = 0.03, Order = 6 },
+		Back = { Name = "Back", Text = "More health", Gives = "Courage", PerLevel = 0.015, Order = 7 },
 	} :: { [string]: Part },
 }
 

@@ -117,6 +117,7 @@ local GROWS = {
 	RightLeg = "RightLowerLeg",
 	Belly = "LowerTorso",
 	Head = "Head",
+	Back = "UpperTorso",
 }
 
 -- Rock that was packed on, and what was built in it, is heard and seen where it lands
