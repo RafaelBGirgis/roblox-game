@@ -2,6 +2,7 @@
 -- Makes the meshes of MeshConfig from the shapes in Sculpture, one set after the other, and hands them to Shared/Meshes, where
 -- everybody finds them. No asset is uploaded for them. If a set can't be made, the game goes on without it.
 local AssetService = game:GetService("AssetService")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -173,8 +174,19 @@ function SculptService:Init()
 	end)
 end
 
+-- Where the land is seen from: the meadow where everybody wakes up, and every golem
+local function eyes(): { Vector3 }
+	local places = { Vector3.zero }
+	for _, host in CollectionService:GetTagged("TownHost") do
+		if host:IsA("Model") and host:IsDescendantOf(workspace) then
+			table.insert(places, host:GetPivot().Position)
+		end
+	end
+	return places
+end
+
 function SculptService:Start()
-	Models.HoldLand()
+	Models.HoldLand(eyes)
 	local sets: { string } = {}
 	for set, config in MeshConfig.Sets do
 		if not config.Lazy then

@@ -26,6 +26,11 @@ return {
 		["WorldRedSteps/DryGrass"] = true,
 	} :: { [string]: boolean },
 
+	-- Studs from a golem: all scenery within DressNear gets its mesh (his camera is up to 360 behind him), nothing beyond
+	-- DressFar, which is how far streaming loads
+	DressNear = 360,
+	DressFar = 1024,
+
 	CellStuds = 64, -- parts are grouped in squares of this size
 	MoveStuds = 8, -- the camera moves this far before anything is looked at again
 	PartsPerFrame = 300, -- parts looked at in one frame

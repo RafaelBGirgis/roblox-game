@@ -8,7 +8,7 @@ local Meshes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Me
 
 local Reveal = require(script:WaitForChild("Town"):WaitForChild("Reveal"))
 
-Meshes.Listen(Reveal.Arrive)
+Meshes.Listen()
 
 local loaded = {}
 local ordered: { { Name: string, Controller: any } } = {}
