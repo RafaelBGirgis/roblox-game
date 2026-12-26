@@ -32,6 +32,9 @@ export type Attack = {
 	Foes: number?, -- damage to mobs who stand in it, before Level.Tough; for hazards and sites
 }
 
+-- A guardian that is hard pressed rears up, and from then on has one more attack, which it shows first.
+export type Fury = { Text: string, Attack: Attack }
+
 export type MobKind = {
 	Name: string,
 	Text: string, -- how to beat it
@@ -46,6 +49,7 @@ export type MobKind = {
 	Firm: boolean?, -- blows don't stop its attacks
 	Hides: boolean?, -- waits among the veins (Level.Hidden)
 	Boss: boolean?,
+	Fury: Fury?, -- a guardian's, once, when Boss.Angry of its health is left
 	Find: number?, -- which of the level's finds it leaves behind
 	Color: Color3,
 	Glow: Color3,

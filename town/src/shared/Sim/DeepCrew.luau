@@ -89,24 +89,39 @@ function DeepCrew.New(owner: number, crew: { [string]: number }): { Mate }
 	return mates
 end
 
--- Where the one with this number walks: three abreast behind the hero.
-local function slotOf(leader: Leader, slot: number): Place
-	local row = (slot - 1) // 3 + 1
-	local column = (slot - 1) % 3 - 1
-	local back, side = row * PartyConfig.Rows[2] - 2, column * PartyConfig.Rows[1]
+-- Where the one with this number walks: in files to the left and right of the hero. The way behind the hero stays empty, for
+-- the player looks along it. `narrow`: where the walls are near, the outer files close up behind the inner ones.
+local function slotOf(leader: Leader, slot: number, narrow: boolean?): Place
+	local files = PartyConfig.Files
+	local index = slot - 1
+	local side = if index % 2 == 0 then -1 else 1
+	local across, back
+	if narrow then
+		across, back = files.Across[1] * 0.75, files.Ahead - index // 2 * files.Along * 0.8
+	else
+		across, back =
+			files.Across[index // 2 % #files.Across + 1], files.Ahead - index // 2 // #files.Across * files.Along
+	end
 	return {
-		X = leader.X - leader.WayX * back - leader.WayZ * side,
-		Z = leader.Z - leader.WayZ * back + leader.WayX * side,
+		X = leader.X + leader.WayX * back - leader.WayZ * side * across,
+		Z = leader.Z + leader.WayZ * back + leader.WayX * side * across,
 	}
+end
+
+local function spotOf(map: DeepMap.Map, leader: Leader, slot: number): Place
+	for _, narrow in { false, true } do
+		local spot = slotOf(leader, slot, narrow)
+		if DeepMap.IsOpen(map, spot.X, spot.Z) then
+			return spot
+		end
+	end
+	return leader
 end
 
 -- All of them beside the hero, on open ground.
 function DeepCrew.Gather(map: DeepMap.Map, leader: Leader)
 	for _, mate in leader.Mates do
-		local spot = slotOf(leader, mate.Slot)
-		if not DeepMap.IsOpen(map, spot.X, spot.Z) then
-			spot = leader
-		end
+		local spot = spotOf(map, leader, mate.Slot)
 		mate.X, mate.Z = spot.X, spot.Z
 		mate.LostFor = 0
 	end
@@ -147,10 +162,7 @@ end
 local function follow(around: Around, leader: Leader, mate: Mate, dt: number)
 	mate.State = "Follow"
 	local map = around.Map
-	local goal = slotOf(leader, mate.Slot)
-	if not DeepMap.IsOpen(map, goal.X, goal.Z) then
-		goal = leader
-	end
+	local goal = spotOf(map, leader, mate.Slot)
 	local far = gap(goal, mate)
 	if far < 3 or (goal == leader and far < 10) then
 		return
@@ -194,6 +206,25 @@ local function pickMob(around: Around, leader: Leader, mate: Mate, config: Party
 	return best
 end
 
+-- Where this one stands to strike a creature: round it, away from the hero's own side, so that both stay in sight.
+local function postOf(around: Around, leader: Leader, mate: Mate, mob: Mob, reach: number): Place?
+	local wayX, wayZ = leader.X - mob.X, leader.Z - mob.Z
+	local long = math.sqrt(wayX * wayX + wayZ * wayZ)
+	if long < 0.5 then
+		return nil
+	end
+	local turns = PartyConfig.Round
+	local side = if mate.Slot % 2 == 0 then -1 else 1
+	local turn = math.rad(turns[(mate.Slot - 1) // 2 % #turns + 1]) * side
+	local far = reach * 0.85 / long
+	local x = mob.X + (wayX * math.cos(turn) - wayZ * math.sin(turn)) * far
+	local z = mob.Z + (wayX * math.sin(turn) + wayZ * math.cos(turn)) * far
+	if DeepMap.IsOpen(around.Map, x, z) and DeepMap.Clear(around.Map, mate.X, mate.Z, x, z) then
+		return { X = x, Z = z }
+	end
+	return nil
+end
+
 local function stepMate(around: Around, leader: Leader, mate: Mate, dt: number)
 	local config = PartyConfig.Kinds[mate.Kind]
 	local now = around.Clock
@@ -223,9 +254,16 @@ local function stepMate(around: Around, leader: Leader, mate: Mate, dt: number)
 		if far > 0.01 then
 			mate.DX, mate.DZ = (mob.X - mate.X) / far, (mob.Z - mate.Z) / far
 		end
-		if far > reach then
-			move(around, leader.Mates, mate, mob.X, mob.Z, PartyConfig.Speed, dt)
-		elseif now >= mate.HitAt then
+		local post = if config.Reach < 40 then postOf(around, leader, mate, mob, reach) else nil
+		if far > reach or (post and gap(post, mate) > 4) then
+			local faceX, faceZ = mate.DX, mate.DZ
+			local goal = post or mob
+			move(around, leader.Mates, mate, goal.X, goal.Z, PartyConfig.Speed, dt)
+			if far <= reach then
+				mate.DX, mate.DZ = faceX, faceZ -- they go round it with their eyes on it
+			end
+		end
+		if far <= reach and now >= mate.HitAt then
 			mate.HitAt = now + config.Every
 			mate.Swing += 1
 			around.Strike(mate, mob)

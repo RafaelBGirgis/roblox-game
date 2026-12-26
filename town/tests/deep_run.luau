@@ -90,6 +90,8 @@ local camera = { CFrame = CFrame.new(0, 0, 0) }
 roblox.implementProperty("Workspace", "CurrentCamera", function()
 	return camera
 end)
+-- Lune has a camera of its own there, which knows no screen
+workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(1280, 720)
 roblox.implementMethod("Workspace", "BulkMoveTo", function(_, parts, frames)
 	for index, part in parts do
 		local at = frames[index]
@@ -124,7 +126,7 @@ local function event()
 	}
 end
 
-local player = { UserId = 77, Name = "Tester", CameraMaxZoomDistance = 140 }
+local player = { UserId = 77, Name = "Tester", CameraMaxZoomDistance = 140, CameraMinZoomDistance = 4 }
 local Players = { LocalPlayer = player, PlayerRemoving = event(), PlayerAdded = event() }
 player.Parent = Players
 function Players:GetPlayerByUserId(id)
@@ -134,7 +136,7 @@ function Players:GetPlayers()
 	return { player }
 end
 local heartbeat, frame = event(), nil
-local input = { InputBegan = event(), InputEnded = event() }
+local input = { InputBegan = event(), InputEnded = event(), InputChanged = event(), TouchPinch = event() }
 local Lighting = { Ambient = "sky", Brightness = 2, ClockTime = 12, GlobalShadows = true }
 function Lighting:FindFirstChildOfClass()
 	return nil
@@ -198,8 +200,10 @@ local systems = {
 		Heartbeat = heartbeat,
 		Stepped = event(),
 		PreSimulation = event(),
-		BindToRenderStep = function(_, _, _, step)
-			frame = step
+		BindToRenderStep = function(_, name, _, step)
+			if name == "TownDeep" then
+				frame = step
+			end
 		end,
 	},
 }
@@ -348,6 +352,9 @@ Loader.Replace("src/client/Ui/Screen.luau", {
 })
 Loader.Replace("src/client/Ui/Feel.luau", { Buzz = function() end })
 Loader.Replace("src/client/Ui/Settings.luau", {
+	Get = function()
+		return true
+	end,
 	GetQuality = function()
 		return "Medium"
 	end,
@@ -378,6 +385,8 @@ local function newBody(at)
 		local part = roblox.Instance.new("Part")
 		part.Name, part.Size = name, Vector3.new(8, 6.4, 4)
 		part.CFrame, part.Position = CFrame.new(0, up, 0), Vector3.new(0, up, 0)
+		part.AssemblyLinearVelocity = Vector3.zero
+		part.LocalTransparencyModifier = 0
 		part.Parent = model
 		if name == "UpperTorso" then
 			model.PrimaryPart = part
@@ -444,6 +453,9 @@ end
 function TownService:TeachHero(_, hero, experience)
 	Parties.Teach(town, hero, experience)
 	return Parties.HeroLevel(town, hero)
+end
+function TownService:GetHeroRank()
+	return 3
 end
 function TownService:GetGift(_, hero)
 	return Gear.GiftOf(town, hero)
@@ -841,6 +853,7 @@ local function toShaft()
 		here.Mobs = {}
 		for _, miner in here.Miners do
 			miner.Health = miner.Stats.Health
+			miner.SafeUntil = here.Clock + 1.5 -- one trap is enough for a beginner down here
 		end
 		goTo(shaft.X, shaft.Z, 6, 1)
 	end

@@ -98,6 +98,23 @@ function Gear.GiftOf(state: KingdomState, hero: string): Gift
 	return sum :: any
 end
 
+-- How much of a legend a hero is, 0..3: by their level, and at last by wearing something of every kind.
+function Gear.Rank(state: KingdomState, hero: string, level: number): number
+	local ranks = GearConfig.Ranks
+	if level < ranks.Known then
+		return 0
+	elseif level < ranks.Great then
+		return 1
+	end
+	local worn: { [string]: string } = (state.Worn or {})[hero] or {}
+	for _, slot in GearConfig.Slots do
+		if worn[slot] == nil then
+			return 2
+		end
+	end
+	return 3
+end
+
 function Gear.Strength(state: KingdomState, hero: string): number
 	local sum = 0
 	local worn: { [string]: string } = (state.Worn or {})[hero] or {}

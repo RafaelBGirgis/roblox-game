@@ -357,4 +357,56 @@ return function(h)
 			expect(DeepSim.StatsOf({}, DeepSim.WithFind(finds, 1, 2)).Health).toBe(before + 50)
 		end)
 	end)
+
+	h.section("The Deep: guardians and those who follow a hero")
+
+	test("a guardian hard pressed rages once, and strikes its rage first", function()
+		for number = 1, #DeepConfig.Levels do
+			local level, miner = quiet(number)
+			local fresh = DeepSim.NewLevel(number, 1, 3)
+			for _, mob in fresh.Mobs do
+				if DeepConfig.Mobs[mob.Kind].Boss then
+					table.insert(level.Mobs, mob)
+				end
+			end
+			local boss = level.Mobs[1]
+			local fury = DeepConfig.Mobs[boss.Kind].Fury
+			check(fury and fury.Attack and #fury.Text > 0, `{boss.Kind} has no rage`)
+			miner.X, miner.Z, miner.Health = boss.X + 14, boss.Z, math.huge
+			pass(level, 3)
+			boss.Health = boss.MaxHealth * 0.2
+			local furies = 0
+			for _, event in pass(level, 12) do
+				furies += if event.Kind == "Fury" then 1 else 0
+			end
+			expect(furies).toBe(1)
+			check(boss.Furious, `{boss.Kind} is calm`)
+		end
+	end)
+
+	test("they stand round a creature, not between it and the hero", function()
+		local party = { Hero = "Clay", Level = 1, Crew = { Settlers = 4 }, Gift = {} }
+		local level = DeepSim.NewLevel(1, 1, 3)
+		level.Mobs, level.Vents, level.Veins = {}, {}, {}
+		local miner = DeepSim.NewMiner(1, {}, 0, party)
+		DeepSim.Enter(level, miner, level.Map.Entry)
+		local hall = level.Map.Halls[1]
+		miner.X, miner.Z, miner.Safe, miner.SafeUntil = hall.X - 12, hall.Z, false, 0
+		miner.NextMob, miner.NextFall = math.huge, math.huge
+		local mob = mobAt(level, "Grumblehide", hall.X, hall.Z)
+		for _, mate in miner.Mates do
+			mate.X, mate.Z = hall.X - 14, hall.Z + mate.Slot
+		end
+		pass(level, 2, function()
+			mob.X, mob.Z, mob.Health = hall.X, hall.Z, mob.MaxHealth
+			miner.X, miner.Z, miner.Health = hall.X - 12, hall.Z, miner.Stats.Health
+			for _, mate in miner.Mates do
+				mate.Health = mate.MaxHealth
+			end
+		end)
+		check(#miner.Mates == 4, "somebody is missing")
+		for _, mate in miner.Mates do
+			check(math.abs(mate.Z - hall.Z) > 3 or mate.X > hall.X, `{mate.Slot} stands before the hero`)
+		end
+	end)
 end

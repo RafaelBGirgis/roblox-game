@@ -128,6 +128,7 @@ export type Mob = {
 	Turn: number, -- which attack comes next
 	Prey: { Id: number, Goods: Goods, Until: number }?, -- what it stole, and from whom
 	Guards: number?, -- the site it belongs to
+	Furious: boolean?, -- a guardian, hard pressed
 	Home: DeepMap.Spot?, -- where a guardian sleeps
 }
 
@@ -176,6 +177,7 @@ export type Event = {
 	Left: number?,
 	Goods: Goods?,
 	Level: number?, -- Found and Reward, from DeepService
+	Big: boolean?, -- MobHit: the last blow of three, or a rune
 }
 
 -- What opens the shaft of a floor of the endless depths (Deep/Floors)
@@ -842,6 +844,8 @@ local function hitMob(level: Level, miner: Miner, mob: Mob, damage: number, big:
 		Left = math.max(0, mob.Health / mob.MaxHealth),
 		X = mob.X,
 		Z = mob.Z,
+		Name = mob.Kind,
+		Big = if big then true else nil,
 	})
 	if mob.Health <= 0.001 then
 		local index = table.find(level.Mobs, mob)
@@ -1779,6 +1783,10 @@ local function pickAttack(
 	clear: boolean
 ): DeepConfig.Attack?
 	local attacks = config.Attacks
+	if mob.Furious and config.Fury then
+		attacks = table.clone(attacks)
+		table.insert(attacks, 1, config.Fury.Attack)
+	end
 	-- In turn, so that a boss shows all it can do; the first one that fits the distance
 	for offset = 0, #attacks - 1 do
 		local index = (mob.Turn - 1 + offset) % #attacks + 1
@@ -1929,7 +1937,27 @@ local function stepBoss(level: Level, mob: Mob)
 		mob.X, mob.Z = home.X, home.Z
 		mob.Health = mob.MaxHealth
 		mob.Helpers = {}
+		mob.Furious = nil
 		report(level, { Kind = "Slept", Mob = mob.Id })
+	elseif
+		DeepConfig.Mobs[mob.Kind].Fury
+		and not mob.Furious
+		and mob.State ~= "Rise"
+		and mob.Health < mob.MaxHealth * BOSS.Angry
+	then
+		stopAttack(level, mob)
+		mob.Furious = true
+		mob.Turn = 1
+		mob.State = "Rise"
+		mob.Until = level.Clock + BOSS.FurySeconds
+		report(level, {
+			Kind = "Fury",
+			Mob = mob.Id,
+			Name = mob.Kind,
+			X = mob.X,
+			Z = mob.Z,
+			Seconds = BOSS.FurySeconds,
+		})
 	end
 end
 

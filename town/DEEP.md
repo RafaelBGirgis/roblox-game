@@ -26,6 +26,22 @@ leads them, or sends them off for 15 minutes to 8 hours. Numbers: `Config/PartyC
 - Client: `Controllers/PartyController` with `Ui/PartyView`, `PartyLayout`, `PartyArt` (choosing), `client/Deep/DeepParty` (the
   figures, from the set CityPeople, plain pieces until it is there). `PartyLook` has the lazy sculptures made while one chooses.
 
+## How a fight feels
+
+Numbers for the eye and ear only: `Config/Deep/Feel`. Nothing in it decides who wins.
+
+- `client/Deep/DeepCamera` is the mine's own camera, on top of Roblox's, which it only asks how far the player turned it. It never
+  comes closer because of a wall: `DeepCut` makes what stands between it and the hero see-through. It leans towards a fight and
+  shows a guardian that wakes, rages or falls.
+- Blows come in threes, the third is the big one (`Inside/HeroPose.Strike`; event `Big`). A hit flashes, throws the creature back
+  on the screen and stops both for a moment. The five runes look different: `DeepRunes`. Small flying things: `DeepBits`.
+- Warnings on the ground have a dark bed and a bright edge, to be seen on any ground, and flare up just before the blow.
+- A guardian below `Boss.Angry` rages once (`Mob.Furious`, event "Fury") and strikes the attack of its `Fury` first.
+- The party walks in files beside the hero (`PartyConfig.Files`) and stands round a creature (`PartyConfig.Round`), so that hero
+  and creature stay in sight.
+- Heroes glow from level 10, more from 20, and with a piece in every slot as well they are legends (`Gear.Rank`, attributes
+  `HeroRank` and `HeroKind` on the character, drawn by `DeepLegend`).
+
 ## Gear
 
 Fifteen pieces, one of each: a weapon, an armour and a rune stone from every level (`Config/GearConfig`, `Sim/Gear`).

@@ -351,6 +351,18 @@ end
 
 -- Coming and going -----------------------------------------------------------------------------------------------------
 
+-- Everybody sees how far a hero has come: client/Deep/DeepLegend draws it.
+local function showRank(session: Session)
+	-- Only a look: nobody stays at home for it
+	try("the glow", function()
+		local host = heroOf(session.Player)
+		if host then
+			host:SetAttribute("HeroKind", session.Party.Hero)
+			host:SetAttribute("HeroRank", services.TownService:GetHeroRank(session.Player, session.Party.Hero))
+		end
+	end)
+end
+
 -- A hero of this town leads people down, straight to a level. Says why not, if it can't be.
 local function lead(player: Player, number: number, hero: string, crew: KingdomTypes.Crew)
 	if sessions[player] or bringing[player] then
@@ -428,6 +440,7 @@ local function lead(player: Player, number: number, hero: string, crew: KingdomT
 	}
 	sessions[player] = session
 	setBody(session)
+	showRank(session)
 	go(session, number)
 end
 
@@ -450,6 +463,7 @@ local function learn(session: Session)
 	session.HeroShare = share
 	if level > party.Level then
 		party.Level = level
+		showRank(session)
 		tell(session, { Kind = "LevelUp", Id = miner.Id, Name = party.Hero, Amount = level, X = miner.X, Z = miner.Z })
 		session.StateAt = 0
 	end
@@ -479,6 +493,11 @@ local function release(session: Session)
 	end
 	try("body", function()
 		services.BodyService:SetFighting(player, false)
+	end)
+	try("the glow", function()
+		if player.Character then
+			player.Character:SetAttribute("HeroRank", nil)
+		end
 	end)
 	try("the golem", function()
 		services.BodyService:BecomeGolem(player)
@@ -720,6 +739,7 @@ local function react(session: Session, event: DeepSim.Event, now: number)
 		local id, count = town:FindGear(player, from, event.Name :: any, day, party.Hero)
 		if id then
 			party.Gift = town:GetGift(player, party.Hero) -- they may have put it on
+			showRank(session)
 			session.StateAt = 0
 			tell(session, { Kind = "Gear", Id = session.Miner.Id, Name = id, Amount = count, X = event.X, Z = event.Z })
 		end
