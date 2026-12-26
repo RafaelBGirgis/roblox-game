@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>body { margin: 0; overflow: hidden; background: #000 }</style>
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js" } }</script>
+<script type="module">
+// Draws the heroes of heroes.luau in rows: standing, in a step, and that step from the side. Faces have one side, as in
+// Roblox: a gap at a joint shows the ground behind it.
+import * as THREE from "three";
+
+const data = await (await fetch("/out/scene.json")).json();
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.autoClear = false;
+document.body.append(renderer.domElement);
+
+const shapes = {};
+for (const [name, { points, normals, colors, faces }] of Object.entries(data.meshes)) {
+	const shape = (shapes[name] = new THREE.BufferGeometry());
+	const color = new THREE.Color();
+	shape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(points.flat()), 3));
+	shape.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals.flat()), 3));
+	shape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colors.flatMap((c) => color.setRGB(...c, THREE.SRGBColorSpace).toArray())), 3));
+	shape.setIndex(faces.flat().map((corner) => corner - 1));
+}
+
+function scene(pose, turn, only) {
+	const world = new THREE.Scene();
+	world.background = new THREE.Color("#a9d18e");
+	world.add(new THREE.HemisphereLight(0xffffff, 0x98a088, 1.9));
+	const sun = new THREE.DirectionalLight(0xfff2dc, 2.4);
+	sun.position.set(-9, 18, -14);
+	sun.castShadow = true;
+	sun.shadow.mapSize.set(4096, 4096);
+	Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 12, bottom: -12, near: 1, far: 60 });
+	sun.shadow.normalBias = 0.02;
+	world.add(sun);
+	const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: "#a9d18e" }));
+	ground.rotation.x = -Math.PI / 2;
+	ground.receiveShadow = true;
+	world.add(ground);
+	data.poses[pose].forEach((parts, place) => {
+		if (only !== undefined && place !== only) return;
+		const hero = new THREE.Group();
+		// Seen from the front, the first one is on the left
+		hero.position.x = only === undefined ? (2 - place) * 5 : 0;
+		hero.rotation.y = turn;
+		for (const { mesh, cf, scale } of parts) {
+			const part = new THREE.Mesh(shapes[mesh], new THREE.MeshLambertMaterial({ vertexColors: true }));
+			const [x, y, z, a, b, c, d, e, f, g, h, i] = cf;
+			part.matrixAutoUpdate = false;
+			part.matrix.set(a, b, c, x, d, e, f, y, g, h, i, z, 0, 0, 0, 1).scale(new THREE.Vector3(...scale));
+			part.castShadow = part.receiveShadow = true;
+			hero.add(part);
+		}
+		world.add(hero);
+	});
+	return world;
+}
+
+window.show = (rows, width, high, only) => {
+	renderer.setSize(width, high * rows.length);
+	renderer.setScissorTest(true);
+	rows.forEach(({ pose, turn = 0, up = 5 }, index) => {
+		const y = high * (rows.length - 1 - index);
+		renderer.setViewport(0, y, width, high);
+		renderer.setScissor(0, y, width, high);
+		const camera = new THREE.PerspectiveCamera(only === undefined ? 14 : 10, width / high, 1, 200);
+		camera.position.set(0, up, -26);
+		camera.lookAt(0, 2.35, 0);
+		renderer.clear();
+		renderer.render(scene(pose, turn, only), camera);
+	});
+};
+window.ready = true;
+</script>

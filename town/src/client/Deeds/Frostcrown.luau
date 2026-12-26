@@ -1,0 +1,158 @@
+--!strict
+-- What the one who does a deed on the Frostcrown sees change, on their screen only: watch fires that catch, snow that
+-- slides from the shafts, a road house that thaws, a cairn that grows. The parts are built by
+-- server/World/Deeds/Frostcrown; far ones may be missing, so everything here asks first.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Models = require(ReplicatedStorage:WaitForChild("Shared").Models)
+
+local rgb = Color3.fromRGB
+local FIRE = rgb(255, 150, 60)
+local WARM = rgb(255, 214, 128)
+local COLD = rgb(112, 118, 140)
+local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(108, 104, 96)
+
+type Show = (folder: Folder, step: number, share: number, done: boolean) -> ()
+
+-- Every part of that name, since far ones are not there.
+local function each(folder: Folder, name: string, with: (part: BasePart) -> ())
+	for _, child in folder:GetChildren() do
+		if child.Name == name and child:IsA("BasePart") then
+			with(child)
+		end
+	end
+end
+
+-- Where and how big a part was built, kept on the part the first time it is asked.
+local function builtAs(part: BasePart): (CFrame, Vector3)
+	local frame, size = part:GetAttribute("BuiltFrame"), part:GetAttribute("BuiltSize")
+	if typeof(frame) == "CFrame" and typeof(size) == "Vector3" then
+		return frame, size
+	end
+	part:SetAttribute("BuiltFrame", part.CFrame)
+	part:SetAttribute("BuiltSize", part.Size)
+	return part.CFrame, part.Size
+end
+
+-- A flame of a bowl: 0 is out, 1 burns; it flickers a little while it burns.
+local function burn(folder: Folder, name: string, much: number)
+	local flicker = if much > 0 then 0.92 + 0.08 * math.sin(os.clock() * 9 + #name) else 1
+	each(folder, name, function(part)
+		local _, size = builtAs(part)
+		part.Transparency = 1 - much * 0.85
+		part.Size = size * math.max(0.05, much) * flicker
+		local light = part:FindFirstChildWhichIsA("PointLight")
+		if light then
+			light.Brightness = much * 2.4
+		end
+	end)
+	each(folder, name .. "Core", function(part)
+		local _, size = builtAs(part)
+		part.Transparency = 1 - much
+		part.Size = size * math.max(0.05, much) * flicker
+	end)
+end
+
+local shows: { [string]: Show } = {}
+
+-- The bowl of a step burns once that step is done; the one ahead smoulders while the golem runs to it.
+function shows.FrostcrownBeacons(folder: Folder, step: number, share: number, done: boolean)
+	for number = 1, 4 do
+		local much = if done or (step > number) then 1 elseif step == number and number > 1 then share * 0.3 else 0
+		burn(folder, `Flame{number}`, much)
+		each(folder, `Ash{number}`, function(part)
+			part.Color = if much >= 1 then FIRE else rgb(70, 62, 66)
+			part.Material = if much >= 1 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		end)
+	end
+end
+
+-- Snow slides down and away from the shaft with every stomp; what the frost loosened lies behind it.
+function shows.FrostcrownShake(folder: Folder, step: number, share: number, done: boolean)
+	for number = 1, 2 do
+		local off = if done or step > number then 1 elseif step == number then share else 0
+		each(folder, `Snow{number}`, function(part)
+			local frame, size = builtAs(part)
+			part.CFrame = frame * CFrame.new(0, -off * size.Y * 0.5, -off * 9)
+			part.Size = Vector3.new(size.X * (1 + off * 0.2), size.Y * (1 - off * 0.8), size.Z * (1 + off * 0.25))
+			part.Transparency = if off >= 1 then 1 else 0
+		end)
+	end
+end
+
+-- The ember leaves the pit with the golem; held to the hut, the ice melts, the windows go warm and the chimney smokes.
+function shows.FrostcrownEmber(folder: Folder, step: number, share: number, done: boolean)
+	local thaw = if done then 1 elseif step == 3 then share else 0
+	each(folder, "PitEmber", function(part)
+		part.Transparency = if step >= 2 then 1 else 0
+	end)
+	each(folder, "Ice", function(part)
+		local frame, size = builtAs(part)
+		part.Size = size * (1 - thaw * 0.6)
+		part.CFrame = frame * CFrame.new(0, -thaw * size.Y * 0.3, 0)
+		part.Transparency = if thaw >= 1 then 1 else 0.35 + thaw * 0.5
+	end)
+	each(folder, "Window", function(part)
+		part.Color = COLD:Lerp(WARM, thaw)
+	end)
+	each(folder, "Smoke", function(part)
+		local frame = builtAs(part)
+		part.Transparency = if done then 0.25 else 1
+		part.CFrame = frame * CFrame.new(0, if done then math.sin(os.clock() * 0.8) * 1.5 else 0, 0)
+	end)
+	for _, item in folder:GetDescendants() do
+		if item:IsA("PointLight") and item.Name == "Warm" then
+			item.Brightness = thaw * 1.6
+		end
+	end
+end
+
+-- The cairn is laid course on course while the golem sits; when it stands, its rune wakes.
+function shows.FrostcrownSnowman(folder: Folder, step: number, share: number, done: boolean)
+	local laid = if done then 4 elseif step == 1 then share * 3.99 else 0
+	for order = 1, 4 do
+		each(folder, `Cairn{order}`, function(part)
+			local frame = builtAs(part)
+			local much = math.clamp(laid - (order - 1), 0, 1)
+			part.Transparency = if much > 0 then 0 else 1
+			part.CFrame = frame * CFrame.new(0, (1 - much) * (1 - much) * -3, 0)
+			if order == 4 then
+				part.Color = if done then RUNE else DULL_RUNE
+				part.Material = if done then Enum.Material.Neon else Enum.Material.Plaster
+			end
+		end)
+	end
+end
+
+-- A glowing coal for the hand of a golem of scale 1.
+local function ember(): Model
+	local model = Instance.new("Model")
+	model.Name = "Ember"
+	local core = Models.Place(model, "WorldFrostcrown", "Coal", CFrame.new())
+	core.CFrame = CFrame.new()
+	local shine = core:FindFirstChild("Glow")
+	for _, part in { core, shine } do
+		if part and part:IsA("BasePart") then
+			part.Anchored = false
+			part.Massless = true
+		end
+	end
+	if shine and shine:IsA("BasePart") then
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = core
+		weld.Part1 = shine
+		weld.Parent = shine
+	end
+	local light = Instance.new("PointLight")
+	light.Color = FIRE
+	light.Range = 14
+	light.Brightness = 1.5
+	light.Parent = core
+	model.PrimaryPart = core
+	return model
+end
+
+return {
+	Carries = { Ember = ember },
+	Shows = shows,
+}
