@@ -117,8 +117,8 @@ end
 
 -- Where a body of this scale arrives: beside the place on the side of its region's middle, in the same region (the next
 -- one may be shut), on dry and fairly level ground, clear of `others`, looking past the place (TravelConfig.Aside). `blocked`
--- says no to a place for reasons of its own. A spot where the camera would stand in `scenery` or in a hill is taken only if
--- there is no other. nil when there is no room at all.
+-- says no to a place for reasons of its own. Spots far above or below the place are the second choice, and the last are those
+-- where the camera or the golem's arms would be in `scenery` or in a hill. nil when there is no room at all.
 function TravelService.Spot(
 	id: string,
 	scale: number,
@@ -126,13 +126,20 @@ function TravelService.Spot(
 	blocked: ((at: Vector3, scale: number) -> boolean)?,
 	scenery: { ArrivalView.Box }?
 ): CFrame?
-	local hidden: CFrame? = nil
 	local place = Destinations.Places[id]
 	local region = RegionConfig.Regions[place.Region]
 	local center = place.Position
 	local inside = math.atan2(region.Z - center.Z, region.X - center.X)
+	local gaps = {}
 	for ring = 0, TravelConfig.Rings - 1 do
-		local out = place.Radius + TravelConfig.Gap * scale + ring * TravelConfig.RingStep
+		table.insert(gaps, TravelConfig.Gap * scale + ring * TravelConfig.RingStep)
+	end
+	for _, gap in TravelConfig.CloseGaps do
+		table.insert(gaps, gap * scale)
+	end
+	local far: CFrame?, hidden: CFrame? = nil, nil -- second and third choice
+	for _, gap in gaps do
+		local out = place.Radius + gap
 		for index = 0, TravelConfig.PlacesOnRing - 1 do
 			-- 0, 1, -1, 2, -2: the best side first
 			local turn = if index % 2 == 1 then (index + 1) / 2 else -index / 2
@@ -151,19 +158,29 @@ function TravelService.Spot(
 			end
 			local height = Land.HeightAt(x, z)
 			local at = Vector3.new(x, height + TravelConfig.Lift, z)
-			if height >= WorldConfig.WaterLevel + TravelConfig.DryAbove and not (blocked and blocked(at, scale)) then
-				local spot = lookPast(at, center, scale)
-				if
-					scenery == nil
-					or ArrivalView.IsClear(scenery, Land.HeightAt, at, spot.LookVector, center, scale)
-				then
-					return spot
-				end
+			if height < WorldConfig.WaterLevel + TravelConfig.DryAbove or (blocked and blocked(at, scale)) then
+				continue
+			end
+			local spot = lookPast(at, center, scale)
+			local isLevel = math.abs(height - center.Y) <= TravelConfig.LevelMost
+			if not isLevel and far then
+				continue
+			elseif
+				scenery
+				and not (
+					ArrivalView.HasRoom(scenery, Land.HeightAt, at, spot.LookVector, scale)
+					and ArrivalView.IsClear(scenery, Land.HeightAt, at, spot.LookVector, center, scale)
+				)
+			then
 				hidden = hidden or spot
+			elseif isLevel then
+				return spot
+			else
+				far = spot
 			end
 		end
 	end
-	return hidden
+	return far or hidden
 end
 
 -- The jump itself. True once the golem stands there.

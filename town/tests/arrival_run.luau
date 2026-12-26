@@ -31,6 +31,20 @@ check(not ArrivalView.Hits(box, zero, Vector3.new(20, 8, 0), 0), "goes over it")
 check(ArrivalView.Hits(box, zero, Vector3.new(20, 8, 0), 2), "goes over it, but too near")
 check(ArrivalView.Hits(box, Vector3.new(10, 0, 0), Vector3.new(10, 1, 0), 0), "is inside")
 
+-- Arms: a wall beside the golem is in the way, a bush at his feet is not, a hillside is
+local function flat(): number
+	return 0
+end
+local ahead = Vector3.new(0, 0, -1)
+local wall = { Frame = CFrame.new(30, 20, 0), Half = Vector3.new(5, 20, 20) }
+local bush = { Frame = CFrame.new(20, 3, 0), Half = Vector3.new(4, 3, 4) }
+check(not ArrivalView.HasRoom({ wall }, flat, zero, ahead, 10), "the wall is in his arm")
+check(ArrivalView.HasRoom({ wall }, flat, zero, ahead, 7), "a smaller golem has room beside it")
+check(ArrivalView.HasRoom({ bush }, flat, zero, ahead, 10), "a bush may stand at his feet")
+check(not ArrivalView.HasRoom({}, function(x: number): number
+	return math.max(0, x)
+end, zero, ahead, 10), "a hillside is in his arm")
+
 -- A camera in a tree and one in a hill are found: without the scenery, some spots are bad
 local moved, count = 0, 0
 for id, place in Destinations.Places do
@@ -43,6 +57,14 @@ for id, place in Destinations.Places do
 		for index = 1, 3 do
 			local spot = TravelService.Spot(id, scale, others, nil, scenery)
 			check(spot, `{id}: no room for golem {index} at size {scale}`)
+			check(
+				ArrivalView.HasRoom(scenery, Land.HeightAt, spot.Position, spot.LookVector, scale),
+				`{id}: golem {index} of size {scale} has an arm in something`
+			)
+			check(
+				index > 1 or math.abs(spot.Position.Y - place.Position.Y) <= TravelConfig.LevelMost + 2,
+				`{id}: the first golem of size {scale} is far above or below the place`
+			)
 			check(sees(spot), `{id}: the camera of golem {index} is blocked at size {scale}`)
 			table.insert(others, { X = spot.X, Z = spot.Z, Scale = scale })
 			count += 1

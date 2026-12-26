@@ -2,6 +2,7 @@
 -- The first look after a journey from the map: where the camera stands, for CameraController, and whether anything of the
 -- scenery is in its way, for TravelService, which looks for a spot where nothing is. Scenery cannot be found with rays or
 -- overlaps (CanQuery is off, Shared/Models), so it is compared as boxes. Studs. Pure but for `List`.
+local TravelConfig = require(script.Parent.Config.TravelConfig)
 local UiConfig = require(script.Parent.Config.UiConfig)
 
 export type Box = { Frame: CFrame, Half: Vector3 }
@@ -119,6 +120,34 @@ function ArrivalView.IsClear(
 		local near = head + back * scale -- what touches the golem's own body does not hide it
 		for _, box in boxes do
 			if ArrivalView.Hits(box, near, eye, UiConfig.ArriveRoom) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- Whether a golem of this scale has room for his arms at `at` on the ground: no cliff, trunk or hillside reaches into them.
+function ArrivalView.HasRoom(
+	boxes: { Box },
+	heightAt: (x: number, z: number) -> number,
+	at: Vector3,
+	facing: Vector3,
+	scale: number
+): boolean
+	local arms = TravelConfig.Arms
+	local side = Vector3.new(-facing.Z, 0, facing.X)
+	for _, hand in { -1, 1 } do
+		local out = at + side * hand * (arms.Half + arms.Room) * scale
+		if heightAt(out.X, out.Z) > at.Y + (arms.Heights[1] - arms.Room) * scale then
+			return false
+		end
+	end
+	for _, height in arms.Heights do
+		local middle = at + Vector3.new(0, height * scale, 0)
+		local left, right = middle - side * arms.Half * scale, middle + side * arms.Half * scale
+		for _, box in boxes do
+			if ArrivalView.Hits(box, left, right, arms.Room * scale) then
 				return false
 			end
 		end

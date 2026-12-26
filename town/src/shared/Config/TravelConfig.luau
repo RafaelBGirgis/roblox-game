@@ -13,6 +13,12 @@ local TravelConfig = {
 	BodyShare = 1.1,
 	Room = 4,
 	Rings = 10, -- circles of spots around a place, one behind the other: so many reach the shore from inside the big lake
+	-- If all of them lie far above or below the place, it can't be seen from there (a seat on a summit). Then these are tried,
+	-- in place of Gap, where the golem may hide a part of it
+	CloseGaps = { 3, 2, 1.3 },
+	LevelMost = 60, -- studs up or down that still count as beside the place
+	-- What keeps out of cliffs: from fist to fist and from shoulder to shoulder, for each unit of scale. Low things may touch it
+	Arms = { Half = 2.2, Heights = { 1.9, 3.6 }, Room = 1 },
 	RingStep = 30,
 	PlacesOnRing = 16,
 	DryAbove = 1.5, -- over the water's surface

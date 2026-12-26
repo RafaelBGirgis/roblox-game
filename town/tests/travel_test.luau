@@ -406,7 +406,13 @@ return function(h)
 					local behind = h.load("Config/UiConfig").WalkDistance * scale
 					local px, pz = stone.Position.X - at.X + fx * behind, stone.Position.Z - at.Z + fz * behind
 					local aside = math.deg(math.atan2(pz * fx - px * fz, px * fx + pz * fz))
-					check(math.abs(aside - Config.Aside) < 1, `{id}: {aside} degrees beside the golem at {scale}`)
+					-- On a summit he stands nearer (CloseGaps), and the place may be a little less far to the side
+					local close = flat(at, stone.Position) < stone.Radius + Config.Gap * scale - 1
+					local least = if close then 20 else Config.Aside - 1
+					check(
+						aside > least and aside < Config.Aside + 1,
+						`{id}: {aside} degrees beside the golem at {scale}`
+					)
 					check(Land.RegionAt(at.X, at.Z) == stone.Region, `{id}: in another region at {scale}`)
 					check(at.Y > World.WaterLevel, `{id}: in the water at {scale}`)
 					check(flat(at, stone.Position) >= stone.Radius + scale * 0.9, `{id}: too close at {scale}`)
