@@ -174,6 +174,8 @@ local Pieces: { [string]: Piece } = {
 
 return table.freeze({
 	Pieces = table.freeze(Pieces),
+	-- From these levels on a hero begins to glow; with a piece in every slot as well they are a legend (Gear.Rank)
+	Ranks = table.freeze({ Known = 10, Great = 20 }),
 	Slots = table.freeze({ "Weapon", "Armour", "Rune" } :: { Slot }),
 	-- How often a piece has to be found for each grade
 	Grades = table.freeze({ 1, 2, 4, 7, 11 }),

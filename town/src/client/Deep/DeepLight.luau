@@ -9,6 +9,9 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 
 local BLACK = Color3.new(0, 0, 0)
 local LANTERN = "DeepLantern"
+-- Walls of plain fog round the camera: over the rim of the mine one would see the sky of the world above
+local FAR, THICK, FOLLOWS = 700, 4, 100
+local SIDES = { Vector3.xAxis, -Vector3.xAxis, Vector3.yAxis, -Vector3.yAxis, Vector3.zAxis, -Vector3.zAxis }
 
 local DeepLight = {}
 
@@ -17,6 +20,8 @@ local wanted: { [string]: any }? = nil
 local wrote: { [string]: any } = {} -- as Lighting gave it back: it keeps fewer digits
 local before: { [string]: any } = {}
 local air: Atmosphere? = nil
+local dark: { BasePart } = {}
+local darkAt: Vector3? = nil
 
 function DeepLight.Enter(level: number)
 	local look: any = if level > 0 then DeepConfig.Levels[level] else DeepConfig.Camp
@@ -35,6 +40,7 @@ function DeepLight.Enter(level: number)
 		FogStart = look.Sight * 0.2,
 		FogEnd = look.Sight,
 	}
+	darkAt = nil
 	table.clear(wrote)
 end
 
@@ -43,6 +49,11 @@ function DeepLight.Leave()
 		return
 	end
 	wanted = nil
+	for _, side in dark do
+		side:Destroy()
+	end
+	table.clear(dark)
+	darkAt = nil
 	for name, value in before do
 		lighting[name] = value
 	end
@@ -79,6 +90,34 @@ local function carryLantern(host: Model?)
 	end
 end
 
+local function shutOut(fog: Color3)
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return
+	end
+	local at = camera.CFrame.Position
+	if #dark == 0 then
+		for index in SIDES do
+			local side = Instance.new("Part")
+			side.Name = "DeepDark"
+			side.Size = Vector3.new(FAR * 2, FAR * 2, THICK)
+			side.Material = Enum.Material.SmoothPlastic
+			side.Anchored, side.CastShadow = true, false
+			side.CanCollide, side.CanQuery, side.CanTouch = false, false, false
+			dark[index] = side
+		end
+	end
+	if darkAt == nil or (at - darkAt).Magnitude > FOLLOWS then
+		darkAt = at
+		for index, way in SIDES do
+			local up = if way.Y ~= 0 then Vector3.xAxis else Vector3.yAxis
+			dark[index].Color = fog
+			dark[index].CFrame = CFrame.lookAt(at + way * FAR, at, up)
+			dark[index].Parent = workspace
+		end
+	end
+end
+
 -- Every frame, also for a moment after leaving: it takes the lantern away.
 function DeepLight.Step(host: Model?)
 	carryLantern(host)
@@ -96,6 +135,7 @@ function DeepLight.Step(host: Model?)
 			wrote[name] = lighting[name]
 		end
 	end
+	shutOut(wanted.FogColor)
 	-- Fog does not show while there is an Atmosphere
 	local sky = Lighting:FindFirstChildOfClass("Atmosphere")
 	if sky then

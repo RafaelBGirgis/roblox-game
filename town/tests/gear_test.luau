@@ -151,4 +151,14 @@ return function(h)
 		expect(back.Gear).toEqual({ RootTusk = 1 })
 		expect(back.Worn).toEqual({ Ember = { Weapon = "RootTusk" } })
 	end)
+
+	test("a hero becomes a legend at level 20 with something in every slot", function()
+		local state = { Gear = {}, Worn = {}, Expeditions = {} }
+		expect(Gear.Rank(state, "Clay", 9)).toBe(0)
+		expect(Gear.Rank(state, "Clay", 10)).toBe(1)
+		expect(Gear.Rank(state, "Clay", 20)).toBe(2)
+		state.Worn.Clay = { Weapon = "a", Armour = "b", Rune = "c" }
+		expect(Gear.Rank(state, "Clay", 19)).toBe(1)
+		expect(Gear.Rank(state, "Clay", 35)).toBe(3)
+	end)
 end

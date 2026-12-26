@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
+local Feel = require(Shared.Config.Deep.Feel)
 
 local AreaTypes = require(script.Parent.Areas.AreaTypes)
 local DeepAreas = require(script.Parent.DeepAreas)
@@ -19,6 +20,8 @@ local BAR_SECONDS = 4
 local FALL_SECONDS = 0.75
 local PARK = CFrame.new(0, 9000, 0)
 local WHITE = Color3.new(1, 1, 1)
+local HOT = Color3.fromRGB(255, 96, 40) -- it glows up before it strikes
+local HEATS = 4 -- so many steps of that
 local MOST_SPARE = 4 -- of each kind, kept for the next one
 
 type Body = {
@@ -59,7 +62,11 @@ type Shown = {
 	AttackAt: number, -- when it was announced
 	AttackFor: number,
 	HitAt: number,
-	Flashing: boolean,
+	HitWay: Vector3, -- the last blow of a hero, flat
+	HitBig: boolean,
+	StopUntil: number,
+	Tint: number, -- how it is painted now: -1 is white, else steps of heat
+	Furious: boolean,
 	Blink: number,
 	Phase: number,
 	Faded: number, -- 0..1
@@ -117,9 +124,14 @@ local function takeBody(look: string): Body
 	return body
 end
 
-local function paint(body: Body, white: boolean)
+-- `tint`: -1 white, 0 its own colours, up to HEATS as hot as just before a blow
+local function paint(body: Body, tint: number)
 	for index, part in body.Parts do
-		part.Color = if white then body.Colors[index]:Lerp(WHITE, 0.75) else body.Colors[index]
+		local own = body.Colors[index]
+		part.Color = if tint < 0
+			then own:Lerp(WHITE, 0.8)
+			elseif tint > 0 then own:Lerp(HOT, tint / HEATS * 0.62)
+			else own
 	end
 end
 
@@ -145,7 +157,7 @@ local function giveBody(look: string, body: Body)
 		end
 		return
 	end
-	paint(body, false)
+	paint(body, 0)
 	for _, part in body.Parts do
 		part.CFrame = PARK
 	end
@@ -204,6 +216,7 @@ local function wear(mob: Shown, look: string)
 		giveBody(mob.Look, mob.Body)
 		mob.Look = look
 		mob.Body = takeBody(look)
+		mob.Tint = 0
 	end
 end
 
@@ -237,7 +250,11 @@ local function add(id: number, kind: string, x: number, z: number, angle: number
 		AttackAt = 0,
 		AttackFor = 1,
 		HitAt = -math.huge,
-		Flashing = false,
+		HitWay = Vector3.zero,
+		HitBig = false,
+		StopUntil = 0,
+		Tint = 0,
+		Furious = false,
 		Blink = now + random:NextNumber(1, 5),
 		Phase = random:NextNumber(0, 6),
 		Faded = 0,
@@ -306,18 +323,22 @@ end
 
 local function fallApart(mob: Shown, now: number)
 	local body = mob.Body
+	local push = Feel.Fall.Push
 	local start: { CFrame }, speeds: { Vector3 }, spins: { Vector3 } = {}, {}, {}
 	local middle = DeepPlace.ToWorld(level, mob.X, mob.Z) + Vector3.new(0, DeepConfig.Mobs[mob.Kind].Height * 0.3, 0)
 	for index, part in body.Parts do
 		start[index] = part.CFrame
 		local out = start[index].Position - middle
 		local way = Vector3.new(out.X, 0, out.Z) + random:NextUnitVector() * 2
-		speeds[index] = way.Unit * random:NextNumber(12, 34) + Vector3.new(0, random:NextNumber(22, 46), 0)
+		speeds[index] = way.Unit * random:NextNumber(10, 28)
+			+ Vector3.new(0, random:NextNumber(22, 46), 0)
+			-- The way of the blow that finished it
+			+ mob.HitWay * random:NextNumber(push[1], push[2]) * (if mob.HitBig then 1.35 else 0.8)
 		spins[index] = random:NextUnitVector() * random:NextNumber(4, 11)
 	end
 	shown[mob.Id] = nil
 	dropBar(mob)
-	paint(body, false)
+	paint(body, 0)
 	table.insert(falling, {
 		Look = mob.Look,
 		Body = body,
@@ -354,8 +375,13 @@ function DeepMobs.Event(number: number, event: DeepSim.Event)
 			mob.Born = now
 			mob.BornFor = event.Seconds or 0.5
 		end
+	elseif event.Kind == "Fury" then
+		mob.State = "Rise"
+		mob.Attack = nil
+		mob.Furious = true
 	elseif event.Kind == "Slept" then
 		mob.State = "Sleep"
+		mob.Furious = false
 		mob.Attack = nil
 	elseif event.Kind == "Mark" then
 		if DeepAreas.Like(event.Name or "") ~= "Rocks" then
@@ -396,12 +422,63 @@ function DeepMobs.Nearest(from: Vector3, reach: number): (number?, number)
 	return best, nearest
 end
 
+-- A hero's own blow met it, coming `way` (flat, of length 1). Before the event is over, so that it falls that way too.
+function DeepMobs.Struck(id: number, way: Vector3, big: boolean)
+	local mob = shown[id % 65536]
+	if mob then
+		mob.HitWay, mob.HitBig = way, big
+		mob.StopUntil = os.clock() + (if big then Feel.Stop.Big else Feel.Stop.Small)
+	end
+end
+
+-- Where those stand that are this near.
+function DeepMobs.Near(at: Vector3, within: number): { Vector3 }
+	local places: { Vector3 } = {}
+	for _, mob in shown do
+		local foot = DeepPlace.ToWorld(level, mob.X, mob.Z)
+		if mob.State ~= "Hide" and mob.State ~= "Sleep" and (foot - at).Magnitude <= within then
+			table.insert(places, foot)
+		end
+	end
+	return places
+end
+
 function DeepMobs.PlaceOf(id: number): Vector3?
 	local mob = shown[id % 65536]
 	if mob == nil then
 		return nil
 	end
 	return DeepPlace.ToWorld(level, mob.X, mob.Z) + Vector3.new(0, DeepConfig.Mobs[mob.Kind].Height * 0.5, 0)
+end
+
+-- Which way the creatures are that are awake near a place: from there to the middle of them all. nil when there are none.
+function DeepMobs.Crowd(from: Vector3, within: number): Vector3?
+	local sum, count = Vector3.zero, 0
+	for _, mob in shown do
+		if mob.State ~= "Hide" and mob.State ~= "Sleep" and mob.State ~= "Under" then
+			local off = DeepPlace.ToWorld(level, mob.X, mob.Z) - from
+			if off.Magnitude < within then
+				sum += off
+				count += 1
+			end
+		end
+	end
+	return if count > 0 then sum / count else nil
+end
+
+-- Where the guardian is that is awake, the nearest one if there are two.
+function DeepMobs.Guardian(from: Vector3): Vector3?
+	local best: Vector3?, nearest = nil, math.huge
+	for _, mob in shown do
+		if DeepConfig.Mobs[mob.Kind].Boss and mob.State ~= "Sleep" then
+			local at = DeepPlace.ToWorld(level, mob.X, mob.Z)
+			local far = (at - from).Magnitude
+			if far < nearest then
+				best, nearest = at, far
+			end
+		end
+	end
+	return best
 end
 
 -- Name and health of the boss, while it is awake.
@@ -474,6 +551,11 @@ local function strike(pose: Pose, look: string, t: number, after: number)
 	end
 end
 
+-- How much a blow still shows, 1..0. While it is stopped it stays at the full of it.
+local function reeling(mob: Shown, now: number): number
+	return math.clamp(1 - (now - math.max(mob.HitAt, mob.StopUntil)) / Feel.Reel.Seconds, 0, 1)
+end
+
 local function usualPose(mob: Shown, now: number): Pose
 	local pose: Pose = { Lift = 0, Back = 0, Pitch = 0, Roll = 0, Tall = 1, Turns = {} }
 	local config = DeepConfig.Mobs[mob.Kind]
@@ -517,10 +599,16 @@ local function usualPose(mob: Shown, now: number): Pose
 	if mob.State == "Under" then
 		pose.Lift -= config.Height * 0.82 -- only its back shows
 	end
-	local hit = 1 - (now - mob.HitAt) / 0.22
+	local hit = reeling(mob, now)
 	if hit > 0 then
-		pose.Tall -= 0.16 * hit
-		pose.Back += 1.6 * hit
+		pose.Tall -= Feel.Reel.Squeeze * hit * (if mob.HitBig then 1.3 else 0.8)
+		pose.Roll += math.sin(now * 40) * 5 * hit
+	end
+	if mob.Furious and mob.State == "Rise" then
+		-- It rears up and shakes
+		pose.Tall += 0.14 + math.sin(now * 34) * 0.03
+		pose.Roll += math.sin(now * 27) * 3
+		pose.Turns.Head = tilt(26)
 	end
 	local out = (now - mob.Born) / mob.BornFor
 	if out < 1 then
@@ -569,6 +657,10 @@ end
 
 local function draw(mob: Shown, now: number)
 	local foot = DeepPlace.ToWorld(level, mob.X, mob.Z)
+	if mob.HitWay ~= Vector3.zero then
+		local give = reeling(mob, now) * (if mob.HitBig then Feel.Reel.Big else Feel.Reel.Small)
+		foot += mob.HitWay * give * (if DeepConfig.Mobs[mob.Kind].Boss then 0.45 else 1)
+	end
 	local base = DeepModels.Facing(foot, math.cos(mob.Angle), math.sin(mob.Angle))
 	local body = mob.Body
 	if mob.Look == "Hidden" then
@@ -585,10 +677,17 @@ local function draw(mob: Shown, now: number)
 		end
 		return
 	end
-	local flash = now - mob.HitAt < FLASH
-	if flash ~= mob.Flashing then
-		mob.Flashing = flash
-		paint(body, flash)
+	local tint = 0
+	if now - mob.HitAt < FLASH or now < mob.StopUntil then
+		tint = -1
+	elseif mob.Attack and now < mob.AttackAt + mob.AttackFor then
+		tint = math.floor((now - mob.AttackAt) / mob.AttackFor * HEATS + 0.5)
+	elseif mob.Furious then
+		tint = 1
+	end
+	if tint ~= mob.Tint then
+		mob.Tint = tint
+		paint(body, tint)
 	end
 	local pose = poseOf(mob, now)
 	base = base * CFrame.new(0, pose.Lift, pose.Back) * CFrame.Angles(math.rad(pose.Pitch), 0, math.rad(pose.Roll))

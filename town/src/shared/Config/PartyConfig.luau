@@ -248,7 +248,9 @@ return table.freeze({
 	FightReach = 70, -- further from the hero nobody goes
 	LostAt = 170, -- or behind walls for LostSeconds: they come running out of the dark beside the hero
 	LostSeconds = 4,
-	Rows = { 13, 11 }, -- studs between those behind the hero, across and along
+	-- They walk in files on both sides of the hero: how far out, how far apart, and how far ahead the first ones are
+	Files = table.freeze({ Across = { 13, 23 }, Along = 11, Ahead = 5 }),
+	Round = table.freeze({ 65, 110, 150 }), -- degrees from the hero's side at which they stand round a creature
 	MorePerMate = 0.1, -- creatures more at a time, for each of the party
 	MovesPerSecond = 10,
 })

@@ -50,7 +50,6 @@ local Rules = {
 	BodyRadius = 5,
 	-- With a wall behind it the camera comes right up to the hero's back: nearer than From the body fades, so that
 	-- the way ahead stays in sight
-	BodyFade = { From = 16, To = 7, Most = 0.8 },
 
 	Hit = { Reach = 15, Angle = 75, Cooldown = 0.42, Most = 3, Knock = 9, Stun = 0.35 },
 	-- Every third blow in a row is a big one
@@ -245,6 +244,7 @@ local Boss = {
 	PerHelper = 0.6, -- more health for each golem beyond the first
 	Angry = 0.5, -- below this share of its health it is faster and calls gnawlings
 	AngryPause = 0.65,
+	FurySeconds = 1.8, -- it rears up when that begins, and nothing reaches it meanwhile
 	PatienceSeconds = 2.5, -- to get close enough for the attack whose turn it is
 	CallSeconds = 16,
 	Calls = 3,
@@ -289,6 +289,7 @@ for number, area in AREAS do
 end
 for _, config in Mobs do
 	learn(config.Bursts)
+	learn(if config.Fury then config.Fury.Attack else nil)
 	for _, attack in config.Attacks do
 		learn(attack)
 	end

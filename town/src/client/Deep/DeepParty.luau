@@ -276,6 +276,18 @@ local function nearest(id: number, x: number, z: number): number?
 	return best
 end
 
+-- Where those of them stand who are this near.
+function DeepParty.Near(at: Vector3, within: number): { Vector3 }
+	local places: { Vector3 } = {}
+	for _, mate in shown do
+		local foot = DeepPlace.ToWorld(level, mate.X, mate.Z)
+		if (foot - at).Magnitude <= within then
+			table.insert(places, foot)
+		end
+	end
+	return places
+end
+
 -- Tell it every event of the level; it picks what it knows.
 function DeepParty.Event(event: DeepSim.Event)
 	if (event.Kind ~= "MateHurt" and event.Kind ~= "MateDown") or event.Mate == nil then
