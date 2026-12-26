@@ -2754,6 +2754,7 @@ function Draw.paint(state: State, time: number)
 	local still = GuiService.ReducedMotionEnabled
 	local at = pointer
 	local handAt: Vector2?, pressed = nil, false
+	local handWay: any = nil
 	local hintAt: Vector2? = nil
 	-- What waits to be dug is chalk on the rock itself (City/CityRenderer, by way of StageController.Patch): no dots for it
 	if tool == "Dig" and not Act.isFree() then
@@ -2781,6 +2782,14 @@ function Draw.paint(state: State, time: number)
 			local before, after =
 				middleOf(cells[math.floor(index)]), middleOf(cells[math.min(#cells, math.floor(index) + 1)])
 			handAt = if before and after then before:Lerp(after, index % 1) else nil
+			local points = {}
+			for _, cell in cells do
+				local point = middleOf(cell)
+				if point then
+					table.insert(points, point)
+				end
+			end
+			handWay = if #points > 0 then marks.HandWay(points) else nil
 		end
 	end
 	local teaches = hintAt ~= nil and tool == "Dig" and CityLand.IsLearning(state)
@@ -2802,7 +2811,13 @@ function Draw.paint(state: State, time: number)
 	marks.SetHand(handAt, pressed)
 	if teaches then
 		local lift = if still then 0 else math.sin(time * 5) * 4
-		marks.SetHint("These are your caves. Drag over the rock, and your people dig!", hintAt, lift, card)
+		marks.SetHint(
+			"These are your caves. Drag over the rock, and your people dig!",
+			hintAt,
+			lift,
+			card,
+			if handAt then handWay else nil
+		)
 	else
 		marks.SetHint(nil, nil, 0)
 	end
