@@ -2,6 +2,8 @@
 -- What the heroes of a town have found in the mine and what they wear (DEEP.md, "Gear"). Pure functions on KingdomState:
 -- `Gear` counts how often each piece was found, `Worn` says who wears it. There is one of each piece, so only one hero can.
 local Shared = script.Parent.Parent
+local Endless = require(script.Parent.Endless)
+local EndlessConfig = require(Shared.Config.Deep.Endless)
 local GearConfig = require(Shared.Config.GearConfig)
 local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -75,7 +77,7 @@ function Gear.WornBy(state: KingdomState, id: string): string?
 	return nil
 end
 
--- What a hero gives their party: their own gift with everything they wear.
+-- What a hero gives their party: their own gift with everything they wear, and the marks of the endless depths.
 function Gear.GiftOf(state: KingdomState, hero: string): Gift
 	local sum = table.clone(PartyConfig.Heroes[hero].Gift) :: { [string]: number }
 	local worn: { [string]: string } = (state.Worn or {})[hero] or {}
@@ -83,6 +85,10 @@ function Gear.GiftOf(state: KingdomState, hero: string): Gift
 		for key, share in Gear.PieceGift(id, Gear.Grade(state, id)) :: { [string]: number } do
 			sum[key] = (sum[key] or 0) + share
 		end
+	end
+	local marks = Endless.Marks(state.Totals.Depth or 0)
+	for key, share in if marks > 0 then EndlessConfig.Mark :: { [string]: number } else {} do
+		sum[key] = (sum[key] or 0) + share * marks
 	end
 	for key, most in GearConfig.Most :: { [string]: number } do
 		if sum[key] then

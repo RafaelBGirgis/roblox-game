@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Endless = require(Shared.Config.Deep.Endless)
 local MeshKit = require(Shared.MeshKit)
 
 local DeepModels = require(script.Parent.Parent.DeepModels)
@@ -16,6 +17,7 @@ local box, egg, drum, rad, shade = DeepModels.Box, DeepModels.Egg, DeepModels.Dr
 local mesh = DeepModels.Mesh
 
 local GUARD, TRAP = Color3.fromRGB(255, 96, 60), Color3.fromRGB(255, 190, 74)
+local SEAL = Color3.fromRGB(255, 84, 132)
 local GOLD = Color3.fromRGB(255, 214, 120)
 
 -- A stroke of a rune on a front that looks to -Z.
@@ -109,6 +111,19 @@ local Sites: { [string]: Make } = {
 		return list
 	end,
 }
+
+-- A seal of the endless depths: a tall stone between three small ones, dark and sunken once it is broken
+Sites[Endless.Seal] = function(rock: Color3, _glow: Color3, used: boolean, quality: Quality): { Piece }
+	local list: { Piece } = {}
+	local glow = if used then nil else SEAL
+	plate(list, rock, 1.3)
+	stele(list, CFrame.new(0, if used then -8 else 0.4, 0) * rad(if used then 14 else 0, 0, 0), 0.85, rock, glow)
+	for index = 1, if quality == "Low" then 0 else 3 do
+		local turn = CFrame.Angles(0, index / 3 * math.pi * 2, 0)
+		stele(list, turn * CFrame.new(0, -0.6, -10) * rad(if used then 20 else -6, 0, 0), 0.32, rock, glow)
+	end
+	return list
+end
 
 local Rooms = {
 	Meshes = { "RoomCoffer", "RoomLid", "RoomStele", "RoomPlate" },

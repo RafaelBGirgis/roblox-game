@@ -617,8 +617,7 @@ end
 
 local function poseOf(mob: Shown, now: number): Pose
 	local pose = usualPose(mob, now)
-	local area = DeepAreas.Of(level)
-	local own = if area and area.Poses then area.Poses[mob.Kind] else nil
+	local own = DeepAreas.PoseOf(mob.Kind)
 	if own then
 		local age = now - mob.AttackAt
 		local info: AreaTypes.PoseInfo = {

@@ -4,6 +4,7 @@
 -- `Led` while its player is with it: then it has no clock, and Parties.Return ends it. Nobody dies: the hurt rest at home.
 local Shared = script.Parent.Parent
 local DeepConfig = require(Shared.Config.DeepConfig)
+local Endless = require(script.Parent.Endless)
 local ExpeditionConfig = require(Shared.Config.ExpeditionConfig)
 local Gear = require(script.Parent.Gear)
 local GolemConfig = require(Shared.Config.GolemConfig)
@@ -162,13 +163,17 @@ end
 
 -- 1 is ready for the level; less is a risk.
 function Parties.Ready(state: KingdomState, level: number, hero: string, crew: Crew): number
-	return Parties.Strength(state, hero, crew) / PartyConfig.Depths[level].Need
+	return Parties.Strength(state, hero, crew) / Endless.Need(level)
 end
 
 -- Whether they can set out: as a party of their own, or with their player.
 function Parties.CanGo(state: KingdomState, level: number, hero: string, crew: Crew): (boolean, string?)
-	if PartyConfig.Depths[level] == nil or DeepConfig.Levels[level] == nil then
+	if DeepConfig.Levels[level] == nil then
 		return false, "Nobody knows that level."
+	elseif Endless.IsFloor(level) then
+		if not Endless.MayStart(state.Totals.Depth or 0, level) then
+			return false, "Nobody can start on that floor yet."
+		end
 	elseif level > math.max(1, state.Totals.Deepest) then
 		return false, `Lead a party to the shaft on level {level - 1} first.`
 	end
@@ -260,6 +265,8 @@ end
 function Parties.Send(state: KingdomState, level: number, hero: string, crew: Crew, seconds: number): (boolean, string?)
 	if table.find(ExpeditionConfig.Seconds, seconds) == nil then
 		return false, "Pick how long they stay out."
+	elseif Endless.IsFloor(level) then
+		return false, "Nobody goes this deep without you."
 	end
 	local can, reason = Parties.CanGo(state, level, hero, crew)
 	if not can then

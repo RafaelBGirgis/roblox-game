@@ -12,6 +12,8 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
 local Feel = require(Shared.Config.Deep.Feel)
+local Endless = require(Shared.Sim.Endless)
+local EndlessConfig = require(Shared.Config.Deep.Endless)
 local Gear = require(Shared.Sim.Gear)
 local GearConfig = require(Shared.Config.GearConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
@@ -50,6 +52,15 @@ local DeepController = {
 
 local RULES = DeepConfig.Rules
 local CAMP = DeepConfig.Camp
+local LAST = #DeepConfig.Levels -- the endless depths are below it
+-- What opens the shaft of a floor down there, as it stands on the screen while there is still some of it to do
+local GOALS: { [string]: string } = {
+	Hunt = "Beat creatures",
+	Dig = "Break veins of ore",
+	Seals = "Break the rune seals",
+	Waves = "Open the guarded coffer",
+	Guardian = "Beat the guardian",
+}
 local WAIT_SECONDS = 2 -- for the server's answer to a wish to go somewhere
 
 type Place = DeepView.Place
@@ -278,11 +289,35 @@ end
 
 -- The guardian who bars the shaft of a level, or nil when it is open to this golem.
 local function barredBy(now: DeepPlace.State, level: number): string?
-	local boss = if level > 0 and level < #DeepConfig.Levels then DeepConfig.Levels[level].Boss else nil
+	local boss = if level > 0 and level <= LAST then DeepConfig.Levels[level].Boss else nil
 	if boss == nil or now.Deepest > level or DeepSim.IsGateOpen(level, now.Finds, now.Power) then
 		return nil
 	end
 	return DeepConfig.Mobs[boss].Name
+end
+
+-- Whether the shaft of the level one stands on can be taken.
+local function shaftOpen(now: DeepPlace.State, level: number): boolean
+	local goal = now.Goal
+	return if goal then goal.Done >= goal.Need else barredBy(now, level) == nil
+end
+
+local function goalText(goal: DeepSim.Goal): string
+	local text = GOALS[goal.Kind] or ""
+	if goal.Kind == "Guardian" and goal.Need > 1 then
+		text = "Beat both guardians"
+	end
+	return if goal.Need > 1 then `{text}: {goal.Done} of {goal.Need}` else text
+end
+
+local function showGoal(goal: DeepSim.Goal?)
+	if goal == nil then
+		view.Goal(nil)
+	elseif goal.Done >= goal.Need then
+		view.Goal("The shaft is open", 1)
+	else
+		view.Goal(goalText(goal), goal.Done / goal.Need)
+	end
 end
 
 local function use(place: Place)
@@ -302,8 +337,12 @@ local function use(place: Place)
 		view.OpenLift({
 			Current = level,
 			Deepest = now.Deepest,
-			CanGoDown = now.Lift == "Shaft" and barredBy(now, level) == nil,
-			Gate = if guardian
+			CanGoDown = now.Lift == "Shaft" and shaftOpen(now, level),
+			Floor = Endless.Start(now.Depth),
+			Gate = if guardian and now.Deepest >= LAST
+				then `Beat {guardian}.`
+				elseif
+					guardian
 				then `Beat {guardian}, or forge Skin + Fists to {DeepConfig.GateMight[now.Deepest]} (now {might}).`
 				else nil,
 		})
@@ -421,7 +460,10 @@ local function draw(new: DeepPlace.State, level: number)
 		DeepController.Changed:Fire(true)
 	end
 	local look = DeepConfig.Levels[level]
-	if look then
+	if look and new.Goal then
+		view.Banner(`Floor {level}: {look.Name}`, look.Text, 3.2)
+		bannerUntil = os.clock() + 3.2
+	elseif look then
 		view.Banner(look.Name, look.Text, 2.6)
 	elseif first then
 		view.Banner(CAMP.Name, "Safe and warm. The lift goes down.", 2.6)
@@ -451,13 +493,18 @@ local function onState(new: DeepPlace.State)
 		DeepParty.Rest(new.Party.Up)
 	end
 	local guardian = barredBy(new, level)
-	DeepWorld.SetShaft(guardian == nil)
+	DeepWorld.SetShaft(shaftOpen(new, level))
+	showGoal(new.Goal)
 	if guardian and new.Lift == "Shaft" and (before == nil or before.Lift ~= "Shaft") then
 		local need, have = DeepConfig.GateMight[level], DeepSim.Might(new.Power)
 		view.Notice(
-			`{guardian} bars this shaft. Beat it, or forge Thick Skin and Heavy Fists to {need} together. You have {have}.`,
+			if need == nil
+				then `{guardian} bars this shaft. Beat it, and the endless depths are open to you.`
+				else `{guardian} bars this shaft. Beat it, or forge Thick Skin and Heavy Fists to {need} together. You have {have}.`,
 			"Bad"
 		)
+	elseif not shaftOpen(new, level) and new.Lift == "Shaft" and (before == nil or before.Lift ~= "Shaft") then
+		view.Notice("This shaft is still barred. Look at the bar above for what opens it.", "Bad")
 	end
 	local stash = new.Stash
 	DeepWorld.SetStash(if stash and stash.Level == level then DeepPlace.ToWorld(level, stash.X, stash.Z) else nil)
@@ -534,6 +581,36 @@ local function onEvent(event: DeepSim.Event)
 		end
 	elseif kind == "StoresFull" then
 		view.Notice("The town's stores are full. The rest stays in your bag.", "Info")
+	elseif kind == "Goal" and state and state.Goal then
+		local goal = state.Goal
+		goal.Done = math.max(goal.Done, event.Amount or 0)
+		showGoal(goal)
+		if event.Left == 0 then
+			DeepWorld.SetShaft(true)
+			view.Banner("The shaft is open!", "Follow the blue mark further down.", 3)
+			bannerUntil = now + 3
+			playSound("BigCheer")
+		end
+	elseif kind == "Record" then
+		-- After the name of the floor
+		task.delay(3.4, function()
+			if number ~= nil then
+				view.Notice(`Floor {event.Amount or 0}: nobody of your town has been deeper!`, "Good")
+				playSound("Cheer")
+			end
+		end)
+	elseif kind == "Landmark" then
+		local more = math.floor(EndlessConfig.Mark.Health * (event.Amount or 1) * 100 + 0.5)
+		task.delay(6.8, function()
+			if number ~= nil then
+				view.Banner(
+					"A mark of the depths",
+					`In the mine your heroes have {more}% more health and force, for good. You can start from here now.`,
+					4
+				)
+				playSound("Secret")
+			end
+		end)
 	elseif kind == "Deeper" then
 		view.Banner("You found the shaft!", `Level {event.Amount or 0} is open now.`, 3)
 		if controllers.SoundController then
@@ -587,7 +664,12 @@ local function onEvent(event: DeepSim.Event)
 			playSound("Secret")
 			local boss = DeepConfig.Levels[event.Level].Boss
 			if boss and DeepConfig.Mobs[boss].Find == event.Amount and DeepConfig.Levels[event.Level + 1] then
-				view.Notice(`The shaft to level {event.Level + 1} is open.`, "Good")
+				view.Notice(
+					if event.Level == LAST
+						then "The last shaft is open. Nobody knows how deep it goes."
+						else `The shaft to level {event.Level + 1} is open.`,
+					"Good"
+				)
 			end
 		end
 	elseif kind == "Reward" and event.Level then
@@ -635,12 +717,24 @@ local function compass(from: Vector3): { DeepView.Mark }
 			table.insert(marks, { Name = name, Angle = angle, Far = far })
 		end
 	end
-	add("Lift", map.Entry.X, map.Entry.Z)
-	if map.Shaft then
-		add("Shaft", map.Shaft.X, map.Shaft.Z)
+	local shut = not shaftOpen(now, level)
+	if shut and now.Goal then
+		local kind = now.Goal.Kind
+		local site = if kind == "Seals"
+			then DeepWorld.NearestSite(EndlessConfig.Seal, from)
+			elseif kind == "Waves" then DeepWorld.NearestSite("RoomGuarded", from)
+			else nil
+		if site then
+			local angle, far = angleTo(from, site)
+			table.insert(marks, { Name = if kind == "Seals" then "Seal" else "Coffer", Angle = angle, Far = far })
+		end
 	end
-	if map.Arena and barredBy(now, level) then
+	if shut and map.Arena then
 		add("Guardian", map.Arena.X, map.Arena.Z)
+	end
+	add("Lift", map.Entry.X, map.Entry.Z)
+	if map.Shaft and not (shut and now.Goal) then
+		add("Shaft", map.Shaft.X, map.Shaft.Z)
 	end
 	if now.Stash and now.Stash.Level == level then
 		add("Stash", now.Stash.X, now.Stash.Z)

@@ -116,6 +116,10 @@ export type Air = {
 	Glow: number, -- LightEmission 0..1
 }
 
+-- What has to be done on a floor of the endless depths before its shaft opens: beat creatures, break veins, break the
+-- seals, beat the guards of the coffer, or beat every guardian
+export type GoalKind = "Hunt" | "Dig" | "Seals" | "Waves" | "Guardian"
+
 export type Level = {
 	Key: string, -- the name of its files in Config/Deep and client/Deep/Areas
 	Name: string,
@@ -144,6 +148,16 @@ export type Level = {
 	Finds: { Find }, -- three
 	Reward: { Name: string, Text: string, Stat: string, Share: number }, -- for all three: more of a DeepSim.Stats
 	Air: Air?,
+	-- Only on floors of the endless depths (Deep/Floors)
+	Area: number?, -- the level whose looks and gear it borrows
+	Sets: { number }?, -- all levels whose creatures live here
+	Shape: { Small: number, Large: number, Way: number, Loops: number }?, -- of its halls and ways, in cells
+	Goal: { Kind: GoalKind, Need: number }?,
+	Guardians: { string }?, -- all of them; Boss is the first
+	BossHealth: number?, -- of each, instead of their own
+	Loot: number?, -- times what is found
+	Crowd: number?, -- times the creatures that come at once
+	Haste: number?, -- times as fast danger rises
 }
 
 export type Area = {

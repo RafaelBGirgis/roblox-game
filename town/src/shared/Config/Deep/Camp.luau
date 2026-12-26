@@ -31,7 +31,7 @@ local Camp = {
 		"%s is open to you. They hit harder there. Forge your fists first.",
 		"%s already! Its rock is tough. A better pick breaks what yours cannot.",
 		"%s is far down. Ride a lift often, a full bag is no use if you fall.",
-		"%s is the bottom. Nobody has been deeper. Bring back its three finds!",
+		"%s is the last level with a name. Beat its guardian, and the shaft goes on down. Nobody has seen the end of it.",
 	},
 
 	Folk = {

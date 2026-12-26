@@ -17,6 +17,7 @@ local Carve = require(Shared.Carve)
 local CarveConfig = require(Shared.Config.CarveConfig)
 local CityConfig = require(Shared.Config.CityConfig)
 local DeepConfig = require(Shared.Config.DeepConfig)
+local EndlessConfig = require(Shared.Config.Deep.Endless)
 local Gear = require(Shared.Sim.Gear)
 local GearConfig = require(Shared.Config.GearConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
@@ -550,7 +551,7 @@ local function onParty(player: Player, level: unknown, hero: unknown, crew: unkn
 	local clean = Parties.Clean(crew)
 	if
 		clean == nil
-		or not Validate.Integer(level, 1, #PartyConfig.Depths)
+		or not Validate.Integer(level, 1, EndlessConfig.Most)
 		or not Validate.Key(hero, PartyConfig.Heroes :: any)
 		or not Validate.Integer(seconds, 0, LONGEST_EXPEDITION)
 	then
@@ -937,7 +938,13 @@ end
 -- What a golem did down there, see KingdomSim.CountDeep.
 function TownService:CountDeep(
 	player: Player,
-	counts: { Mined: number?, MobsBeaten: number?, Deepest: number?, Finds: number? }
+	counts: {
+		Mined: number?,
+		MobsBeaten: number?,
+		Deepest: number?,
+		Depth: number?,
+		Finds: number?,
+	}
 )
 	local state = towns[player]
 	if state then
@@ -955,6 +962,12 @@ end
 function TownService:GetDeepest(player: Player): number
 	local state = towns[player]
 	return math.clamp(if state then state.Totals.Deepest else 1, 1, #DeepConfig.Levels)
+end
+
+-- The deepest floor of the endless depths the player's golem has ever reached, 0 for none.
+function TownService:GetDepth(player: Player): number
+	local state = towns[player]
+	return if state then state.Totals.Depth or 0 else 0
 end
 
 -- The town of a player (UserId) as clients see it now, if there is one.
