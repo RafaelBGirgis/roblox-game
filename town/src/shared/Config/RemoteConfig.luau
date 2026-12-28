@@ -140,6 +140,29 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- To this player. (state: { Inside: boolean, Slot: number, Hero: string }): Slot is the stage's, for Inside.Origin;
 	-- Hero a key of InsideConfig.Heroes
 	InsideState = { Kind = "Event", Direction = "ToClient" },
+
+	-- War modes (WAR.md). Start a mode, or join the one that runs. (id: string, a key of ModeConfig)
+	ModeGo = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 4 },
+	ModeLeave = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 4 },
+	-- Something only this mode knows (kit.Ask). (action: string, up to three numbers or short strings)
+	ModeAsk = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- (order: "Move" | "Attack" | "Defend" | "Capture", squads: { number } at most WarConfig.Most.SideSquads, x: number?, z: number?,
+	-- kind: "Squad" | "Body" | "Place" | nil, id: number | string | nil)
+	WarOrder = { Kind = "Event", Direction = "ToServer", MaxCalls = 16, WindowSeconds = 2 },
+	-- (kind: string, a key of WarConfig.Kinds)
+	WarRecruit = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- What the golem does. (move: "Stomp" | "Throw", x: number, z: number)
+	WarMove = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- To everybody. (state: ModeService.Now): what runs, who is in it, whether you are
+	ModeState = { Kind = "Event", Direction = "ToClient" },
+	-- To those in the war: (packed: WarView.Packed, clock: number, info: { [string]: any }), (moves: buffer, WarView.ReadMoves),
+	-- ({ WarSim.Event }), (payload: any, run.Tell), (text: string, tone: string), (result: ModeService.Result)
+	WarState = { Kind = "Event", Direction = "ToClient" },
+	WarMoves = { Kind = "Event", Direction = "ToClient" },
+	WarEvents = { Kind = "Event", Direction = "ToClient" },
+	ModeTold = { Kind = "Event", Direction = "ToClient" },
+	WarSay = { Kind = "Event", Direction = "ToClient" },
+	WarResult = { Kind = "Event", Direction = "ToClient" },
 }
 
 for _, definition in definitions do

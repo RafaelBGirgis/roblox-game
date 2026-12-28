@@ -836,6 +836,17 @@ function TownService:Deposit(player: Player, goods: Goods, whole: boolean?): Goo
 	return fitted
 end
 
+-- Coins for the treasury, also during a fight.
+function TownService:Pay(player: Player, coins: number)
+	local state = towns[player]
+	if state and Validate.Number(coins, 0) then
+		state.Coins += math.floor(coins)
+		if fights[player] == nil then
+			services.StateService:Touch(state.TownId)
+		end
+	end
+end
+
 -- Levels by key of PowerConfig; every key is there.
 function TownService:GetPower(player: Player): { [string]: number }
 	local state = towns[player]
