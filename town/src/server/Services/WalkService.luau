@@ -67,8 +67,15 @@ end
 local function lookout(player: Player, scale: number): (number, number, number) -> boolean
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	local left: { Instance } = CollectionService:GetTagged("TownHost")
-	table.insert(left, workspace.Terrain)
+	local left: { Instance } = { workspace.Terrain }
+	-- Golems walk away, so a circle stands for each of them. Old Moss never does, and his arms and legs reach far out of his.
+	local npc: any = services.NpcService
+	local moss: Instance? = if npc then npc:GetHost() else nil
+	for _, host in CollectionService:GetTagged("TownHost") do
+		if host ~= moss then
+			table.insert(left, host)
+		end
+	end
 	for _, ramp in CollectionService:GetTagged("Stair") do
 		table.insert(left, ramp)
 	end
