@@ -1,0 +1,167 @@
+# War: squads, kingdoms and the modes built on them
+
+Rafael, 2026-12-28: "i need some ideas for some pvp and pve . i want to make it an rts with the golems and the kingdoms", then "build all of it and i will
+decide what i like". So there are six modes, and Rafael picks later. Every mode can be switched on alone, tried alone and deleted alone.
+
+| Mode | Id | Thread |
+| --- | --- | --- |
+| War of the Seven Kingdoms, against players and the rival warlord | `Kingdoms` | "Build the kingdom war RTS", which also owns this core |
+| Caravan raids | `Caravans` | "Build caravan raids" |
+| Golem siege | `Siege` | "Build the giant golem siege" |
+| The giants wake | `Giants` | "Build the waking stone giants" |
+| Night hordes | `Hordes` | "Build the night hordes" |
+
+The rival warlord is a computer player inside `Kingdoms` (`Shared/Sim/War/Warlord`), and any mode may use him.
+
+## Rules for every mode
+
+1. **Its own files, and one entry.** `Config/ModeConfig` has one entry for each mode. Everything else is in files of its own:
+   `server/Modes/<Id>`, `client/Modes/<Id>`, `shared/Config/Modes/<Id>` (all its numbers), `shared/Sim/War/<Id>*` (pure rules),
+   `tests/war_<id>_test.luau`. To remove a mode: delete these and its entry. `On = false`: its files are never even required.
+2. **Shared files are not touched.** TownService, KingdomSim, HudController, CityController, MapController and this core stay as they are.
+   Something missing in the core? Write to its thread; do not build a second one.
+3. **One run on a server at a time**, of one mode. It owns the war screen, the camera of the war and every squad. Others can join it when
+   the mode is `Open`. Who is in a run cannot go to Battle Isle, into the mine, into the golem or travel by map until they leave, and nobody who
+   is there can join (`ModeService:Refusal`).
+4. **Nobody else is touched.** A player who is not in the run cannot be hurt, slowed or robbed by it.
+5. **Nothing is lost for good, nothing is saved.** A war is fought with squads of its own; the town, its army, its stores and its caravans
+   are not spent. Never add a field to `KingdomState`. What is won goes through `ModeService:Reward`.
+6. **Phones.** Everything by tap, keys of 44 px. Server steps at 5 a second. At most `WarConfig.Most.Squads` squads and `Most.Bodies` bodies in
+   a run. The core draws the squads and keeps to its budget; a mode adds at most 120 parts of its own (40 on Low), no collisions, no lights
+   with shadows, and only meshes that exist already or a `Lazy` set.
+7. THEME.md holds: earnest and medieval, no blood. Beaten squads throw up their hands and run home.
+
+## Words
+
+- **Side**: who commands. A player's id is their UserId. The free people of the land are `0`. Sides without a player get `WarSim.WildId(war)`.
+- **Team**: sides of the same team never harm each other. All players on one team is a mode against the computer.
+- **Squad**: up to `Men` soldiers who move as one. The only thing that takes orders.
+- **Body**: one big thing with health: a player's golem, a sleeping giant, a siege golem, a wagon. The core moves the golems of players;
+  a mode moves its own bodies with `WarSim.MoveBody`.
+- **Place**: a ring on the ground that somebody holds: a kingdom, a pass, a fallen golem's gemstone.
+
+Studs everywhere, X east and Z south as in the overworld. Heights are only for drawing: `Land.TravelAt`.
+
+## `Shared/Sim/WarSim` (pure, runs in the `luau` CLI)
+
+```lua
+WarSim.New(random: () -> number, kinds: { [string]: WarConfig.Kind }?): War   -- kinds: squads that only this mode has
+WarSim.WildId(war): number                                   -- a fresh negative side id
+WarSim.AddSide(war, id, { Name, Team, Color: "Blue"|"Red"|..., Supplies: number? }): Side
+WarSim.RemoveSide(war, id)                                   -- with its squads and bodies; its places go free
+WarSim.Enemies(war, sideA, sideB): boolean
+
+WarSim.AddSquad(war, side, kind, x, z, men: number?): Squad? -- kind of WarConfig.Kinds; nil when there is no room
+WarSim.RemoveSquad(war, id)
+WarSim.AddBody(war, { Side, Kind: string, Name, X, Z, Radius, Health, Damage: number?, Reach: number?, Every: number?, Tag: any }): Body?
+WarSim.MoveBody(war, id, x, z)
+WarSim.RaiseBody(war, id, health)                            -- a fallen one stands again
+WarSim.RemoveBody(war, id)
+WarSim.AddPlace(war, { Id: string, Name, X, Z, Radius, Owner: number?, Seconds: number?, Income: number?, Unit: string?, For: number? }): Place
+WarSim.RemovePlace(war, id)                                  -- For: only this team may take it
+
+WarSim.Order(war, side, squads: { number }, order: Order): (number, string?)   -- how many obey, or why nobody does
+WarSim.Strike(war, side, x, z, radius, damage, only: "Squads"|"Bodies"|nil): number  -- one blow on every enemy within; how many it hit
+WarSim.HurtSquad(war, id, damage, by) ; WarSim.HurtBody(war, id, damage, by)
+WarSim.Recruit(war, side, kind): (Squad?, string?)           -- costs Supplies, appears beside the side's golem or a place it holds
+WarSim.Step(war, dt): { Event }
+WarSim.Near(war, x, z, radius, notTeam: number?): ({ Squad }, { Body })
+WarSim.Give(war, side, supplies)                             -- more, or less
+WarSim.TakeMen(war, squad, many): number                     -- men leave the squad and are the mode's; no loss, nobody runs home
+WarSim.CountSquads(war, side) ; WarSim.CountPlaces(war, side) ; WarSim.Men(squad) ; WarSim.CanRecruit(war, side, kind): (boolean, string?)
+```
+
+`war.Sides`, `war.Squads`, `war.Bodies`, `war.Places` are dictionaries by id; read them freely, change them only through these functions.
+
+**Orders**: `{ Do = "Move", X, Z }` marches there and fights on arrival. `{ Do = "Attack", Squad = id }` or `{ Do = "Attack", Body = id }` follows it until it is
+beaten. `{ Do = "Defend", X, Z }`, `{ Do = "Defend", Body = id }` (goes along with it: guard a golem or a wagon) or `{ Do = "Defend", Place = id }` stays near and
+fights what comes within `WarConfig.Guard`. `{ Do = "Capture", Place = id }` goes there, fights who is in the ring and holds it. A squad whose order is done defends
+the spot. Long ways go by the roads and bridges (`World/WarRoute`).
+
+**Taking a place**: enemies in the ring have to be beaten first. Then squads that stand in it take it in `Seconds`, faster with more of them. Bodies don't count:
+a golem strikes, soldiers hold.
+
+**Damage**: spears beat climbers, climbers beat archers, archers beat spears (`WarConfig.Beats`). Kinds have an extra share against bodies (`Siege`).
+
+**Events** (`{ Kind, Side?, By?, Squad?, Body?, Place?, X?, Z?, Amount? }`): `SquadBorn`, `SquadLost`, `BodyDown`, `BodyUp`, `PlaceTaken` (Side = new owner, By = the one
+before), `PlaceAttacked` (once in 15 s), `Struck`. Golem moves: `WindStomp`, `WindThrow` when they begin, `Stomp`, `Throw` when they land (`Body`, `Amount` = radius).
+A body at no health is `Down` and stays, unhurt and harmless, until the mode raises or removes it.
+
+## The server: `ModeService` and `server/Modes/<Id>`
+
+```lua
+return {
+	Start = function(run: Run) end,                 -- build the field: sides, places, bodies
+	Join = function(run: Run, player: Player) end,  -- call run.AddPlayer(player, team): makes their side, golem body and first squads
+	Leave = function(run: Run, player: Player) end, -- the core has removed the side already
+	Step = function(run: Run, dt: number, events: { WarSim.Event }) end, -- 5 times a second, after WarSim.Step
+	Ask = function(run: Run, player: Player, action: string, a, b, c) end, -- optional: kit.Ask of a player in the run. Check every value
+	Stop = function(run: Run) end,                  -- destroy everything you made
+}
+```
+
+`type Run = ModeService.Run` (`require(script.Parent.Parent.Services.ModeService)`). Squads that only your mode has: a table `Kinds` in `Config/Modes/<Id>`, with the
+fields of `WarConfig.Kinds` (`Damage` is per man and second; `Class` nil stands outside of what beats what). With `Look = "Mode"` the core draws only banner and
+health, and gives you `kit.MenAt(squad)`, where its men stand; draw at most three parts for each.
+
+`Run` has `Id`, `Mode`, `War`, `Players: { [Player]: true }`, `Clock` (seconds since the start), `Info: { [string]: any }` (small, plain, yours; clients get it whenever it
+changed, twice a second at most), `Services`, `Folder` (server parts of this run go in here; destroyed at the end) and
+
+- `run.AddPlayer(player, team, squads: { string }?, { NoGolem: boolean?, Color: string? }?)`: put the player where they begin (`run.Services.BodyService:Teleport`)
+  before this, or the squads stand where the golem was. Without `Join` the core does it, team 1
+- `run.GolemOf(player): Body?`
+- `run.Tell(payload, player?)`: at once, to `Told` of the client's mode
+- `run.Hold(player, on)`: the player's character no longer moves the golem in the war, it makes no moves, and nobody can hurt it (`Body.Safe`): for a player who is
+  something else for a while
+- `run.Say(text, tone: "Info"|"Good"|"Bad", player?)`: a line on the war screen
+- `run.Finish({ Won: { [Player]: boolean }, Title: string, Text: string, Coins: { [Player]: number }? })`: ends the run, shows the result, pays
+
+`ModeService:Strike(body, "Stomp" | "Throw", x, z, ready)` lets a golem that no player leads do its moves; `ready` is an empty table you keep for it.
+
+When somebody leaves, or the run ends, the core puts them back where they stood before it, at their own speed. What else you changed on them (`HoldScale`) you undo.
+
+An error in a mode ends its run and takes the players home; it never stops the server.
+
+`ModeService:Go(player, id)` (starts it, or joins it), `:Join(player)`, `:Leave(player)`, `:Now(): Run?`, `:IsIn(player)`, `:Refusal(player): string?`, `:Reward(player, coins, goods?)`.
+
+The golem of every player in a run is a body of `WarConfig.Golem`. With no courage left it sits down for `DownSeconds` and gets up again by itself; a mode
+hears `BodyDown`. Its moves, on keys and by touch, are the same in every mode: **Stomp** around it and **Throw** a rock at a spot.
+
+## The client: `ModeController` and `client/Modes/<Id>`
+
+The core draws squads, banners, rings, health, the bar with the squads, the orders by tap, the war map, the clock and the result. A mode only says what is special:
+
+```lua
+return {
+	Start = function(kit: Kit) end,                 -- kit.Folder: parts of yours, destroyed at the end
+	Update = function(kit: Kit) end,                -- new state: kit.War (what WarView.Read gives), kit.Info
+	Step = function(kit: Kit, dt: number) end,      -- each frame, optional
+	Events = function(kit: Kit, events: { any }) end, -- optional
+	Told = function(kit: Kit, payload: any) end,    -- optional: run.Tell
+	Stop = function(kit: Kit) end,
+}
+```
+
+- `kit.Goal(text, share: number?)`: the line at the top of the screen: what to do now, and how far it is
+- `kit.Clock(seconds: number?)`: counts down beside it
+- `kit.Marks({ { Id, X, Z, Icon, Color, Text? } })`: signs of yours on the war map and in the world
+- `kit.BodyAt(id): CFrame?`: where a body is drawn right now, smoothly between two messages. The core draws a ring and health for each body;
+  the thing itself (wagon, giant) is the mode's, unless it is a player's golem
+- `kit.Root`: a frame for a screen of your own, over the war screen; nothing may cover the bar with the squads
+- `kit.Free(): { X, Y, W, H }`: the part of it that stays free, at least 172 x 176 px on every phone, held upright or sideways: a column at the left edge. Ask again
+  when `kit.Root` changes its size
+- `kit.Ask(action, a?, b?, c?)`: numbers and strings of at most 40 letters, to `Ask` of the server's mode
+- `kit.Keys({ { Id, Text, Icon?, Color? } }, onPress: (id) -> (), hideMoves: boolean?)`: up to four keys of yours beside Stomp and Throw, or instead of them; `{}` takes
+  them away
+- `kit.Camera(fn: ((dt: number) -> CFrame?)?)`: your camera, each frame; nil gives it back
+- `kit.ColorOf(side): Color3` ; `kit.MenAt(squad): { CFrame }` ; `kit.Me`: this player's side
+
+## Trying a mode alone
+
+- In the game: the key **War** opens one sheet with every mode that is on. In the finished kingdom (`finished.project.json`) all of them are open.
+- In Studio, on the server: `workspace:SetAttribute("TryMode", "Kingdoms")` starts it at once for everybody; `""` ends it.
+
+## Who changes what
+
+Only "Build the kingdom war RTS" changes `WarSim`, `WarConfig`, `ModeConfig` (but for your own entry), `ModeService`, `ModeController`, `client/War/*`. "Build You Are
+the Town test" joins branches. A mode with nothing but its own files and its entry can be joined in any order.
