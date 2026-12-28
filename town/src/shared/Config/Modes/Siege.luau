@@ -24,10 +24,10 @@ local Siege = {
 	StompRadius = 48, -- around the foot
 	SwatReach = 0.34, -- units along the climb
 	StompWithin = 58, -- studs: who is closer than this gets the foot, not the fist
-	StuckFor = 2.6, -- seconds a fist stays in the ground
+	StuckFor = 3.2, -- seconds a fist stays in the ground
 	StuckPerRope = 1, -- and longer for each rope that soldiers hold
-	Rest = table.freeze({ 1.5, 2.6 }), -- seconds between two moves
-	RestLess = 0.09, -- share of it gone with every broken stone
+	Rest = table.freeze({ 1, 1.9 }), -- seconds between two moves
+	RestLess = 0.12, -- share of it gone with every broken stone
 	RestAsPlayer = 0.6, -- a player who is the colossus chooses faster
 	KneelSpare = 2.5, -- seconds of peace while it staggers and goes down
 	SquadDamage = 60, -- of a slam or a stomp, on soldiers in the ring
@@ -35,8 +35,8 @@ local Siege = {
 	-- Siegers
 	Siegers = 3, -- places; computer players fill what is empty
 	Hearts = 3,
-	Falls = 10, -- times that all together may be knocked out, less with fewer than two players, see FallsAlone
-	FallsAlone = 12,
+	Falls = 4, -- times that all together may be knocked out, less with fewer than two players, see FallsAlone
+	FallsAlone = 5,
 	OutFor = 6, -- seconds a knocked-out sieger is away
 	DownFor = 2.2, -- lies on the ground after a blow or a fall
 	SafeFor = 1.6, -- and cannot be hit right after getting up
@@ -54,7 +54,7 @@ local Siege = {
 	GripStill = 2,
 	GripHammer = 5, -- a blow
 	GripLedge = 26, -- won a second on a ledge
-	GripShake = 38, -- lost a second while it shakes itself
+	GripShake = 46, -- lost a second while it shakes itself
 	GripShakeHeld = 7, -- for somebody who holds on tight
 	GripPerRope = 0.12, -- share that a shake is weaker for each held rope
 	GripSlam = 30, -- lost by who sits on the arm that comes down
@@ -67,7 +67,7 @@ local Siege = {
 	-- Computer players
 	Bot = table.freeze({
 		Eyes = table.freeze({ 0.45, 0.95 }), -- seconds before one understands what is coming
-		Heeds = 0.85, -- how often he does at all
+		Heeds = 0.75, -- how often he does at all
 		RestUntil = 88, -- grip, on a ledge
 		LeaveAt = 30, -- grip at which he goes back to a ledge
 		Stand = 74, -- studs from the colossus, while drawing its fists
@@ -87,11 +87,11 @@ local Siege = {
 	Coins = table.freeze({ Won = 250, Lost = 60 }),
 
 	Stones = table.freeze({
-		KneeL = { Name = "Left knee", Health = 90, After = 0 },
-		KneeR = { Name = "Right knee", Health = 90, After = 0 },
-		ShoulderL = { Name = "Left shoulder", Health = 120, After = 0 },
-		ShoulderR = { Name = "Right shoulder", Health = 120, After = 0 },
-		Crown = { Name = "Crown", Health = 170, After = 4 },
+		KneeL = { Name = "Left knee", Health = 140, After = 0 },
+		KneeR = { Name = "Right knee", Health = 140, After = 0 },
+		ShoulderL = { Name = "Left shoulder", Health = 200, After = 0 },
+		ShoulderR = { Name = "Right shoulder", Health = 200, After = 0 },
+		Crown = { Name = "Crown", Health = 300, After = 4 },
 	}) :: { [string]: Stone },
 
 	Nodes = table.freeze({

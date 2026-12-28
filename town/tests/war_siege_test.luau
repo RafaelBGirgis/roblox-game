@@ -68,7 +68,7 @@ return function(h)
 		check(not Sim.Go(siege, 1, "Nape"), "only to the next place")
 		check(Sim.Go(siege, 1, "KneeR"))
 		pass(siege, 6)
-		expect(Sim.NodeAt(one.Spot), "KneeR")
+		expect(Sim.NodeAt(one.Spot)).toEqual("KneeR")
 		local events = {}
 		for _ = 1, 20 do
 			Sim.Hammer(siege, 1)
@@ -76,8 +76,8 @@ return function(h)
 				table.insert(events, event)
 			end
 		end
-		expect(siege.Giant.Stones.KneeR, 0)
-		expect(siege.Giant.Knelt, nil)
+		expect(siege.Giant.Stones.KneeR).toEqual(0)
+		expect(siege.Giant.Knelt).toBeNil()
 	end)
 
 	test("the crown stays shut until the other four are broken", function()
@@ -89,7 +89,7 @@ return function(h)
 		end
 		siege.Giant.Stones.Crown = 5
 		check(Sim.Hammer(siege, 1))
-		expect(siege.Over, "Won")
+		expect(siege.Over).toEqual("Won")
 	end)
 
 	test("two broken knees bring it down, a broken shoulder lames the arm", function()
@@ -106,7 +106,7 @@ return function(h)
 		check(not Sim.Stomp(siege, 0, 0), "it cannot stomp on its knees")
 		local x, z = Sim.ToWorld(siege.Giant, -1, -2)
 		check(Sim.Slam(siege, x, z))
-		expect(siege.Giant.Act.Side, "Right")
+		expect(siege.Giant.Act.Side).toEqual("Right")
 	end)
 
 	test("a slam warns, hurts who stays and leaves the fist to climb on", function()
@@ -117,10 +117,10 @@ return function(h)
 		check(not Sim.Slam(siege, one.X, one.Z), "one move at a time")
 		check(has(pass(siege, 1.4), "Hit") == nil, "not before it lands")
 		check(has(pass(siege, 0.6), "Hit") ~= nil)
-		expect(one.Hearts, CONFIG.Hearts - 1)
-		expect(Sim.Stuck(siege), "Right")
+		expect(one.Hearts).toEqual(CONFIG.Hearts - 1)
+		expect(Sim.Stuck(siege)).toEqual("Right")
 		pass(siege, CONFIG.DownFor + 0.2)
-		expect(Sim.CanGrab(siege, one), "FistR")
+		expect(Sim.CanGrab(siege, one)).toEqual("FistR")
 	end)
 
 	test("ropes keep the fist longer, and a fist in the ring pulls the stake out", function()
@@ -131,9 +131,9 @@ return function(h)
 		siege.Giant.Act = nil
 		siege.Ropes.RopeNorth, siege.Ropes.RopeEast = true, true
 		Sim.Slam(siege, CONFIG.Home.X, CONFIG.Home.Z - 96)
-		expect(siege.Giant.Act.Hold, short + 2 * CONFIG.StuckPerRope)
+		expect(siege.Giant.Act.Hold).toEqual(short + 2 * CONFIG.StuckPerRope)
 		check(has(pass(siege, 2), "RopeOut") ~= nil)
-		expect(Sim.HeldRopes(siege), 1)
+		expect(Sim.HeldRopes(siege)).toEqual(1)
 	end)
 
 	test("holding tight survives a shake, letting it happen does not for long", function()
@@ -141,11 +141,11 @@ return function(h)
 			local siege, one = alone()
 			pass(siege, 3.2)
 			put(one, "Belt")
-			one.Grip = 60
+			one.Grip = 40
 			Sim.Shake(siege)
 			Sim.Hold(siege, 1, held)
 			local events = pass(siege, 3)
-			expect(has(events, "Fell") == nil, held, `held {held}`)
+			expect(has(events, "Fell") == nil, `held {held}`).toEqual(held)
 		end
 	end)
 
@@ -155,11 +155,11 @@ return function(h)
 			pass(siege, 3.2)
 			put(one, "ShoulderR")
 			check(Sim.Swat(siege, 1))
-			expect(siege.Giant.Act.Side, "Left")
+			expect(siege.Giant.Act.Side).toEqual("Left")
 			if goes then
 				check(Sim.Go(siege, 1, "Nape"))
 			end
-			expect(has(pass(siege, 2), "Hit") == nil, goes, `goes {goes}`)
+			expect(has(pass(siege, 2), "Hit") == nil, `goes {goes}`).toEqual(goes)
 		end
 		local siege, one = alone()
 		pass(siege, 3.2)
@@ -225,7 +225,7 @@ return function(h)
 		siege.Giant.Player = 9
 		pass(siege, 3.2)
 		Mind.Think(siege)
-		expect(siege.Giant.Act, nil)
+		expect(siege.Giant.Act).toBeNil()
 		check(Sim.Stomp(siege, 0, 0))
 		pass(siege, Colossus.Length({ Move = "Stomp" }) + 0.2)
 		check(not Sim.Free(siege))

@@ -97,7 +97,7 @@ function SiegeMind.Think(siege: SiegeSim.Siege)
 		and math.abs(math.atan2(-bx, -bz)) < Colossus.SlamAside
 		and not SiegeSim.Slam(siege, aim.X, aim.Z)
 	then
-		SiegeSim.Shake(siege)
+		SiegeSim.Roar(siege)
 	end
 end
 
