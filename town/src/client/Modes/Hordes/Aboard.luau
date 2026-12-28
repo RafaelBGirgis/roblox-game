@@ -155,7 +155,7 @@ local function step(actor: Actor, host: Model, scale: number, dt: number)
 	actor.Climb = math.max(0, math.min(actor.Climb, seen.Climbing) - dt / Hordes.ClimbSeconds)
 	if seen.Climbing > 0 and actor.Climb > 0 then
 		-- Up the side: from the ground beside the golem to where it will stand
-		local root = host.PrimaryPart
+		local root = BoardingPlaces.Part(host, "HumanoidRootPart")
 		local middle = if root then root.Position else base.Position
 		local out = (base.Position - middle) * Vector3.new(1, 0, 1)
 		out = if out.Magnitude > 0.1 then out.Unit else Vector3.xAxis
