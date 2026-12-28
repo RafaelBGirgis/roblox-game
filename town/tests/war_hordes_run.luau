@@ -31,11 +31,22 @@ local Players = { PlayerAdded = signal(), PlayerRemoving = signal() }
 function Players.GetPlayers()
 	return table.clone(everybody)
 end
+function Players.GetPlayerByUserId(_, id)
+	for _, player in everybody do
+		if player.UserId == id then
+			return player
+		end
+	end
+	return nil
+end
 local heartbeat, tried = signal(), signal()
 local attributes = {}
 environment.workspace = {
 	GetAttribute = function(_, name)
 		return attributes[name]
+	end,
+	SetAttribute = function(_, name, value)
+		attributes[name] = value
 	end,
 	GetAttributeChangedSignal = function()
 		return tried
@@ -107,6 +118,19 @@ local function last(name, player)
 	return nil
 end
 
+-- The ground is pretended
+local built = 0
+Loader.Replace("src/server/World/FieldBuilder.luau", {
+	Build = function()
+		built += 1
+		return {
+			BreakGate = function() end,
+			Destroy = function()
+				built -= 1
+			end,
+		}
+	end,
+})
 local wanted = {}
 Loader.Replace("src/shared/Meshes.luau", {
 	Want = function(set)
@@ -117,6 +141,7 @@ Loader.Replace("src/shared/Meshes.luau", {
 	end,
 })
 
+local FieldConfig = Loader.Require("src/shared/Config/FieldConfig.luau")
 local WarConfig = Loader.Require("src/shared/Config/WarConfig.luau")
 local WarSim = Loader.Require("src/shared/Sim/WarSim.luau")
 local Hordes = Loader.Require("src/shared/Config/Modes/Hordes.luau")
@@ -176,6 +201,9 @@ ModeService:Init({
 		end,
 		SetSitting = function() end,
 		SetSpeedShare = function() end,
+		HoldScale = function(_, player, scale)
+			bodies[player].Held = scale
+		end,
 		Teleport = function(_, player, frame)
 			bodies[player].At = frame.Position
 		end,
@@ -230,7 +258,9 @@ handlers.ModeGo(ann, "Hordes")
 local run = ModeService:Now()
 check(run ~= nil and ModeService:IsIn(ann), "no night: " .. tostring(warned[1]))
 check(wanted.DeepShared, "the creatures' sculptures are asked for")
-check((bodies[ann].At - Hordes.Stand).Magnitude < 60, "the golem stands by the mine")
+local stand = Vector3.new(FieldConfig.Middle.X, 0, FieldConfig.Middle.Z) + Hordes.Stand
+check((bodies[ann].At - stand).Magnitude < 60, "the golem stands before the mine")
+check(built == 1 and run.IsNight and bodies[ann].Held == Hordes.Field.Golem, "a battlefield at night")
 check(fights[ann] ~= nil, "a copy of the town fights")
 handlers.ModeGo(ben, "Hordes")
 check(ModeService:IsIn(ben), "a friend helps")
@@ -238,13 +268,13 @@ check(ModeService:IsIn(ben), "a friend helps")
 -- Who runs away is brought back
 bodies[ben].At = Vector3.new(2000, 30, 0)
 pass(Hordes.AwaySeconds + 1)
-check((bodies[ben].At - Hordes.Stand).Magnitude < 80, "the golem was brought back")
+check((bodies[ben].At - stand).Magnitude < 80, "the golem was brought back")
 handlers.ModeLeave(ben)
 check(fights[ben] == nil and ModeService:Now() == run, "who leaves has their own town back")
 
 -- Nobody defends: they come, climb and take the gemstone
 local aboard, kinds, dents = 0, {}, 0
-for _ = 1, 900 do
+for _ = 1, 2000 do
 	pass(0.2)
 	for _, one in sent do
 		if one.Name == "ModeTold" and one.Player == ann then
@@ -276,7 +306,7 @@ check(aboard > 3, `{aboard} aboard`)
 check(kinds.Wave and kinds.Out and kinds.Up and kinds.Held and kinds.Fallen and kinds.Lost, "events")
 check(healths(towns[1]) == whole, "the town itself is whole")
 check(fights[ann] == nil and ended == 2, "the fights are over")
-check(bodies[ann].At.X == 500, "and the golem where it was")
+check(bodies[ann].At.X == 500 and bodies[ann].Held == nil and built == 0, "and the golem where it was")
 
 -- Won: every creature is struck down as it comes
 handlers.ModeGo(ann, "Hordes")

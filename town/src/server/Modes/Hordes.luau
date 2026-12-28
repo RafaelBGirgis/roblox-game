@@ -34,7 +34,7 @@ local function standFor(run: Run, index: number): Vector3
 	-- The first in the middle, the others beside it, away from the mine
 	local turn = (index - 1) * 2.1 - 0.6
 	local out = if index == 1 then 0 else Hordes.Beside
-	local field = run.Field
+	local field = assert(run.Field, "no battlefield")
 	local x = field.X + Hordes.Stand.X + math.cos(turn) * out
 	local z = field.Z + Hordes.Stand.Z + math.sin(turn) * out
 	return Vector3.new(x, field.HeightAt(x, z), z)
@@ -51,7 +51,8 @@ end
 -- Looks towards the mine
 local function place(run: Run, player: Player, index: number)
 	local at, mine = standFor(run, index), Hordes.Holes[1].At
-	local there = Vector3.new(run.Field.X + mine.X, at.Y, run.Field.Z + mine.Z)
+	local field = assert(run.Field, "no battlefield")
+	local there = Vector3.new(field.X + mine.X, at.Y, field.Z + mine.Z)
 	run.Services.BodyService:Teleport(player, CFrame.lookAt(at, there))
 end
 
@@ -116,6 +117,7 @@ end
 
 -- How each golem stands, and whether it ran away from the night
 local function lookAt(run: Run, now: HordesNight.Night)
+	local field = assert(run.Field, "no battlefield")
 	local index = 0
 	for player, defender in defenders do
 		index += 1
@@ -131,7 +133,7 @@ local function lookAt(run: Run, now: HordesNight.Night)
 			golem.Yaw = math.atan2(-look.X, -look.Z)
 			golem.Scale = if type(scale) == "number" then scale else golem.Scale
 		end
-		local dx, dz = body.X - run.Field.X - Hordes.Stand.X, body.Z - run.Field.Z - Hordes.Stand.Z
+		local dx, dz = body.X - field.X - Hordes.Stand.X, body.Z - field.Z - Hordes.Stand.Z
 		if dx * dx + dz * dz <= Hordes.Leash ^ 2 then
 			defender.AwayAt = nil
 		elseif defender.AwayAt == nil then

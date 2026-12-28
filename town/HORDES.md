@@ -44,5 +44,3 @@ Up to three players defend together; the night is lost when every gemstone is go
 
 - In Studio, on the server: `workspace:SetAttribute("TryMode", "Hordes")`; `""` ends it. In the game: the key **War**.
 - Off: `On = false` in `Config/ModeConfig`. To remove it: delete the files above, its entry there and its line in `tests/run.py`.
-
-**State:** moved to the battlefield by its contract. `server/Modes/Hordes` and `tests/war_hordes_run` need `run.Field` of the core, which is not built yet, so that test fails until then.

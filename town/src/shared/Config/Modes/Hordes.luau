@@ -132,7 +132,8 @@ local Hordes = {
 	RoomFor = 5, -- studs: creatures taller than this stand further apart than the war's men
 
 	-- The battlefield (WAR.md, Battlefields) looks like the meadow before the mine. Everything below is in studs from its middle
-	Field = { Land = { X = -66, Z = 28 }, Night = true },
+	-- The golem is larger than on other fields: its town is what is fought over
+	Field = { Land = { X = -66, Z = 28 }, Night = true, Golem = 12 },
 	-- Where the golem stands when the night begins, and how far from there it may go
 	Stand = Vector3.new(-60, 0, 0),
 	Beside = 48, -- studs between two golems there
