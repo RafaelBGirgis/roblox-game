@@ -498,11 +498,36 @@ local function refreshSub()
 	view.SetSub(if id then `You are in {RegionConfig.Regions[id].Name}.` else "You are out at sea.", "Info")
 end
 
+-- The same mist that stands at the edge of shut land in the world
+local misty = ""
+local function refreshMist()
+	local state = mine()
+	if state == nil then
+		return
+	end
+	local shut: { [string]: boolean } = {}
+	local what = ""
+	for _, id in MapGuide.Regions do
+		if not Unlocks.IsRegionOpen(state, id) then
+			shut[id] = true
+			what ..= id .. " "
+		end
+	end
+	if what ~= misty then
+		misty = what
+		view.SetMist(if what == ""
+			then {}
+			else MapLayout.Mist(function(id: string): boolean
+				return shut[id] == true
+			end))
+	end
+end
+
 -- The banner over the card, and circles on the land: where the moment is, and which region the card is about.
 local function refreshMoment()
 	local moment = momentNow()
 	local glows: { MapView.Glow } = {}
-	local function circle(id: string, share: number, look: "Moment" | "Next" | "Chosen" | "Shut")
+	local function circle(id: string, share: number, look: "Moment" | "Next" | "Chosen")
 		local place = RegionConfig.Regions[id :: RegionConfig.RegionId]
 		if place then
 			table.insert(glows, {
@@ -510,13 +535,6 @@ local function refreshMoment()
 				At = MapLayout.Circle(place.X, place.Z, place.Radius * share),
 				Look = look,
 			})
-		end
-	end
-	-- The same mist that stands at the edge of shut land
-	local state = mine()
-	for _, id in if state then MapGuide.Regions else {} do
-		if not Unlocks.IsRegionOpen(state, id) then
-			circle(id, 0.8, "Shut")
 		end
 	end
 	if moment then
@@ -598,6 +616,7 @@ local function refresh()
 		asked = nil
 	end
 	refreshSigns()
+	refreshMist()
 	refreshCard()
 	refreshMoment()
 	refreshSub()

@@ -35,7 +35,7 @@ export type Sign = {
 	Key: boolean?, -- a gamepad can choose it; fingers and mice tap the map, which finds the nearest sign
 }
 -- A circle on the land, in shares of the map (MapLayout.Circle)
-export type Glow = { Name: string, At: Layout.Rect, Look: "Moment" | "Next" | "Chosen" | "Shut" }
+export type Glow = { Name: string, At: Layout.Rect, Look: "Moment" | "Next" | "Chosen" }
 export type Walker = { Id: number, Name: string, X: number, Y: number, Look: "Me" | "Player", Turn: number }
 -- `More`: what the key that turns the card's pages says, when there are more
 -- `Walk`: what the key that sets the golem walking says, or stops it
@@ -140,7 +140,17 @@ function MapView.new(root: Frame, actions: Actions)
 	local function layer(name: string, order: number): Frame
 		return Kit.Box({ Name = name, Size = UDim2.fromScale(1, 1), ZIndex = order, Parent = map })
 	end
-	local land, lines, glowLayer = layer("Land", 1), layer("Lines", 2), layer("Glows", 3)
+	local land, lines = layer("Land", 1), layer("Lines", 2)
+	local mist: CanvasGroup = Kit.new("CanvasGroup", {
+		Name = "Mist",
+		BackgroundTransparency = 1,
+		GroupTransparency = 0.2,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Visible = false,
+		Parent = map,
+	})
+	local glowLayer = layer("Glows", 3)
 	local signLayer, stoneLayer, walkers = layer("Signs", 4), layer("Stones", 5), layer("Walkers", 6)
 	local wayLayer = layer("Way", 4) -- after the signs' layer, so over them
 
@@ -694,6 +704,22 @@ function MapView.new(root: Frame, actions: Actions)
 		return sheet ~= nil and sheet.Moment.H > 0
 	end
 
+	-- The puffs lie over each other, so the layer is see-through as a whole and not each of them
+	function view.SetMist(puffs: { Layout.Rect })
+		mist:ClearAllChildren()
+		mist.Visible = #puffs > 0
+		for _, puff in puffs do
+			local cloud = Kit.new("Frame", {
+				Name = "Puff",
+				BackgroundColor3 = MIST,
+				Position = UDim2.fromScale(puff.X, puff.Y),
+				Size = UDim2.fromScale(puff.W, puff.H),
+				Parent = mist,
+			})
+			Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = cloud })
+		end
+	end
+
 	local glowing = ""
 	function view.SetGlows(list: { Glow })
 		local what = ""
@@ -708,17 +734,14 @@ function MapView.new(root: Frame, actions: Actions)
 		for _, glow in list do
 			local circle = Kit.new("Frame", {
 				Name = glow.Name,
-				BackgroundColor3 = if glow.Look == "Shut" then MIST else Theme.Honey,
-				BackgroundTransparency = if glow.Look == "Moment" then 0.55 elseif glow.Look == "Shut" then 0.25 else 1,
+				BackgroundColor3 = Theme.Honey,
+				BackgroundTransparency = if glow.Look == "Moment" then 0.55 else 1,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(glow.At.X, glow.At.Y),
 				Size = UDim2.fromScale(glow.At.W, glow.At.H),
 				Parent = glowLayer,
 			})
 			Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = circle })
-			if glow.Look == "Shut" then
-				continue
-			end
 			local edge = Kit.Stroke(
 				circle,
 				if glow.Look == "Chosen" then Theme.Persimmon else Theme.OnColor,

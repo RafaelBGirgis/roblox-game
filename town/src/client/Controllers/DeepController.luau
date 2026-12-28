@@ -578,7 +578,12 @@ local function onEvent(event: DeepSim.Event)
 		view.Hurt(math.clamp((event.Amount or 0) / 40, 0.2, 1))
 	elseif kind == "Down" and mine then
 		striking = false
-		view.Down(RULES.DownSeconds)
+		-- A level that nobody is on stands still for a while, its guardian too
+		local hurt: string? = nil
+		for _, boss in if (number or 0) <= LAST then DeepMobs.Bosses() else {} do
+			hurt = if boss.Share < 0.9 then boss.Name else hurt
+		end
+		view.Down(RULES.DownSeconds, hurt, math.floor(RULES.KeepSeconds / 60))
 	elseif kind == "MateDown" and mine then
 		local fallen = PartyConfig.Kinds[event.Name or ""]
 		if fallen and now > downUntil then

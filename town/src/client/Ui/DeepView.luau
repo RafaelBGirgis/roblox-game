@@ -584,9 +584,9 @@ function DeepView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -20, 0, 32),
 		Parent = down,
 	})
-	Kit.Label({
+	local downText = Kit.Label({
 		Name = "Text",
-		Text = "The others carry them to the camp.\nHalf the bag stays behind. Go and fetch it!",
+		Text = "",
 		TextSize = 15,
 		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
@@ -1563,7 +1563,11 @@ function DeepView.new(root: Frame, actions: Actions)
 		end)
 	end
 
-	function view.Down(seconds: number)
+	-- `guardian`: one that is hurt as well, and stays so for `minutes`
+	function view.Down(seconds: number, guardian: string?, minutes: number?)
+		downText.Text = if guardian
+			then `Half the bag stays behind, and {guardian} is still hurt.\nGo back within {minutes or 1} minutes!`
+			else "The others carry them to the camp.\nHalf the bag stays behind. Go and fetch it!"
 		downCount += 1
 		local mine = downCount
 		down.Visible = true
