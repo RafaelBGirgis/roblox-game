@@ -20,11 +20,11 @@ return function(h)
 		end
 	end
 
-	-- A night with one golem. army: soldiers in its barracks; squads: whether its player leads some and calls more
-	local function begin(state, level, seed, army, squads)
+	-- A night with one golem. army: soldiers in its barracks
+	local function begin(state, level, seed, army)
 		local war = WarSim.New(dice(seed), Hordes.Kinds)
 		local night = HordesNight.new(war, level, 1, dice(seed + 1))
-		WarSim.AddSide(war, ME, { Name = "Me", Team = 1, Color = "Blue", Supplies = WarConfig.Supplies.Start })
+		WarSim.AddSide(war, ME, { Name = "Me", Team = 1, Color = "Blue", Supplies = 0 })
 		local stand, golem = Hordes.Stand, WarConfig.Golem
 		local body = WarSim.AddBody(war, {
 			Side = ME,
@@ -35,12 +35,6 @@ return function(h)
 			Radius = golem.Radius,
 			Health = golem.Health,
 		})
-		if squads then
-			for _, kind in WarConfig.Trained do
-				local squad = WarSim.AddSquad(war, ME, kind, stand.X - 30, stand.Z)
-				WarSim.Order(war, ME, { squad.Id }, { Do = "Defend", Body = body.Id })
-			end
-		end
 		HordesNight.Join(night, ME, body.Id, state, army or {}, 12)
 		return night, war, body
 	end
@@ -51,6 +45,7 @@ return function(h)
 		local move = WarConfig.Golem.Moves.Stomp
 		local seen = { Most = 0, Kinds = {}, Downs = 0 }
 		local stompAt, upAt, callAt = 0, 0, 0
+		local troops = table.clone(Hordes.Troops)
 		local took = os.clock()
 		while night.Phase ~= "Dawn" and night.Phase ~= "Lost" and night.Clock < (seconds or 900) do
 			local events = WarSim.Step(war, DT)
@@ -75,8 +70,18 @@ return function(h)
 				end
 			end
 			if squads and night.Clock >= callAt then
-				callAt = night.Clock + (if slow then 30 else 0)
-				local new = WarSim.Recruit(war, ME, "Spears")
+				callAt = night.Clock + (if slow then 20 else 2)
+				-- Troops that wait inside the golem cost nothing
+				local kind = nil
+				for _, name in WarConfig.Trained do
+					kind = if kind == nil and (troops[name] or 0) > 0 then name else kind
+				end
+				local new = nil
+				if kind then
+					WarSim.Give(war, ME, WarConfig.Kinds[kind].Cost)
+					new = WarSim.Recruit(war, ME, kind)
+					troops[kind] -= if new then 1 else 0
+				end
 				if new then
 					WarSim.Order(war, ME, { new.Id }, { Do = "Defend", Body = body.Id })
 				end
@@ -119,13 +124,13 @@ return function(h)
 	for _, town in TOWNS do
 		test(`the first night over a town of {town.Name}: easily won, and lost by doing nothing`, function()
 			local lost = town.Make()
-			local night, war, body = begin(lost, 1, 101, lost.Army, false)
+			local night, war, body = begin(lost, 1, 101, lost.Army)
 			play(night, war, body, false, false)
 			expect(night.Phase).toBe("Lost")
 			check(night.Clock > 100, `it was over after {night.Clock} seconds`)
 
 			local won = town.Make()
-			night, war, body = begin(won, 1, 101, won.Army, true)
+			night, war, body = begin(won, 1, 101, won.Army)
 			local seen = play(night, war, body, true, true)
 			print(
 				string.format(
@@ -157,7 +162,7 @@ return function(h)
 			local line = ""
 			for seed = 1, 4 do
 				local state = town.Make()
-				local night, war, body = begin(state, 1, seed * 131, state.Army, true)
+				local night, war, body = begin(state, 1, seed * 131, state.Army)
 				play(night, war, body, true, true, nil, 10)
 				all += 1
 				won += if night.Phase == "Dawn" then 1 else 0
@@ -181,7 +186,7 @@ return function(h)
 						end
 					end
 				end
-				local night, war, body = begin(state, 1, seed * 77, state.Army, false)
+				local night, war, body = begin(state, 1, seed * 77, state.Army)
 				play(night, war, body, false, false)
 				total += night.Clock
 				beaten += night.Beaten
@@ -231,7 +236,7 @@ return function(h)
 				elseif event.Kind == "Shut" then
 					shut = true
 					expect(event.Count).toBe(2)
-				elseif event.Kind == "Out" and shut and event.X > 100 then
+				elseif event.Kind == "Out" and shut and event.Z < -100 then
 					late += 1
 				end
 			end

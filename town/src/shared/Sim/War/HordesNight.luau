@@ -56,6 +56,8 @@ export type Night = {
 	Beaten: number,
 	Events: { Event },
 	Random: () -> number,
+	X: number, -- the middle of the battlefield
+	Z: number,
 }
 
 local HordesNight = {}
@@ -67,7 +69,14 @@ local function report(night: Night, event: Event)
 	table.insert(night.Events, event)
 end
 
-function HordesNight.new(war: War, level: number, team: number, random: () -> number): Night
+-- `middle`: of the battlefield
+function HordesNight.new(
+	war: War,
+	level: number,
+	team: number,
+	random: () -> number,
+	middle: { X: number, Z: number }?
+): Night
 	local wild = WarSim.WildId(war)
 	WarSim.AddSide(war, wild, { Name = "The horde", Team = wild, Color = "Red" })
 	return {
@@ -88,7 +97,15 @@ function HordesNight.new(war: War, level: number, team: number, random: () -> nu
 		Beaten = 0,
 		Events = {},
 		Random = random,
+		X = if middle then middle.X else 0,
+		Z = if middle then middle.Z else 0,
 	}
+end
+
+-- Where a hole is, in the studs of the war
+function HordesNight.HoleAt(night: Night, hole: number): (number, number)
+	local at = Hordes.Holes[hole].At
+	return night.X + at.X, night.Z + at.Z
 end
 
 -- A player's golem, whose town is `state`: a copy, buildings break on it. `soldiers`: the army that guards it.
@@ -190,19 +207,20 @@ local function startWave(night: Night)
 	for _, hole in Hordes.Waves[night.Wave].Holes do
 		night.Shut[hole] = nil
 		if hole > 1 and night.War.Places[burrowId(hole)] == nil then
-			local spot, rule = Hordes.Holes[hole], Hordes.Burrow
+			local rule = Hordes.Burrow
+			local x, z = HordesNight.HoleAt(night, hole)
 			WarSim.AddPlace(night.War, {
 				Id = burrowId(hole),
-				Name = `The burrow in {spot.Name}`,
-				X = spot.At.X,
-				Z = spot.At.Z,
+				Name = `The burrow in {Hordes.Holes[hole].Name}`,
+				X = x,
+				Z = z,
 				Radius = rule.Radius,
 				Owner = night.Wild,
 				Seconds = rule.Seconds,
 				Income = rule.Income,
 				For = night.Team,
 			})
-			report(night, { Kind = "Open", Count = hole, X = spot.At.X, Z = spot.At.Z })
+			report(night, { Kind = "Open", Count = hole, X = x, Z = z })
 		end
 	end
 	enter(night, "Wave", Hordes.WaveMost)
@@ -251,8 +269,9 @@ local function comeOut(night: Night)
 			return
 		end
 		table.remove(night.Coming, 1)
-		local hole = Hordes.Holes[if night.Shut[one.Hole] then 1 else one.Hole].At
-		local x, z = hole.X + (night.Random() - 0.5) * 12, hole.Z + (night.Random() - 0.5) * 12
+		local x, z = HordesNight.HoleAt(night, if night.Shut[one.Hole] then 1 else one.Hole)
+		x += (night.Random() - 0.5) * 12
+		z += (night.Random() - 0.5) * 12
 		if one.Kind == "Ram" or one.Kind == "King" then
 			local king = one.Kind == "King"
 			local body = WarSim.AddBody(night.War, {

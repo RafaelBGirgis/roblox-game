@@ -13,11 +13,9 @@ local Body = require(Shared.Body)
 local DeepConfig = require(Shared.Config.DeepConfig)
 local Effects = require(script.Effects)
 local Hordes = require(Shared.Config.Modes.Hordes)
-local Land = require(Shared.World.Land)
 local ModeController = require(Client.Controllers.ModeController)
 local Pool = require(script.Pool)
 local Settings = require(Client.Ui.Settings)
-local Sky = require(script.Sky)
 local SoundController = require(Client.Controllers.SoundController)
 local TownStore = require(Client.Controllers.TownStore)
 
@@ -32,6 +30,7 @@ local BOLT = Color3.fromRGB(255, 226, 150)
 local ModeHordes = {}
 
 local clock = 0
+local field: any = nil -- the battlefield
 local packs: { [number]: Pack } = {}
 local rams: { [number]: Beasts.Beast } = {}
 local holes: { [number]: Hole } = {}
@@ -45,7 +44,7 @@ local function sound(name: string, loudness: number, rest: number)
 end
 
 local function ground(x: number, z: number): Vector3
-	return Vector3.new(x, Land.TravelAt(x, z), z)
+	return Vector3.new(x, field.HeightAt(x, z), z)
 end
 
 -- Holes ---------------------------------------------------------------------------------------------------------------
@@ -60,39 +59,39 @@ local function dropHole(index: number)
 	end
 end
 
--- A dark hole with a rim of torn earth, and eyes in it. The mine has its own mouth: only eyes there.
+-- A dark hole with a rim of torn earth, and eyes in it; the mine's is the largest.
 local function addHole(index: number)
 	if holes[index] then
 		return
 	end
-	local spot = Hordes.Holes[index].At
-	local hole: Hole = { Parts = {}, At = ground(spot.X, spot.Z) }
+	local spot = Hordes.Holes[index]
+	local big = spot.Size
+	local hole: Hole = { Parts = {}, At = ground(field.X + spot.At.X, field.Z + spot.At.Z) }
 	local function add(shape: Pool.Shape, size: Vector3, at: CFrame, color: Color3, neon: boolean, eye: boolean?)
-		local part = Pool.Take(shape, size, color, neon)
+		local part = Pool.Take(shape, size * big, color, neon)
 		if part then
-			table.insert(hole.Parts, { Part = part, At = at, Eye = eye == true })
+			local place = CFrame.new(at.Position * big) * at.Rotation
+			table.insert(hole.Parts, { Part = part, At = place, Eye = eye == true })
 		end
 	end
 	local low = Settings.Level() == "Low"
-	if index > 1 then
-		local flat = CFrame.Angles(0, 0, math.rad(90))
-		add("Cylinder", Vector3.new(0.5, 20, 20), CFrame.new(0, 0.1, 0) * flat, Color3.fromRGB(94, 74, 58), false)
-		add("Cylinder", Vector3.new(0.7, 14, 14), CFrame.new(0, 0.12, 0) * flat, Color3.fromRGB(24, 18, 24), false)
-		for rock = 1, if low then 0 else 4 do
-			local turn = rock * 1.7
-			local size = 4 + rock % 3
-			add(
-				"Block",
-				Vector3.new(size, size * 0.8, size * 0.7),
-				CFrame.new(math.cos(turn) * 9, size * 0.2, math.sin(turn) * 9) * CFrame.Angles(turn, turn * 2, 0.4),
-				Color3.fromRGB(112, 96, 84),
-				false
-			)
-		end
+	local flat = CFrame.Angles(0, 0, math.rad(90))
+	add("Cylinder", Vector3.new(0.5, 20, 20), CFrame.new(0, 0.1, 0) * flat, Color3.fromRGB(94, 74, 58), false)
+	add("Cylinder", Vector3.new(0.7, 14, 14), CFrame.new(0, 0.12, 0) * flat, Color3.fromRGB(24, 18, 24), false)
+	for rock = 1, if low then 0 else 4 do
+		local turn = rock * 1.7
+		local size = 4 + rock % 3
+		add(
+			"Block",
+			Vector3.new(size, size * 0.8, size * 0.7),
+			CFrame.new(math.cos(turn) * 9, size * 0.2, math.sin(turn) * 9) * CFrame.Angles(turn, turn * 2, 0.4),
+			Color3.fromRGB(112, 96, 84),
+			false
+		)
 	end
 	local glow = DeepConfig.Mobs.Gnawling.Glow
 	for eye = 1, if low then 1 else 2 do
-		local at = CFrame.new(eye * 4 - 6, if index > 1 then 0.9 else 3 + eye, eye * 2 - 3)
+		local at = CFrame.new(eye * 4 - 6, 0.9, eye * 2 - 3)
 		add("Ellipsoid", Vector3.new(1.9, 0.6, 0.6), at, glow, true, true)
 	end
 	holes[index] = hole
@@ -288,7 +287,6 @@ local function show(event: any)
 		for index in holes do
 			dropHole(index)
 		end
-		Sky.Dawn()
 		if kind == "Dawn" then
 			sound("BigCheer", 1, 1)
 		end
@@ -301,7 +299,7 @@ function ModeHordes.Start(kit: Kit)
 	clock = 0
 	table.clear(heard)
 	Pool.Start(kit.Folder)
-	Sky.Start()
+	field = kit.Field
 	addHole(1)
 end
 
@@ -350,8 +348,8 @@ function ModeHordes.Update(kit: Kit)
 		if not over and (index == 1 or wild) then
 			table.insert(marks, {
 				Id = `Hole{index}`,
-				X = spot.At.X,
-				Z = spot.At.Z,
+				X = field.X + spot.At.X,
+				Z = field.Z + spot.At.Z,
 				Icon = "Alert",
 				Color = LOOK.Color,
 				Text = if index == 1 then "The mine" else "Hold it to shut it",
@@ -373,7 +371,6 @@ end
 
 function ModeHordes.Step(kit: Kit, dt: number)
 	clock += dt
-	Sky.Step(dt)
 	stepHoles()
 	stepPacks(kit)
 	local used = stepRams(kit) + LOOK.Effects[Settings.Level()]
@@ -386,7 +383,6 @@ function ModeHordes.Step(kit: Kit, dt: number)
 end
 
 function ModeHordes.Stop(_kit: Kit)
-	Sky.Stop()
 	for id in packs do
 		dropPack(id)
 	end

@@ -1,14 +1,15 @@
 # Night hordes
 
-A mode of the war (WAR.md), against the computer. After dark creatures climb out of the mine, cross the meadow and climb the golem for its gemstone.
-Walls, towers and soldiers of the town hold them up; squads and the golem's stomp do the rest. Five waves, about five minutes, and at dawn it is won.
+A mode of the war (WAR.md), against the computer. It has a battlefield of its own (WAR.md, Battlefields): the meadow before
+the mine, by night. You fight as your golem, and your soldiers march out of it. Creatures climb out of the mine, cross the meadow and climb the golem for its
+gemstone. Walls, towers and guards of the town hold them up; squads and the golem's stomp do the rest. Five waves, about five minutes, and at dawn it is won.
 
 All numbers are in `Config/Modes/Hordes`.
 
 ## A night
 
-1. The golem is set beside the mine and has 14 seconds to turn. **They climb the side that faces them**, so a golem can turn its best walls to them.
-2. Each wave comes out of the mine; from wave 3 on burrows break open in the east and the south too. **Squads that hold a burrow shut it** for that wave.
+1. The golem stands across the meadow from the mine and has 14 seconds to turn. Its troops wait inside (`Troops`) and come out when they are called. **They climb the side that faces them**, so a golem can turn its best walls to them.
+2. Each wave comes out of the mine; from wave 3 on burrows break open in the north and the south too. **Squads that hold a burrow shut it** for that wave.
 3. Between waves people mend what broke, towers first.
 4. The last wave is led by the Old Grumblehide.
 5. Creatures that stand at the gemstone for 15 seconds take it: the night is lost. Castles make it take longer, more creatures shorter.
@@ -36,10 +37,12 @@ Up to three players defend together; the night is lost when every gemstone is go
 | `shared/Sim/War/HordesNight` | waves, holes, creatures on the ground (squads and bodies of `WarSim`) |
 | `shared/Sim/War/HordesTown` | everything on one golem: climbing, ways, towers, guards, gemstone, and how that is packed for clients |
 | `server/Modes/Hordes` | players, copies of towns, what clients hear, rewards |
-| `client/Modes/Hordes` | the dark (`Sky`), creatures (`Beasts`, `Aboard`), bolts and dust (`Effects`), its parts (`Pool`) |
+| `client/Modes/Hordes` | creatures (`Beasts`, `Aboard`), bolts and dust (`Effects`), its parts (`Pool`) |
 | `tests/war_hordes_test`, `tests/war_hordes_run` | the rules and the balance; the whole mode on the real server |
 
 ## Trying it, turning it off, removing it
 
 - In Studio, on the server: `workspace:SetAttribute("TryMode", "Hordes")`; `""` ends it. In the game: the key **War**.
 - Off: `On = false` in `Config/ModeConfig`. To remove it: delete the files above, its entry there and its line in `tests/run.py`.
+
+**State:** moved to the battlefield by its contract. `server/Modes/Hordes` and `tests/war_hordes_run` need `run.Field` of the core, which is not built yet, so that test fails until then.

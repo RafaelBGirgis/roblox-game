@@ -85,6 +85,10 @@ function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) 
 		arrange()
 	end
 
+	function bar.Show(on: boolean)
+		holder.Visible = on
+	end
+
 	function bar.Set(chips: { Chip })
 		local seen: { [number]: boolean } = {}
 		local everyone = #chips > 0
@@ -151,11 +155,12 @@ function WarScreen.new(root: Frame, actions: Actions)
 	local view = {}
 	local layout: WarLayout.War? = nil
 	local hints = false
+	local leads, calls = true, true -- has squads; can call some
 	local hud = Kit.Box({ Name = "War", Size = UDim2.fromScale(1, 1), Visible = false, Parent = root })
 
 	-- What one has
 	local supplies = Kit.Panel({ Name = "Supplies", Parent = hud })
-	icon(
+	local cart = icon(
 		"Caravan",
 		{ Name = "Icon", Position = UDim2.fromOffset(7, 4), Size = UDim2.fromOffset(24, 24), Parent = supplies }
 	)
@@ -176,7 +181,7 @@ function WarScreen.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -88, 0, 22),
 		Parent = supplies,
 	})
-	icon(
+	local golem = icon(
 		"Golem",
 		{ Name = "Golem", Position = UDim2.fromOffset(8, 32), Size = UDim2.fromOffset(22, 22), Parent = supplies }
 	)
@@ -301,6 +306,13 @@ function WarScreen.new(root: Frame, actions: Actions)
 		table.insert(chips, Kit.Shortcut(one.Key.Root, ""))
 	end
 	local bar = WarScreen.Bar(hud, actions.All, actions.Squad)
+	-- Who has no squads, and can't call any, needs no keys for them
+	local function showOrders()
+		local any = leads or calls
+		orders[1].Key.Root.Visible, orders[2].Key.Root.Visible = any, any
+		orders[3].Key.Root.Visible = calls
+		bar.Show(any)
+	end
 
 	-- What the golem does
 	local moves: { [string]: MoveKey.MoveKey } = {
@@ -417,6 +429,8 @@ function WarScreen.new(root: Frame, actions: Actions)
 		end
 		orders[1].Key.SetEnabled(any)
 		orders[2].Key.SetEnabled(any)
+		leads = #list > 0
+		showOrders()
 	end
 
 	-- `health` nil: this player has no golem in the war. `have` nil: this side calls nobody
@@ -424,7 +438,15 @@ function WarScreen.new(root: Frame, actions: Actions)
 		suppliesText.Text = if have then tostring(have) else "-"
 		suppliesRate.Text = if have then `+{rate} a minute` else ""
 		golemBar.Set(health or 0, if down or (health or 1) < 0.35 then Theme.Berry else Theme.Leaf)
-		orders[3].Key.Root.Visible = have ~= nil
+		-- Only what there is
+		cart.Visible, suppliesText.Visible, suppliesRate.Visible = have ~= nil, have ~= nil, have ~= nil
+		local low = if have then 28 else 0
+		golem.Position, golemBar.Root.Position = UDim2.fromOffset(8, 4 + low), UDim2.fromOffset(36, 9 + low)
+		golem.Visible, golemBar.Root.Visible = health ~= nil, health ~= nil
+		supplies.Visible = have ~= nil or health ~= nil
+		supplies.Size = UDim2.fromOffset(supplies.Size.X.Offset, (if health then 32 else 4) + low)
+		calls = have ~= nil
+		showOrders()
 	end
 
 	function view.SetGoal(text: string, share: number?)

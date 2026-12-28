@@ -120,8 +120,10 @@ Fake.replaced["src/client/War/WarField.luau"] = {
 		}
 	end,
 }
+local modeKit = nil
 Fake.replaced["src/client/Modes/Kingdoms.luau"] = {
 	Start = function(kit)
+		modeKit = kit
 		kit.Goal("Hold four kingdoms, or take your rival's gemstone.", 0.5)
 		kit.Clock(1200)
 		check(kit.Free().W >= 172 and kit.Free().H >= 176, "too little room for the mode")
@@ -352,7 +354,7 @@ local function rects()
 	return list
 end
 local HUD = { "Supplies", "Goal", "Leave", "Follow", "Hold", "Call", "Map", "Squads", "Stomp", "Volley", "Message" }
-local function hud(where: string, touch: boolean)
+local function hud(where: string, touch: boolean, bare: boolean?)
 	local list, seen = {}, {}
 	for _, item in rects() do
 		local above = item.Under[#item.Under]
@@ -369,7 +371,7 @@ local function hud(where: string, touch: boolean)
 		end
 	end
 	for _, name in HUD do
-		if name ~= "Message" then
+		if name ~= "Message" and not (bare and (name == "Stomp" or name == "Volley")) then
 			check(seen[name], `{where}: no {name}`)
 		end
 	end
@@ -404,8 +406,10 @@ local function sheet(where: string)
 	under.Visible, own.Visible = was, true
 	check(ok, tostring(problem))
 end
+local screens = table.clone(Fake.Screens)
+table.insert(screens, { "old-phone-sideways", 568, 320 })
 local function page(name: string, look: (string) -> ())
-	for _, screen in Fake.Screens do
+	for _, screen in screens do
 		Fake.Input = if string.find(screen[1], "monitor") or string.find(screen[1], "window") then "Keys" else "Touch"
 		layout(screen[2], screen[3])
 		step(0.3)
@@ -422,6 +426,30 @@ page("war", function(where)
 	listeners.WarSay("Hoarhold is under attack! Send somebody there.", "Bad")
 	hud(where, Fake.Input == "Touch")
 end)
+-- With as many keys of a mode as there can be, beside the golem's moves and instead of them
+local four = {}
+for index = 1, 4 do
+	table.insert(four, { Id = `Key{index}`, Text = "Get off", Icon = "Flag" })
+end
+modeKit.Keys(four, function() end)
+page("keys", function(where)
+	hud(where, Fake.Input == "Touch")
+end)
+modeKit.Keys(four, function() end, true)
+page("own keys", function(where)
+	hud(where, Fake.Input == "Touch", true)
+end)
+modeKit.Keys({}, function() end)
+-- Nobody to lead, nothing to call them with
+do
+	local alone = state(0)
+	alone.Sides[1].Supplies = nil
+	listeners.WarState(alone, 12, {})
+	check(Fake.find("Follow", W, H) == nil and Fake.find("All", W, H) == nil, "keys for squads without squads")
+	check(Fake.find("Call", W, H) == nil and Fake.find("Map", W, H) ~= nil, "the map is always there")
+	listeners.WarState(state(8), 13, {})
+	check(Fake.find("Follow", W, H) and Fake.find("All", W, H) and Fake.find("Call", W, H), "they don't come back")
+end
 tap("Map")
 page("map", sheet)
 inputBegan:Fire({ KeyCode = Enum.KeyCode.ButtonB }, true)
@@ -449,4 +477,4 @@ if out then
 	fs.writeFile(`{out}/screens.json`, serde.encode("json", Fake.Pages))
 end
 check(#problems == 0, "\n" .. table.concat(problems, "\n"))
-print(`war screen: all checks passed on {#Fake.Screens} screens`)
+print(`war screen: all checks passed on {#screens} screens`)

@@ -22,6 +22,7 @@ export type Kind = {
 	Men: number,
 	Siege: number,
 	Look: "Mode", -- drawn by client/Modes/Hordes
+	Heart: boolean, -- false: creatures never run away
 	-- On the golem
 	Goal: Goal,
 	Mob: string, -- of DeepConfig.Mobs: how it looks
@@ -50,6 +51,7 @@ local Kinds: { [string]: Kind } = {
 		Men = 8,
 		Siege = 0.5,
 		Look = "Mode",
+		Heart = false,
 		Goal = "Heart",
 		Mob = "Gnawling",
 		Size = 7.5,
@@ -74,6 +76,7 @@ local Kinds: { [string]: Kind } = {
 		Men = 3,
 		Siege = 0.5,
 		Look = "Mode",
+		Heart = false,
 		Goal = "Towers",
 		Mob = "Spitcap",
 		Size = 9,
@@ -98,6 +101,7 @@ local Kinds: { [string]: Kind } = {
 		Men = 4,
 		Siege = 1,
 		Look = "Mode",
+		Heart = false,
 		Goal = "Houses",
 		Mob = "Lurkstone",
 		Size = 11,
@@ -127,17 +131,21 @@ local Hordes = {
 	KindOrder = { "Gnawer", "Spitter", "Breaker" },
 	RoomFor = 5, -- studs: creatures taller than this stand further apart than the war's men
 
+	-- The battlefield (WAR.md, Battlefields) looks like the meadow before the mine. Everything below is in studs from its middle
+	Field = { Land = { X = -66, Z = 28 }, Night = true },
 	-- Where the golem stands when the night begins, and how far from there it may go
-	Stand = Vector3.new(62, 0, 40),
+	Stand = Vector3.new(-60, 0, 0),
 	Beside = 48, -- studs between two golems there
-	Leash = 210,
+	Leash = 170,
 	AwaySeconds = 8, -- so long it may be further out, then it is back
-	-- Where they come out, on the meadow: the mine first, then burrows that break open later in the night. Squads that hold
-	-- a burrow shut it: whoever was still to come from there takes the way through the mine
+	-- Squads that wait inside the golem and march out when they are called
+	Troops = { Spears = 4, Archers = 3, Climbers = 2 } :: { [string]: number },
+	-- Where they come out: the mine first, then burrows that break open later in the night. Squads that hold a burrow shut it:
+	-- whoever was still to come from there takes the way through the mine
 	Holes = {
-		{ Name = "the mine", At = Vector3.new(-66, 0, 28) },
-		{ Name = "the east", At = Vector3.new(196, 0, 30) },
-		{ Name = "the south", At = Vector3.new(66, 0, 170) },
+		{ Name = "the mine", At = Vector3.new(130, 0, 0), Size = 1.8 },
+		{ Name = "the north", At = Vector3.new(40, 0, -150), Size = 1 },
+		{ Name = "the south", At = Vector3.new(40, 0, 150), Size = 1 },
 	},
 
 	Waves = {
@@ -174,7 +182,7 @@ local Hordes = {
 	TownPeople = 90,
 	TownPower = 0.5,
 	TownLeast = 0.5,
-	TownMost = 2,
+	TownMost = 2.4,
 	-- Every night that was won makes the next one harder
 	NightStrength = 0.35,
 	NightHealth = 0.1,
@@ -238,15 +246,6 @@ local Hordes = {
 		Guard = Color3.fromRGB(58, 122, 206),
 		-- Creatures on a golem shine through its stone, so that one sees from afar where they are
 		Glow = { Fill = Color3.fromRGB(255, 96, 52), Line = Color3.fromRGB(255, 190, 120), Clear = 0.72 },
-		-- The night, on the screens of those who defend
-		Sky = {
-			Clock = 0.4,
-			Ambient = Color3.fromRGB(124, 130, 176),
-			OutdoorAmbient = Color3.fromRGB(150, 160, 212),
-			Brightness = 2.6,
-			Tint = Color3.fromRGB(226, 226, 255),
-			FadeSeconds = 4,
-		},
 	},
 
 	MendShare = 0.05, -- of one building a second, between waves

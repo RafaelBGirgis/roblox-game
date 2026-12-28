@@ -10,7 +10,6 @@ local Hordes = require(Shared.Config.Modes.Hordes)
 local HordesNight = require(Shared.Sim.War.HordesNight)
 local HordesTown = require(Shared.Sim.War.HordesTown)
 local KingdomTypes = require(Shared.KingdomTypes)
-local Land = require(Shared.World.Land)
 local Meshes = require(Shared.Meshes)
 local ModeService = require(script.Parent.Parent.Services.ModeService)
 local WarSim = require(Shared.Sim.WarSim)
@@ -31,12 +30,14 @@ local quitting: { Player } = {} -- whose town could not come
 local finished = false
 local won: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any -- nights in a row, for this visit
 
-local function standFor(index: number): Vector3
+local function standFor(run: Run, index: number): Vector3
 	-- The first in the middle, the others beside it, away from the mine
 	local turn = (index - 1) * 2.1 - 0.6
 	local out = if index == 1 then 0 else Hordes.Beside
-	local x, z = Hordes.Stand.X + math.cos(turn) * out, Hordes.Stand.Z + math.sin(turn) * out
-	return Vector3.new(x, Land.TravelAt(x, z), z)
+	local field = run.Field
+	local x = field.X + Hordes.Stand.X + math.cos(turn) * out
+	local z = field.Z + Hordes.Stand.Z + math.sin(turn) * out
+	return Vector3.new(x, field.HeightAt(x, z), z)
 end
 
 local function countOf(list: { [any]: any }): number
@@ -49,8 +50,14 @@ end
 
 -- Looks towards the mine
 local function place(run: Run, player: Player, index: number)
-	local at, mine = standFor(index), Hordes.Holes[1].At
-	run.Services.BodyService:Teleport(player, CFrame.lookAt(at, Vector3.new(mine.X, at.Y, mine.Z)))
+	local at, mine = standFor(run, index), Hordes.Holes[1].At
+	local there = Vector3.new(run.Field.X + mine.X, at.Y, run.Field.Z + mine.Z)
+	run.Services.BodyService:Teleport(player, CFrame.lookAt(at, there))
+end
+
+-- The meadow before the mine, by night
+function ModeHordes.Field(_run: Run, _player: Player)
+	return Hordes.Field
 end
 
 function ModeHordes.Start(_run: Run)
@@ -63,8 +70,8 @@ function ModeHordes.Start(_run: Run)
 end
 
 function ModeHordes.Join(run: Run, player: Player)
+	run.AddPlayer(player, TEAM, nil, { Troops = Hordes.Troops })
 	place(run, player, countOf(defenders) + 1)
-	run.AddPlayer(player, TEAM)
 	local state: KingdomTypes.KingdomState? = run.Services.TownService:BeginBattle(player)
 	local body = run.GolemOf(player)
 	if state == nil or body == nil then
@@ -80,7 +87,7 @@ function ModeHordes.Join(run: Run, player: Player)
 		local dice = Random.new()
 		now = HordesNight.new(run.War, 1 + (won[player] or 0), TEAM, function(): number
 			return dice:NextNumber()
-		end)
+		end, run.Field)
 		night = now
 	end
 	defenders[player] = { State = state, AwayAt = nil, Seen = false }
@@ -124,7 +131,7 @@ local function lookAt(run: Run, now: HordesNight.Night)
 			golem.Yaw = math.atan2(-look.X, -look.Z)
 			golem.Scale = if type(scale) == "number" then scale else golem.Scale
 		end
-		local dx, dz = body.X - Hordes.Stand.X, body.Z - Hordes.Stand.Z
+		local dx, dz = body.X - run.Field.X - Hordes.Stand.X, body.Z - run.Field.Z - Hordes.Stand.Z
 		if dx * dx + dz * dz <= Hordes.Leash ^ 2 then
 			defender.AwayAt = nil
 		elseif defender.AwayAt == nil then

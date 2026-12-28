@@ -13,6 +13,84 @@ decide what i like". So there are six modes, and Rafael picks later. Every mode 
 
 The rival warlord is a computer player inside `Kingdoms` (`Shared/Sim/War/Warlord`), and any mode may use him.
 
+## Battlefields (Rafael, 2026-12-28, 22:46 UTC)
+
+"when it does the rts i would rather have it go a field with the location where we are fighting so make it like mount and blade banner lord", "the rts should not
+be in the overworld", and, asked whether to fight as the hero or the golem, "i want to fight at the source of soldiers from the golem". Read as:
+
+1. **Nothing of a war is in the overworld**: no squads, wagons, giants or rings. Where armies stand and travel is shown on the **war map**, a screen.
+2. **Every fight is on a battlefield of its own** that looks like the place it is about: its land, its trees, its air, and the castle when a kingdom is attacked.
+3. **You fight as your golem, and it is the source of your soldiers.** Its troops wait inside and march out of it, in ranks. When it falls, nobody comes out any more.
+
+There is one battlefield at a time, far out east of the land (`FieldConfig.Middle`). `WarSim`, orders, blows, `Run` and `Kit` work on it as they are described below;
+X and Z are those of the field, still in world studs. A mode never looks at `Land` for a height again: it asks the field.
+
+### What a mode does
+
+A mode that is one fight (siege, giants, hordes) has one more function, and nothing else changes for it:
+
+```lua
+Field = function(run: Run, player: Player): Battlefield.Spec   -- before Start. The core builds it, brings the players there and only then calls Start
+```
+
+```lua
+-- Shared/World/Battlefield: pure, the same on the server, on clients and in tests
+type Spec = {
+	Land: string | { X: number, Z: number }, -- the place it looks like: an id of RealmConfig.Realms or RegionConfig.Regions, or a spot of the overworld
+	Flat: number?,      -- studs round the middle that are level and have nothing tall on them; 200 unless said, 420 at most
+	Castle: string?,    -- a kingdom of RealmConfig: its castle stands on the east side, its gate looks at the middle
+	Night: boolean?,    -- stars, and light enough to see dark figures
+	Golem: number?,     -- size at which the golems of players are held; FieldConfig.Golem unless said. Their towns are on them as usual
+}
+Battlefield.New(spec): Field
+field.Spec ; field.X, field.Z       -- the middle. Always the same: FieldConfig.Middle. The ground there is at height 0
+field.HeightAt(x, z): number        -- the ground. Feet, rings and marks go here
+field.Radius                        -- so far from the middle one can go; hills close the field in behind that
+field.Starts[1], field.Starts[2]    -- { X, Z, LookX, LookZ }: where the golems of a team begin. Team 1 in the west, team 2 in the east
+field.Region                        -- of RegionConfig: whose ground, trees and air it has
+field.Castle                        -- nil, or { Id, X, Z, Radius (of the yard), GateX, GateZ }
+```
+
+- Server: `run.Field`. Client: `kit.Field`. Both are there before `Start`.
+- The core moves players to `Starts[team]` when they are added with `run.AddPlayer(player, team)`, holds their size, and brings back place, size and camera
+  at the end. A mode that wants them elsewhere teleports them after that.
+- Hills, trees and rocks stand outside of `Flat`. Nothing taller than 60 studs stands within 420 studs of the middle but a castle.
+- Your own bodies (giant, wagon, tower, gate) go on the field as before: `WarSim.AddBody`, `MoveBody`. Your own kinds of squads too (`Kinds`, `Look = "Mode"`).
+  They can come in at any time and from anywhere: `WarSim.AddSquad(war, side, kind, x, z)`.
+- `Step` gets every event: `BodyDown`, `SquadLost`, and new `ManLost` (`Squad`, `Amount` men, `X`, `Z`).
+- Squads do 18 to 44 studs a second (`WarConfig.Kinds[..].Speed`), a player's golem about 30. A ring of 40 studs needs a warning of 1.5 seconds or more.
+
+### Troops: soldiers come out of the golem
+
+- `WarSim.SetTroops(war, side, { Spears = 3, Archers = 2 })`: so many squads wait inside the side's golem. The key Call lists them, and calling one
+  costs nothing; it marches out of the golem two seconds later. A side without troops calls for supplies, as before.
+- `run.AddPlayer(player, team, squads, { Troops = { ... } })`: the same for a player. Without it they get `WarConfig.Troops`.
+- While the golem is down nobody comes out. `WarSim.CountTroops(war, side)`.
+
+### Ranks, new orders and heart
+
+- `Squad.Form`: `"Line"` (usual), `"Wall"` (close together: half the harm from arrows, slow), `"Loose"` (half the harm from stomps and rocks, weaker by hand).
+  `WarSim.Form(war, side, squads, form)`.
+- `{ Do = "Charge" }`: they go for whoever is nearest, anywhere on the field, until told otherwise.
+- `Squad.Heart`, 0 to 1: it sinks with every man lost and when their golem falls, and rises in peace. At 0 they run home into the golem: `SquadFled`; those men
+  are not lost, they are troops again. Kinds with `Heart = false` (creatures, stone) never run.
+
+### A war with a map and many fights (kingdoms, caravans)
+
+Such a mode has no `Field`. It begins on the war map, which then fills the screen, and starts fights itself:
+
+- `run.Board = { Tokens = { [id]: { X, Z, Icon, Color, Name, Men: number?, ToX: number?, ToZ: number? } } }`, in studs of the overworld. The core sends it five times a second and
+  draws it: armies, wagons, kingdoms (`Realm = true` for a castle). Nobody and nothing stands in the world for it.
+- `Tap = function(run, player, id: string?, x, z)`: a player touched a token, or a spot of the land. The map travels by `WarRoute`, as squads did.
+- `run.Battle({ Field: Spec, Start: (run) -> (), Step: (run, dt, events) -> () })`: a fight begins. The map stands still, everybody in the run goes to the field, and `run.War` is a
+  fresh war there. `run.Battle` returns at once; `Start` is called when the ground is ready.
+- `run.EndBattle()`: back to the map. Read who is left (`run.War`, `CountTroops`) before that, and write it into your armies.
+- On the client `Update` and `Step` go on in both; `kit.Field` is nil while the map is open.
+
+One battlefield is made and shown to Rafael first (Harrowmead, castle and all); the other lands come out of the same code after that.
+
+**State:** this section is the contract. What is on the branch already is said at the end of this file.
+
 ## Rules for every mode
 
 1. **Its own files, and one entry.** `Config/ModeConfig` has one entry for each mode. Everything else is in files of its own:
@@ -40,7 +118,7 @@ The rival warlord is a computer player inside `Kingdoms` (`Shared/Sim/War/Warlor
   a mode moves its own bodies with `WarSim.MoveBody`.
 - **Place**: a ring on the ground that somebody holds: a kingdom, a pass, a fallen golem's gemstone.
 
-Studs everywhere, X east and Z south as in the overworld. Heights are only for drawing: `Land.TravelAt`.
+Studs everywhere, X east and Z south. Heights are only for drawing: `field.HeightAt`.
 
 ## `Shared/Sim/WarSim` (pure, runs in the `luau` CLI)
 
@@ -48,6 +126,7 @@ Studs everywhere, X east and Z south as in the overworld. Heights are only for d
 WarSim.New(random: () -> number, kinds: { [string]: WarConfig.Kind }?): War   -- kinds: squads that only this mode has
 WarSim.WildId(war): number                                   -- a fresh negative side id
 WarSim.AddSide(war, id, { Name, Team, Color: "Blue"|"Red"|..., Supplies: number? }): Side
+WarSim.HandOver(war, from, to)                               -- squads, places and supplies of one side go to another
 WarSim.RemoveSide(war, id)                                   -- with its squads and bodies; its places go free
 WarSim.Enemies(war, sideA, sideB): boolean
 
@@ -114,7 +193,7 @@ changed, twice a second at most), `Services`, `Folder` (server parts of this run
 - `run.Hold(player, on)`: the player's character no longer moves the golem in the war, it makes no moves, and nobody can hurt it (`Body.Safe`): for a player who is
   something else for a while
 - `run.Say(text, tone: "Info"|"Good"|"Bad", player?)`: a line on the war screen
-- `run.Finish({ Won: { [Player]: boolean }, Title: string, Text: string, Coins: { [Player]: number }? })`: ends the run, shows the result, pays
+- `run.Finish({ Won: { [Player]: boolean }, Title: string, Titles: { [Player]: string }?, Text: string, Coins: { [Player]: number }? })`: ends the run, shows the result, pays
 
 `ModeService:Strike(body, "Stomp" | "Throw", x, z, ready)` lets a golem that no player leads do its moves; `ready` is an empty table you keep for it.
 
@@ -144,7 +223,7 @@ return {
 
 - `kit.Goal(text, share: number?)`: the line at the top of the screen: what to do now, and how far it is
 - `kit.Clock(seconds: number?)`: counts down beside it
-- `kit.Marks({ { Id, X, Z, Icon, Color, Text? } })`: signs of yours on the war map and in the world
+- `kit.Marks({ { Id, X, Z, Icon, Color, Text? } })`: signs of yours on the war map; in the world a mode draws its own
 - `kit.BodyAt(id): CFrame?`: where a body is drawn right now, smoothly between two messages. The core draws a ring and health for each body;
   the thing itself (wagon, giant) is the mode's, unless it is a player's golem
 - `kit.Root`: a frame for a screen of your own, over the war screen; nothing may cover the bar with the squads
@@ -165,3 +244,18 @@ return {
 
 Only "Build the kingdom war RTS" changes `WarSim`, `WarConfig`, `ModeConfig` (but for your own entry), `ModeService`, `ModeController`, `client/War/*`. "Build You Are
 the Town test" joins branches. A mode with nothing but its own files and its entry can be joined in any order.
+
+## The two wars over the kingdoms
+
+- **War of the Seven Kingdoms** (`Kingdoms`): two teams. Four kingdoms held for a minute win, or the gemstone of a golem that is down; after 20 minutes whoever holds
+  more. Players are shared out between the teams. `Warlord Grimstone` stands with the team that has fewer players, and hands all he has to a player who joins there.
+- **Rival warlord** (`Warlord`): everybody together against him. He holds three kingdoms from the start and gets more supplies every minute. His gemstone wins; six
+  kingdoms in his hand, or a gemstone of ours, lose.
+- Shared: `Sim/War/Realms` (field, gemstones), `Sim/War/Warlord` (his mind, pure), `server/War/LordGolem` (his body and kingdom), `client/War/RealmsGoal`. The
+  numbers of the field are in `Config/Modes/Kingdoms`; `Config/Modes/Warlord` has only its own. To remove one mode delete its files and its entry; `Warlord` needs
+  `Config/Modes/Kingdoms`.
+- Another mode can have him too: `LordGolem.New(run, team, start, numbers)`, then `Step(dt)` five times a second and `Destroy()`.
+
+## State of the battlefields
+
+- 2026-12-28, 22:55 UTC: contract only. Nothing of it is built yet. The merged modes still fight in the overworld until they move.

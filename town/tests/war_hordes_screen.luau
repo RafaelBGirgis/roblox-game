@@ -135,12 +135,22 @@ for _, quality in { "High", "Low" } do
 	local war = WarSim.New(dice, H.Kinds)
 	local night = Night.new(war, 3, 1, dice) -- a later one: nobody defends, and it has to be lost
 	WarSim.AddSide(war, 1, { Name = "Me", Team = 1, Color = "Blue" })
-	local b = WarSim.AddBody(war, { Side = 1, Kind = "Golem", Name = "Me", X = 62, Z = 40, Radius = 14, Health = 1100 })
+	local b = WarSim.AddBody(
+		war,
+		{ Side = 1, Kind = "Golem", Name = "Me", X = H.Stand.X, Z = H.Stand.Z, Radius = 14, Health = 1100 }
+	)
 	Night.Join(night, 1, b.Id, state, {}, 12)
 	local view = WarView.New()
 	local last = ""
 	local kit = {
 		Folder = {},
+		Field = {
+			X = 0,
+			Z = 0,
+			HeightAt = function()
+				return 0
+			end,
+		},
 		War = view,
 		Info = {},
 		Me = 1,
@@ -197,7 +207,6 @@ for _, quality in { "High", "Low" } do
 			break
 		end
 	end
-	assert(attrs.IsNight == true and Lighting.ClockTime < 1, "it is dark")
 	assert(night.Phase == "Lost" and kinds.Up and kinds.Bolt and kinds.Broken and kinds.Ram, "a whole night")
 	print(
 		string.format(
@@ -209,7 +218,6 @@ for _, quality in { "High", "Low" } do
 		)
 	)
 	mode.Stop(kit)
-	assert(attrs.IsNight == false and Lighting.ClockTime == 14, "sky back")
 	assert(made == 0, `{made} parts stayed`)
 	assert(most <= (H.Look.Parts[level] + 3 * 56) * 1.3, `{most} parts`)
 end

@@ -16,7 +16,7 @@ local Modes: { [string]: Mode } = {
 	Kingdoms = {
 		On = true,
 		Name = "War of the Seven Kingdoms",
-		Text = "Lead your squads against a rival golem. Hold four kingdoms, or take the gemstone out of his chest.",
+		Text = "Two sides, seven kingdoms. Hold four, or take the enemy's gemstone. The warlord fills empty places.",
 		Icon = "Castle",
 		Order = 1,
 		People = 36,
@@ -33,6 +33,16 @@ local Modes: { [string]: Mode } = {
 		Open = true,
 		Most = 3,
 	},
+	Warlord = {
+		On = true,
+		Name = "Rival warlord",
+		Text = "A golem with an army holds three kingdoms, and he grows. Bring him down, alone or together.",
+		Icon = "Golem",
+		Order = 2,
+		People = 36,
+		Open = true,
+		Most = 4,
+	},
 	Siege = {
 		On = true,
 		Name = "Golem siege",
@@ -42,6 +52,16 @@ local Modes: { [string]: Mode } = {
 		People = 36,
 		Open = true,
 		Most = 4,
+	},
+	Giants = {
+		On = true,
+		Name = "The giants wake",
+		Text = "A stone giant walks in his sleep, straight at the little kingdoms. Tire him out before their walls fall.",
+		Icon = "Golem",
+		Order = 4,
+		People = 36,
+		Open = true,
+		Most = 8,
 	},
 }
 
