@@ -447,7 +447,7 @@ function ExpeditionView.new(
 		home.Visible = name == "Parties"
 		form.Visible = name == "Plan"
 		back.Root.Visible = name == "Plan"
-		title.Text = if name == "Plan" then "Where to?" else "Expeditions"
+		title.Text = if name == "Plan" then "Where to?" else "Trips"
 		arrange()
 		if before == nil then
 			Kit.Bump(panel, 0.05)

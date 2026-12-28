@@ -350,7 +350,8 @@ for _, size in SIZES do
 		Current = 0,
 		Deepest = 3,
 		CanGoDown = false,
-		Gate = "Beat Mother Morel, or forge Skin + Fists to 26 (now 12).",
+		Gate = "Beat Mother Morel, or raise Skin and Fists to 26 at the anvil (now 12).",
+		Risk = { [2] = "Risky.", [3] = "Too weak." },
 	})
 	save("lift", true)
 	view.Close()

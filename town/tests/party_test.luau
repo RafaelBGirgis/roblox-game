@@ -216,6 +216,17 @@ return function(h)
 		end
 	end)
 
+	test("a hero fresh from level 2 can beat the guardian of level 3, with people along", function()
+		for _, hero in { "Fieldstone", "Slate" } do
+			local wins = 0
+			for seed = 1, 10 do
+				local party = { Hero = hero, Level = 4, Crew = { Settlers = 10 } }
+				wins += if play(3, 1, 0.4, 6, seed, true, party).Won then 1 else 0
+			end
+			check(wins >= 6, `{hero} wins {wins} of 10`)
+		end
+	end)
+
 	test("every rune does something", function()
 		for _, hero in PartyConfig.HeroOrder do
 			local level = DeepSim.NewLevel(1, 4, 4)

@@ -176,6 +176,14 @@ function Parties.Ready(state: KingdomState, level: number, hero: string, crew: C
 	return Parties.Strength(state, hero, crew) / Endless.Need(level)
 end
 
+function Parties.ReadyWord(ready: number): string
+	return if ready >= 1.4
+		then "Strong."
+		elseif ready >= 0.95 then "Ready."
+		elseif ready > 0.55 then "Risky."
+		else "Too weak."
+end
+
 -- Whether they can set out: as a party of their own, or with their player.
 function Parties.CanGo(state: KingdomState, level: number, hero: string, crew: Crew): (boolean, string?)
 	if DeepConfig.Levels[level] == nil then

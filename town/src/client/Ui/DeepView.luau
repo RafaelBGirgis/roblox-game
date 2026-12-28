@@ -1036,8 +1036,13 @@ function DeepView.new(root: Frame, actions: Actions)
 			elseif level == 0 then
 				stop.Text.Text = "Safe and warm. The anvil is here."
 			else
-				stop.Text.Text = DeepConfig.Levels[level].Text
+				local risk = if ride.Risk then ride.Risk[level] else nil
+				stop.Text.Text = if risk
+					then `{risk} {DeepConfig.Levels[level].Text}`
+					else DeepConfig.Levels[level].Text
 			end
+			local warned = can == "Go" and ride.Risk ~= nil and (ride.Risk :: { [number]: string })[level] ~= nil
+			stop.Text.TextColor3 = if warned then Theme.Berry else Theme.TextSoft
 		end
 		local at = math.min(ride.Current, LAST + 1)
 		rope.Position = UDim2.fromOffset(24, 0)
