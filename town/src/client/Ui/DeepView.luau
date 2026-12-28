@@ -1041,7 +1041,8 @@ function DeepView.new(root: Frame, actions: Actions)
 					then `{risk} {DeepConfig.Levels[level].Text}`
 					else DeepConfig.Levels[level].Text
 			end
-			local warned = can == "Go" and ride.Risk ~= nil and (ride.Risk :: { [number]: string })[level] ~= nil
+			local risks: { [number]: string } = ride.Risk or {}
+			local warned = can == "Go" and risks[level] ~= nil
 			stop.Text.TextColor3 = if warned then Theme.Berry else Theme.TextSoft
 		end
 		local at = math.min(ride.Current, LAST + 1)
