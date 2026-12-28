@@ -154,6 +154,7 @@ Controller:Init({
 			away = on
 		end,
 		Shake = function() end,
+		SetFight = function() end,
 	},
 })
 local relayouts = Fake.Relayouts

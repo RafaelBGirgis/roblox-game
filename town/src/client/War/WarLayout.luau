@@ -147,6 +147,16 @@ function WarLayout.Sheet(w: number, h: number, rows: number, row: number): Sheet
 	}
 end
 
+-- The war map that fills the screen: as big as it can be under the goal. `ratio`: width of the land by its height
+function WarLayout.Board(w: number, h: number, touch: boolean, ratio: number): Rect
+	local goal = WarLayout.War(w, h, touch).Goal
+	local top = goal.Y + goal.H + GAP
+	local roomW, roomH = w - EDGE * 2, h - top - EDGE
+	local wide = math.min(roomW, roomH * ratio)
+	local high = wide / ratio
+	return rect((w - wide) / 2, top + (roomH - high) / 2, wide, high)
+end
+
 -- The map over everything, the squads at its foot. `ratio`: width of the land by its height
 function WarLayout.Map(w: number, h: number, ratio: number): Map
 	local chip = 50

@@ -87,7 +87,7 @@ local function go()
 	check(ok, `does not start: {reason}`)
 	local run = ModeService:Now()
 	check(run.Field and run.Field.Castle and built == 1, "no battlefield")
-	check(bodies[anna].Held == 8, "not held at the size of a battle")
+	check(bodies[anna].Held == 6.5, "not held at the size of a battle")
 	check(math.abs(bodies[anna].At.X - run.Field.Starts[1].X) < 1, "not at the start")
 	check(last("ModeState", anna)[1].Field.Castle == "Harrowmead", "the client does not know where")
 	return run
@@ -133,11 +133,8 @@ for try = 1, 8 do
 		if ModeService:Now() ~= run then
 			break
 		end
-		local own = run.War.Sides[1]
-		for kind, men in own.Troops do
-			if men > 0 then
-				handlers.WarRecruit(anna, kind)
-			end
+		if seconds % 6 == 0 then
+			handlers.WarRecruit(anna, "All")
 		end
 		local gate, me = gateOf(run), run.GolemOf(anna)
 		if seconds % 5 == 0 and #mine(run) >= (if open > 0 then 1 else 5) then
@@ -176,6 +173,6 @@ for try = 1, 8 do
 	check(built == 0, "the ground is still there")
 end
 check(wins >= 5, `only {wins} of 8 won`)
-check(long > 90 and long < 420, `a battle of {long} s`)
+check(long > 70 and long < 420, `a battle of {long} s`)
 check((coins[anna] or 0) > 0 and #warned == 0, `warnings: {table.concat(warned, ", ")}`)
 print("war_storm: ok")

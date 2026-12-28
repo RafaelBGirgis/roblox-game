@@ -217,7 +217,7 @@ function WarField.new(
 		end
 		local now = figure :: Figure
 		-- The side's colour, but one still sees cloth and steel
-		now.Part.Color = color:Lerp(Color3.new(1, 1, 1), 0.3)
+		now.Part.Color = color:Lerp(Color3.new(1, 1, 1), if battle then 0.5 else 0.3)
 		if now.Tool then
 			now.Tool.Color = if TOOLS[look].Dyed then color else Theme.Wood
 		end
@@ -846,7 +846,10 @@ function WarField.new(
 						folder,
 						Enum.PartType.Cylinder
 					)
-					new.Transparency = 0.6
+					new.Transparency = if battle then 0.8 else 0.6
+					if battle then
+						new.Size = Vector3.new(0.4, CIRCLE * 0.85, CIRCLE * 0.85)
+					end
 					circles[index] = new
 				end
 				local circle = circles[index]

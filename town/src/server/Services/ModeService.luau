@@ -973,7 +973,28 @@ end
 
 local function onRecruit(player: Player, kind: unknown)
 	local run = current
-	if run == nil or members[player] == nil or not Validate.Key(kind, run.War.Kinds) then
+	local member = members[player]
+	if run == nil or member == nil then
+		return
+	end
+	local side = run.War.Sides[player.UserId]
+	if kind == "All" and side and side.Troops then
+		-- Everybody who is inside, one squad after the other
+		table.clear(member.Calls)
+		local room = WarConfig.Most.SideSquads - WarSim.CountSquads(run.War, side.Id)
+		for id, men in side.Troops do
+			for _ = 1, math.ceil(men / run.War.Kinds[id].Men) do
+				table.insert(member.Calls, id)
+			end
+		end
+		table.sort(member.Calls, function(a: string, b: string): boolean
+			return run.War.Kinds[a].Order < run.War.Kinds[b].Order
+		end)
+		while #member.Calls > math.max(0, room) do
+			table.remove(member.Calls)
+		end
+		return
+	elseif not Validate.Key(kind, run.War.Kinds) then
 		return
 	end
 	local squad, reason = WarSim.Recruit(run.War, player.UserId, kind :: string)

@@ -1014,6 +1014,10 @@ local function fight(war: War, squad: Squad, dt: number, blows: { Blow }, onMarc
 	if onMarch then
 		damage *= WarConfig.MarchDamage
 	end
+	local field, gate = war.Field, if war.Gate then war.Bodies[war.Gate] else nil
+	if field and foe and gate and not gate.Down and field.InYard(squad.X, squad.Z) ~= field.InYard(x, z) then
+		damage *= LINE.Wall -- they shoot over it
+	end
 	table.insert(blows, {
 		Squad = if foe then foe.Id else nil,
 		Body = if foe then nil elseif big then big.Id else nil,
@@ -1237,7 +1241,7 @@ local function spread(war: War, dt: number)
 					local turn = one.Id * 2.4
 					dx, dz, far = math.cos(turn), math.sin(turn), 1
 				end
-				local push = math.min(want - far, 10 * dt) / 2 / far
+				local push = math.min(want - far, (if war.Field then 18 else 10) * dt) / 2 / far
 				one.X -= dx * push
 				one.Z -= dz * push
 				two.X += dx * push
