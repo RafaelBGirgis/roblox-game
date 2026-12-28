@@ -157,7 +157,7 @@ end
 -- `kinds`: squads that only this mode has, with the fields of WarConfig.Kinds (Class nil: outside the circle of what beats what)
 function WarSim.New(random: () -> number, kinds: { [string]: WarConfig.Kind }?): War
 	local all = table.clone(WarConfig.Kinds) :: { [string]: WarConfig.Kind }
-	for id, kind in kinds or {} do
+	for id, kind in (kinds or {}) :: { [string]: WarConfig.Kind } do
 		assert(all[id] == nil, `there is a kind {id} already`)
 		all[id] = kind
 	end
