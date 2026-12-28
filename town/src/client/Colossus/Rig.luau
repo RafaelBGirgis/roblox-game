@@ -7,6 +7,9 @@
 --     rig.Wear("UpperTorso", part, CFrame.new(0, 1.4, 0))    an extra on a body part, offset in body units
 --     rig.Parts.LeftHand                                     the invisible parts, to hang effects on
 --     rig.Destroy()
+--
+-- A golem whose chest never opens doesn't need the twenty stones over it: `plain` puts one in their place. That is done for every
+-- golem when the picture's quality is Low, and a plain one then also loses its eyes and the stones over its other caves.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -29,9 +32,42 @@ export type Rig = {
 
 local Rig = {}
 
+-- One stone instead of the chest's doors, and without what nobody sees. `bare`: only the limbs stay
+local function trim(shell: Folder, scale: number, bare: boolean)
+	local low: Vector3 = Vector3.one * math.huge
+	local high: Vector3 = Vector3.one * -math.huge
+	local widest: Golem.DoorStone? = nil
+	local doors = Golem.Doors(shell)
+	for _, door in doors do
+		local at, half = door.ShutAt.Position, door.ShutSize / 2
+		low = low:Min(at - half)
+		high = high:Max(at + half)
+		if widest == nil or door.ShutSize.X * door.ShutSize.Y > widest.ShutSize.X * widest.ShutSize.Y then
+			widest = door
+		end
+	end
+	for _, door in doors do
+		if door ~= widest then
+			door.Part:Destroy()
+		end
+	end
+	if widest then
+		-- Stretched a little past the opening, since the stone's own edge is ragged
+		widest.Part.Name = "Plate"
+		widest.Part.Size = (high - low) * Vector3.new(1.15, 1.25, 1) * scale
+		widest.Weld.C0 = CFrame.new((low + high) / 2 * scale)
+	end
+	for _, thing in shell:GetChildren() do
+		local lid = string.sub(thing.Name, 1, 3) == "Lid"
+		if thing.Name == "Heart" or (bare and (lid or thing.Name == "EyeLeft" or thing.Name == "EyeRight")) then
+			thing:Destroy()
+		end
+	end
+end
+
 -- `kind`: a key of GolemConfig.Kinds. Its meshes must have been asked for on the server (Rig.Sets), until they are there
 -- it is made of plain stones.
-function Rig.new(parent: Instance, kind: string, scale: number, seed: number): Rig
+function Rig.new(parent: Instance, kind: string, scale: number, seed: number, plain: boolean?): Rig
 	local model = Instance.new("Model")
 	model.Name = "Colossus"
 	local parts: { [string]: BasePart } = {}
@@ -61,6 +97,17 @@ function Rig.new(parent: Instance, kind: string, scale: number, seed: number): R
 	local shell: Instance? = nil
 	local lids, frown, eyeColor = 0, 0, nil :: Color3?
 	local light: boolean? = nil
+	local trimmed = 0 -- 1 without doors, 2 only the limbs
+
+	local function simplify()
+		local on = shell
+		local low = Settings.Level() == "Low"
+		local wanted = if plain and low then 2 elseif plain or low then 1 else 0
+		if on and on:IsA("Folder") and wanted > trimmed and on:GetAttribute(Golem.Sculpted) == true then
+			trimmed = wanted
+			trim(on, scale, wanted == 2)
+		end
+	end
 
 	local function showEyes()
 		local on = shell
@@ -82,8 +129,9 @@ function Rig.new(parent: Instance, kind: string, scale: number, seed: number): R
 
 	local function dress(): boolean
 		local folder = Golem.Dress(model, scale, kind, seed)
-		shell, light = folder, nil
+		shell, light, trimmed = folder, nil, 0
 		Golem.SetDoors(Golem.Doors(folder), scale, 0)
+		simplify()
 		showEyes()
 		return folder:GetAttribute(Golem.Sculpted) == true
 	end
@@ -106,6 +154,7 @@ function Rig.new(parent: Instance, kind: string, scale: number, seed: number): R
 			end
 			workspace:BulkMoveTo(list, places, Enum.BulkMoveMode.FireCFrameChanged)
 			-- The full shape only where the picture's quality allows it, see GolemController
+			simplify()
 			local camera = workspace.CurrentCamera
 			local on = shell
 			if camera and on and on:GetAttribute(Golem.Sculpted) == true then

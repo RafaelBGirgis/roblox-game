@@ -110,6 +110,8 @@ local Siege = {
 		GroundWithin = 330, -- farther away from it the usual camera comes back
 		KingBack = 330, -- behind the colossus, for whoever plays it
 		KingUp = 300,
+		FallAway = 300, -- beside it, to watch it fall
+		FallUp = 130,
 		Field = 62, -- degrees
 	}),
 	AimSpeed = 95, -- studs a second, of the ring that a player's fist is aimed with
