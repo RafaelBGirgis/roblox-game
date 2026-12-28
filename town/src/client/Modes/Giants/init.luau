@@ -16,6 +16,7 @@ local Settings = require(Client:WaitForChild("Ui"):WaitForChild("Settings"))
 local Blows = require(script:WaitForChild("Blows"))
 local Body = require(script:WaitForChild("Body"))
 local Ruins = require(script:WaitForChild("Ruins"))
+local Trees = require(script:WaitForChild("Trees"))
 
 local SHOW, COLORS = GiantsConfig.Show, GiantsConfig.Colors
 local DUST = Color3.fromRGB(168, 152, 126)
@@ -26,6 +27,7 @@ type Show = {
 	Body: Body.Body,
 	Blows: Blows.Blows,
 	Ruins: Ruins.Ruins,
+	Trees: Trees.Trees,
 	View: any,
 	ToldAt: number,
 	RumbleAt: number,
@@ -121,6 +123,7 @@ local function take(kit: any, view: any)
 			Body = Body.new(kit.Folder, view.Giant),
 			Blows = Blows.new(),
 			Ruins = Ruins.new(kit.Folder),
+			Trees = Trees.new(GiantsConfig.Giants[view.Giant]),
 			View = view,
 			ToldAt = 0,
 			RumbleAt = 0,
@@ -204,6 +207,8 @@ function Giants.Step(kit: any, dt: number)
 		end
 	end
 	state.Body.Fade(mine)
+	local ground = state.Body.Ground
+	state.Trees.Step(dt, Vector3.new(ground.X, ground.Y + scale * 2, ground.Z), mine)
 	if foot then
 		thud(state.Body.Foot(foot), scale * 0.7, "BattleStomp", 0.45, 0.8)
 	end
@@ -231,6 +236,7 @@ function Giants.Stop(_kit: any)
 	if state then
 		state.Blows.Destroy()
 		state.Ruins.Destroy()
+		state.Trees.Destroy()
 		state.Body.Destroy()
 	end
 end

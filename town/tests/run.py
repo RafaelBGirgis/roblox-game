@@ -46,6 +46,7 @@ LUNE_RUNS = [
     ("war_giants_run", ""),
     ("war_ui", ""),
     ("war_caravans_ui", ""),
+    ("war_modes", ""),
     ("trade_ui", ""),
     ("trade_run", ""),
     ("walkable", ""),

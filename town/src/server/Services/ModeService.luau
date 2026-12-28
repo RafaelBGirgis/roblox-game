@@ -18,6 +18,7 @@ export type Tone = "Info" | "Good" | "Bad"
 export type Finish = {
 	Won: { [Player]: boolean },
 	Title: string,
+	Titles: { [Player]: string }?, -- instead of Title, for those who are in it
 	Text: string,
 	Coins: { [Player]: number }?,
 }
@@ -85,7 +86,7 @@ local function notify(player: Player, text: string, tone: Tone)
 end
 
 -- Runs a function of the mode. An error ends the run.
-local function call(what: string, fn: ((...any) -> ())?, ...: any): boolean
+local function call(what: string, fn: any, ...: any): boolean
 	if fn == nil then
 		return true
 	end
@@ -354,7 +355,7 @@ function stop(finish: Finish?)
 			results[player] = {
 				Id = run.Id,
 				Won = finish.Won[player] == true,
-				Title = finish.Title,
+				Title = if finish.Titles then finish.Titles[player] or finish.Title else finish.Title,
 				Text = finish.Text,
 				Coins = ModeService:Reward(player, coins),
 			}

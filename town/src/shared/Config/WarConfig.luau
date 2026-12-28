@@ -236,15 +236,15 @@ return table.freeze({
 		Figures = table.freeze({ High = 150, Medium = 84, Low = 40 }), -- soldiers drawn at once, the nearest squads first
 		PerSquad = table.freeze({ High = 8, Medium = 6, Low = 4 }),
 		Within = 750, -- studs from the camera
-		Tall = 4.6, -- studs: a soldier; bigger than townsfolk, so that one sees them from a golem's shoulder
-		Banner = 9.5,
+		Tall = 9, -- studs: a soldier; far bigger than townsfolk, or one doesn't see them beside golems and trees
+		Banner = 24,
 		Colors = table.freeze({
 			Blue = Color3.fromRGB(58, 122, 206),
 			Red = Color3.fromRGB(204, 66, 54),
 			Gold = Color3.fromRGB(226, 168, 48),
 			Green = Color3.fromRGB(74, 146, 84),
 			Purple = Color3.fromRGB(134, 88, 172),
-			Grey = Color3.fromRGB(146, 138, 126),
+			Grey = Color3.fromRGB(104, 98, 92),
 			Dark = Color3.fromRGB(70, 60, 78),
 		}),
 	}),

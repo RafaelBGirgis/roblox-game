@@ -31,7 +31,7 @@ return table.freeze({
 	Pace = 16,
 	Hurry = 1.25, -- times the pace beside one's own golem
 	HurryReach = 45,
-	Gap = 17, -- between two wagons
+	Gap = 24, -- between two wagons
 	-- Gold on a wagon that comes home: each stud of road, and more on a long one
 	PerStud = 0.048,
 	PerStudFar = 0.000006,
@@ -60,7 +60,8 @@ return table.freeze({
 
 	-- What one sees
 	Look = table.freeze({
-		Scale = 1.35,
+		Scale = 2.2, -- of the town's trade wagons, to stand beside the war's soldiers
+		Sack = 1.6,
 		Wagons = table.freeze({ High = 10, Medium = 7, Low = 4 }) :: { [string]: number }, -- drawn at once, the nearest first
 		Sacks = 8, -- drawn at once
 		Within = 900, -- studs from the camera

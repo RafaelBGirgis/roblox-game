@@ -37,14 +37,18 @@ end
 
 -- Keys that grow out of the lower right corner, two in a row; on a low screen a second pair goes further left instead
 local function moves(right: number, bottom: number, size: number, low: boolean): { Rect }
-	local each = size + 8
+	local each = size + (if size < 60 then 4 else 8)
 	local list: { Rect } = {}
 	for index = 0, WarLayout.Moves - 1 do
 		local column, row = index % 2, math.floor(index / 2)
 		if low and row == 2 then
 			column, row = column + 2, 0
 		end
-		table.insert(list, rect(right - size - column * each, bottom - size - row * each, size, size))
+		local x, y = right - size - column * each, bottom - size - row * each
+		if row > 0 and y < EDGE + TOP + 4 then
+			x -= TOP + GAP -- beside the key for leaving, not under it
+		end
+		table.insert(list, rect(x, y, size, size))
 	end
 	return list
 end
@@ -86,7 +90,8 @@ function WarLayout.War(w: number, h: number, touch: boolean): War
 		table.insert(orders, rect(from + index * (each + GAP), bar.Y - GAP - TOP, each, TOP))
 	end
 
-	local size = if small then 60 else 72
+	-- On the smallest phones held upright three rows of them have to fit
+	local size = if narrow and h < 560 then 44 elseif small then 60 else 72
 	local list: { Rect }
 	if jump and short then
 		-- Beside the orders, over the jump button
@@ -113,7 +118,7 @@ function WarLayout.War(w: number, h: number, touch: boolean): War
 			end
 		end
 	else
-		message = rect(goal.X, goal.Y + goal.H + GAP, goal.W, 40)
+		message = rect(goal.X, goal.Y + goal.H + GAP, goal.W, if short then 34 else 40)
 	end
 	return {
 		Supplies = supplies,

@@ -86,8 +86,8 @@ local function newSack(parent: Instance, sack: Sack): Folder
 		part.Shape = Enum.PartType.Ball
 		part.Anchored = true
 		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
-		part.Material, part.Color, part.Size = material, color, size
-		part.CFrame = CFrame.new(ground + at)
+		part.Material, part.Color, part.Size = material, color, size * LOOK.Sack
+		part.CFrame = CFrame.new(ground + at * LOOK.Sack)
 		part.Parent = folder
 		return part
 	end
@@ -96,7 +96,7 @@ local function newSack(parent: Instance, sack: Sack): Folder
 	-- What it is worth, to be seen from the golem's height
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(110, 26)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = LOOK.SignWithin
 	local label = Instance.new("TextLabel")

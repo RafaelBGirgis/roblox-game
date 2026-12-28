@@ -16,18 +16,18 @@ local Modes: { [string]: Mode } = {
 	Kingdoms = {
 		On = true,
 		Name = "War of the Seven Kingdoms",
-		Text = "Lead your squads against a rival golem. Hold four kingdoms, or take the gemstone out of his chest.",
+		Text = "Two sides, seven kingdoms. Hold four, or take the enemy's gemstone. The warlord fills empty places.",
 		Icon = "Castle",
 		Order = 1,
 		People = 36,
 		Open = true,
 		Most = 4,
 	},
-	Caravans = {
+	Warlord = {
 		On = true,
-		Name = "Caravan war",
-		Text = "Send wagons for gold and guard them on the road. Rob the others, and be first to a thousand.",
-		Icon = "Caravan",
+		Name = "Rival warlord",
+		Text = "A golem with an army holds three kingdoms, and he grows. Bring him down, alone or together.",
+		Icon = "Golem",
 		Order = 2,
 		People = 36,
 		Open = true,
@@ -52,6 +52,16 @@ local Modes: { [string]: Mode } = {
 		People = 36,
 		Open = true,
 		Most = 8,
+	},
+	Caravans = {
+		On = true,
+		Name = "Caravan war",
+		Text = "Send wagons for gold and guard them on the road. Rob the others, and be first to a thousand.",
+		Icon = "Caravan",
+		Order = 6,
+		People = 36,
+		Open = true,
+		Most = 4,
 	},
 }
 

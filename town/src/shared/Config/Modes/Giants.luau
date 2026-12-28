@@ -29,6 +29,7 @@ export type Giant = {
 	Scale: number,
 	Wake: { number }, -- x, z: where he gets up
 	Story: string,
+	Forest: boolean?, -- trees as high as he is: their crowns fade where they hide him (client/Modes/Giants/Trees)
 	Path: { { Realm: string, Way: { { number } } } }, -- the kingdoms he walks at, and the ways between
 	Power: Power,
 	Order: number,
@@ -154,6 +155,7 @@ local Giants: { [string]: Giant } = {
 		Kind = "Fieldstone",
 		Scale = 27,
 		Wake = { 1510, 1670 },
+		Forest = true,
 		Story = "The forest let go of him, but its roots still do what he dreams.",
 		Path = {
 			{ Realm = "Thornhallow", Way = { { 1440, 1480 }, { 1200, 1280 }, { 1000, 1320 } } },
@@ -308,6 +310,7 @@ return table.freeze({
 		Ring = table.freeze({ Thick = 5, Edge = 0.72, Fill = 0.5 }), -- a warning; how clear the disc is, and the one that grows in it
 		View = 19, -- body units of the player's own golem: from how far away it is seen in this fight
 		Ghost = table.freeze({ Clear = 0.72, Units = 1.7 }), -- he fades while he stands before the player's golem: how clear, and how wide he is
+		Veil = table.freeze({ Clear = 0.88, Room = 6, Every = 0.1, Step = 0.25 }), -- tree crowns in the way: how clear, studs around one, seconds between two looks, and what one look changes
 		Follow = 7, -- how fast he turns to where the server says
 		Lids = table.freeze({ Walk = 0.42, Kneel = 0.75 }), -- he walks in his sleep
 		Hear = 34, -- Units: at this distance his steps are only half as loud
