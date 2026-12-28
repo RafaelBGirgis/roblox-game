@@ -431,7 +431,7 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 			climber.Sign = sign
 		end
 		if sign then
-			sign.Gui.Adornee = holder
+			sign.Gui.Adornee = holder :: any
 			sign.Gui.Enabled = holder ~= nil and one.State ~= "Out"
 			sign.Grip.Root.Visible = climbs
 			local grip = one.Grip / CONFIG.Grip
