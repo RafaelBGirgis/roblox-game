@@ -230,6 +230,10 @@ function KingdomSim.CanBuild(
 	if not fits then
 		return false, problem or "We can't build that there."
 	end
+	local full = Plans.Full(state)
+	if full then
+		return false, full
+	end
 	return KingdomSim.CanAfford(state, kind)
 end
 

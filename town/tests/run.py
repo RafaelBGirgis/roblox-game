@@ -50,6 +50,7 @@ LUNE_RUNS = [
     ("map_ui", ""),
     ("walk_run", ""),
     ("arrival_run", ""),
+    ("dress_run", ""),
     ("stair_run", ""),
     ("walk_ways", "small"),
     ("walk_ways", "big"),

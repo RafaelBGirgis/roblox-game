@@ -226,6 +226,9 @@ local TownConfig = {
 		CastleMood = 0.01,
 		CastleGifts = { 200, 300, 400, 600, 1000 }, -- coins, once for each rank
 
+		-- Buildings and plans together. All of them come back from a save, and the save stays under SaveConfig.MostBytes
+		-- (tests/big_save_test.luau); a finished kingdom has about 1,000
+		MostBuildings = 5000,
 		-- Buildings that are laid out now and built when the goods are there
 		Planning = {
 			MostPlans = 60,

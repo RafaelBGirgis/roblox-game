@@ -46,10 +46,10 @@ Save.Version = 3 -- 1 was TownSim, 2 had half as many cells each way; raise it o
 
 -- Limits for what is read back, far beyond any real town
 local MOST = 1e9
-local MOST_PEOPLE = 5000
+local MOST_PEOPLE = 100_000 -- of one rank; a finished kingdom has over 10,000 Courtiers
 local MOST_GOODS = 1e5
 local MOST_STORIES = 400 -- in Memory.Told
-local MOST_BUILDINGS = 1200
+local MOST_BUILDINGS = KINGDOM.MostBuildings -- as many as can be built, or a big town would lose some with every visit
 local MOST_EXPEDITIONS = 20
 local MOST_HURT = 40 -- groups of people who rest
 local MOST_CARAVANS = 9

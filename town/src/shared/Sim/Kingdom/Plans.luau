@@ -133,6 +133,14 @@ local function fits(
 	return true, nil
 end
 
+-- Why nothing more can be built, whatever and wherever, or nil
+function Plans.Full(state: KingdomState): string?
+	if #state.Buildings + #(state.Plans or {}) >= TownConfig.Kingdom.MostBuildings then
+		return "We can't look after more buildings than this. Take something down first."
+	end
+	return nil
+end
+
 -- Whether one of this kind may be laid out there, as a plan or as a building: room, a kind that is open, and not a second
 -- one of what there is only one of. Goods and coins don't matter.
 local function canPlace(state: KingdomState, kind: string, grid: GridId, plot: number, turn: number): (boolean, string?)
@@ -143,6 +151,10 @@ local function canPlace(state: KingdomState, kind: string, grid: GridId, plot: n
 	local allowed, problem = fits(state, kind, grid, plot, turn, nil, true)
 	if not allowed then
 		return false, problem
+	end
+	local full = Plans.Full(state)
+	if full then
+		return false, full
 	end
 	local known, why = Core.Unlocked(state, kind)
 	if not known then
