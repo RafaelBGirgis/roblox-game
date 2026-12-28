@@ -18,8 +18,10 @@ return table.freeze({
 	Castle = 300, -- studs from the middle to the yard of a castle
 	CastleFlat = 172, -- level round it
 	Start = 235, -- studs from the middle to where the golems of a team begin
-	Gate = table.freeze({ Health = 1000, Radius = 16 }), -- the castle's
-	Golem = 8, -- size of the golems: about 42 studs tall
+	Gate = table.freeze({ Health = 700, Radius = 16 }), -- the castle's
+	Golem = 6.5, -- size of the golems: about 34 studs tall
+	Camera = 19, -- its distance, in units of the body
+	Clear = 85, -- studs round the starts, and behind them where the camera is, without anything tall
 	Prepare = 0.016, -- seconds of every frame spent on writing it
 	-- Trees, rocks and flowers: tries, and how big
 	Scenery = table.freeze({ Tries = 520, Most = 230, Size = 1.9 }),

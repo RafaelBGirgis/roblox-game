@@ -210,8 +210,17 @@ return table.freeze({
 		Loose = table.freeze({ Speed = 1.1, Hand = 0.8, Arrows = 0.65, Hands = 1.15, Blows = 0.45, Gap = 1.65 }),
 	}) :: { [string]: { Speed: number, Hand: number, Arrows: number, Hands: number, Blows: number, Gap: number } },
 	-- Squads side by side, one row behind the other, and before their golem in rows of Escort. Whoever strikes further than Reach
-	-- shoots, and stands behind. Harm: a battle takes longer than a skirmish
-	Line = table.freeze({ Wide = 34, Deep = 26, Reach = 30, Before = 34, Escort = 4, OutEvery = 1.4, Harm = 0.42 }),
+	-- shoots, and stands behind. Wall: what is left of arrows over a castle's wall. Harm: a battle takes longer than a skirmish
+	Line = table.freeze({
+		Wide = 34,
+		Deep = 26,
+		Reach = 30,
+		Before = 44,
+		Escort = 4,
+		OutEvery = 1.4,
+		Harm = 0.42,
+		Wall = 0.5,
+	}),
 	-- Heart: lost with every man, and when the golem falls; it comes back when nobody hurts them
 	Heart = table.freeze({ PerLoss = 1.45, GolemDown = 0.5, After = 5, PerSecond = 0.02, Near = 0.06 }),
 	-- Who waits inside a player's golem when a mode says nothing else

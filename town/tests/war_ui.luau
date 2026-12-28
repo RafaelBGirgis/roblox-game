@@ -137,7 +137,7 @@ Fake.replaced["src/client/Modes/Kingdoms.luau"] = {
 	end,
 }
 
-local away, entered = false, false
+local away, entered, fightView = false, false, nil
 local Controller = load(node("src/client/Controllers/ModeController"))
 Controller:Init({
 	TownStore = {
@@ -151,6 +151,9 @@ Controller:Init({
 			away = on
 		end,
 		Shake = function() end,
+		SetFight = function(units)
+			fightView = units
+		end,
 	},
 	BattleController = {
 		Enter = function()
@@ -485,7 +488,7 @@ do
 	local fight = state(6)
 	fight.Places = {}
 	fight.Sides[1].Supplies = nil
-	fight.Sides[1].Troops = { Spears = 24, Archers = 0 }
+	fight.Sides[1].Troops = { Spears = 24, Archers = 0, Climbers = 10 }
 	for _, one in fight.Squads do
 		one.Form, one.Heart = "Line", 1
 	end
@@ -503,6 +506,7 @@ do
 	check(last()[2] == "Move" and math.abs(last()[4] - modeKit.Field.X) < 1, "a tap on the field moves nobody")
 	tap("Call")
 	check(Fake.find("GoSpears", W, H) and not Fake.find("GoArchers", W, H), "who is inside")
+	check(Fake.find("GoAll", W, H) and fightView, "no key for everybody, or no wider view")
 	page("field-calls", sheet)
 	inputBegan:Fire({ KeyCode = Enum.KeyCode.ButtonB }, true)
 	step(10)
@@ -529,7 +533,7 @@ tap("Again")
 check(last()[1] == "ModeGo" and last()[2] == "Kingdoms", "not once more")
 Controller.OpenSheet()
 page("modes", sheet)
-check(not away and brokenCamera == nil, "the camera was not given back")
+check(not away and brokenCamera == nil and fightView == nil, "the camera was not given back")
 if out then
 	fs.writeDir(out)
 	fs.writeFile(`{out}/screens.json`, serde.encode("json", Fake.Pages))

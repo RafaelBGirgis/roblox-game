@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Battlefield = require(Shared.World.Battlefield)
+local FieldConfig = require(Shared.Config.FieldConfig)
 local Land = require(Shared.World.Land)
 local ModeConfig = require(Shared.Config.ModeConfig)
 local Remotes = require(Shared.Remotes)
@@ -588,6 +589,16 @@ local function showCalls()
 		table.sort(rows, function(a: WarSheets.Row, b: WarSheets.Row): boolean
 			return current.Kinds[a.Id].Order < current.Kinds[b.Id].Order
 		end)
+		if #rows > 1 then
+			table.insert(rows, 1, {
+				Id = "All",
+				Icon = "Ranks",
+				Name = "Everybody",
+				Text = `One squad after the other, until {WarConfig.Most.SideSquads} are out.`,
+				Key = "Call",
+				Can = many < WarConfig.Most.SideSquads,
+			})
+		end
 		sheets.Show("Calls", if all > 0 then `{all} soldiers wait inside` else "Nobody is left inside", rows)
 		return
 	end
@@ -657,6 +668,9 @@ local function pickRow(sheet: string, id: string)
 	if sheet == "Calls" then
 		Remotes.FireServer("WarRecruit", id)
 		play("Pick")
+		if id == "All" then
+			sheets.Close()
+		end
 		return
 	end
 	sheets.Close()
@@ -787,6 +801,7 @@ local function stop()
 	end
 	call("Stop")
 	setCamera(nil)
+	controllers.CameraController.SetFight(nil)
 	run = nil
 	current.Kit.Folder:Destroy()
 	current.Field.Destroy()
@@ -827,6 +842,7 @@ local function raise(current: Run, spec: Battlefield.Spec?, fight: number)
 	table.clear(chosen)
 	table.clear(known)
 	screen.SetField(battle ~= nil)
+	controllers.CameraController.SetFight(if battle then FieldConfig.Camera else nil)
 	setMap(false)
 end
 

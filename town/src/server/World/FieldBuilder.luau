@@ -103,6 +103,19 @@ local function plant(folder: Instance, field: Battlefield.Field)
 	local castle = field.Castle
 	local count = 0
 	local function free(x: number, z: number, room: number): boolean
+		for _, start in field.Starts do
+			-- Behind them is the camera
+			local back = math.sign(start.X - field.X)
+			local dx, dz = (x - start.X) * back, z - start.Z
+			if
+				room > 20
+				and math.abs(dz) < FieldConfig.Clear
+				and dx > -FieldConfig.Clear
+				and dx < FieldConfig.Clear * 2
+			then
+				return false
+			end
+		end
 		return castle == nil or (x - castle.X) ^ 2 + (z - castle.Z) ^ 2 > (castle.Radius + room) ^ 2
 	end
 	for _ = 1, FieldConfig.Scenery.Tries do

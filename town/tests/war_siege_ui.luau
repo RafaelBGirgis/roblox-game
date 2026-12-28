@@ -136,7 +136,8 @@ Fake.replaced["src/client/Modes/Siege/Field.luau"] = {
 		return own
 	end,
 }
-local silent = { Play = function() end, Shake = function() end, SetAway = function() end }
+local silent = { Play = function() end, Shake = function() end, SetFight = function() end,
+SetAway = function() end }
 Fake.replaced["src/client/Controllers/CameraController.luau"] = silent
 Fake.replaced["src/client/Controllers/SoundController.luau"] = silent
 
