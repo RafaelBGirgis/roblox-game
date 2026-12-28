@@ -245,7 +245,7 @@ end
 function Sim.server(options)
 	options = options or {}
 	local server = { Dead = false, Services = {}, Kicked = {}, Notes = {}, Warnings = {}, Direct = {}, Samples = 0 }
-	server.Clients = {} -- player -> what that client has: Towns, Events, Bytes; kept with KingdomPatch as a client does
+	server.Clients = {} -- player -> what that client has: Towns, Events, Mine, Bytes; kept with KingdomPatch as a client does
 	local closers = {}
 	local players = {}
 
@@ -356,6 +356,12 @@ function Sim.server(options)
 						server.Patch.Apply(client.Towns[value], Sim.copy(more))
 					elseif name == "DeepState" then
 						client.Deep = Sim.copy(value)
+					elseif name == "DeepEvents" then
+						for _, event in value do
+							table.insert(client.Mine, Sim.copy(event))
+						end
+					elseif name == "DeepCrew" then
+						client.Crew = value
 					elseif name == "TownRemoved" then
 						client.Towns[value] = nil
 					elseif name == "TownEvents" then
@@ -476,6 +482,9 @@ function Sim.server(options)
 			new = Sim.Vector2,
 		},
 		Color3 = {
+			new = function(r, g, b)
+				return { R = r, G = g, B = b }
+			end,
 			fromRGB = function(r, g, b)
 				return { R = r / 255, G = g / 255, B = b / 255 }
 			end,
@@ -501,7 +510,7 @@ function Sim.server(options)
 		end
 		table.insert(players, player)
 		if not options.Deaf then
-			server.Clients[player] = { Towns = {}, Events = {}, Changes = {}, Bytes = 0, Largest = 0 }
+			server.Clients[player] = { Towns = {}, Events = {}, Mine = {}, Changes = {}, Bytes = 0, Largest = 0 }
 			server:send("Ready", player)
 		end
 		gameServices.Players.PlayerAdded:Fire(player)
