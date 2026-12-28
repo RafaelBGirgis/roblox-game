@@ -173,6 +173,7 @@ local function sayWhat(run: Run, now: HordesNight.Night, event: HordesNight.Even
 			end
 		end
 	elseif kind == "Dawn" then
+		run.Night(false)
 		run.Say("The sun is up, and the rest of them run.", "Good")
 	elseif kind == "Lost" and next(now.Golems) then
 		run.Say("The gemstone is gone. The horde goes home with it.", "Bad")
