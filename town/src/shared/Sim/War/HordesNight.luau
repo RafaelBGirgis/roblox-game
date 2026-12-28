@@ -572,6 +572,22 @@ function HordesNight.Step(night: Night, dt: number, events: { WarSim.Event })
 	stepPhase(night, dt)
 end
 
+-- How many creatures of this wave are still to be beaten.
+function HordesNight.Left(night: Night): number
+	local count = alive(night)
+	for _, one in night.Coming do
+		count += one.Men
+	end
+	return count
+end
+
+function HordesNight.Coins(night: Night, state: KingdomTypes.KingdomState): number
+	local won = night.Phase == "Dawn"
+	local waves = if won then #Hordes.Waves else math.max(0, night.Wave - 1)
+	local rule = Hordes.Coins
+	return math.floor((waves * rule.Wave + (if won then rule.Night else 0)) * HordesTown.SizeOf(state))
+end
+
 -- What a town wins: for every wave that was beaten, and more for a whole night.
 function HordesNight.Spoils(night: Night, state: KingdomTypes.KingdomState): { [string]: number }
 	local won = night.Phase == "Dawn"

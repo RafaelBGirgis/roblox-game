@@ -26,6 +26,7 @@ export type Kind = {
 	Goal: Goal,
 	Mob: string, -- of DeepConfig.Mobs: how it looks
 	Size: number, -- studs, its height on the ground
+	Units: number, -- body units, its height on a golem
 	Pace: number, -- cells of road a second
 	Bite: number, -- of a blow at a guard
 	BiteEvery: number,
@@ -52,6 +53,7 @@ local Kinds: { [string]: Kind } = {
 		Goal = "Heart",
 		Mob = "Gnawling",
 		Size = 5,
+		Units = 0.19,
 		Pace = 2.4,
 		Bite = 6,
 		BiteEvery = 1,
@@ -75,6 +77,7 @@ local Kinds: { [string]: Kind } = {
 		Goal = "Towers",
 		Mob = "Spitcap",
 		Size = 6,
+		Units = 0.2,
 		Pace = 2,
 		Bite = 5,
 		BiteEvery = 1.6,
@@ -98,6 +101,7 @@ local Kinds: { [string]: Kind } = {
 		Goal = "Houses",
 		Mob = "Lurkstone",
 		Size = 7,
+		Units = 0.27,
 		Pace = 1.7,
 		Bite = 10,
 		BiteEvery = 1.5,
@@ -124,7 +128,9 @@ local Hordes = {
 
 	-- Where the golem stands when the night begins, and how far from there it may go
 	Stand = Vector3.new(62, 0, 40),
+	Beside = 48, -- studs between two golems there
 	Leash = 210,
+	AwaySeconds = 8, -- so long it may be further out, then it is back
 	-- Where they come out, on the meadow: the mine first, then burrows that break open later in the night. Squads that hold
 	-- a burrow shut it: whoever was still to come from there takes the way through the mine
 	Holes = {
@@ -223,11 +229,29 @@ local Hordes = {
 	ReleaseSeconds = 6,
 	ContestCells = 4,
 
+	-- What client/Modes/Hordes draws
+	Look = {
+		Parts = { High = 120, Medium = 84, Low = 40 } :: { [string]: number }, -- of its own beside the packs, all together
+		Effects = { High = 26, Medium = 16, Low = 6 } :: { [string]: number }, -- parts of these
+		Color = Color3.fromRGB(226, 84, 60), -- signs on the map
+		Guard = Color3.fromRGB(58, 122, 206),
+		-- The night, on the screens of those who defend
+		Sky = {
+			Clock = 0.4,
+			Ambient = Color3.fromRGB(88, 94, 140),
+			OutdoorAmbient = Color3.fromRGB(104, 114, 168),
+			Brightness = 1.9,
+			Tint = Color3.fromRGB(226, 226, 255),
+			FadeSeconds = 4,
+		},
+	},
+
 	MendShare = 0.05, -- of one building a second, between waves
 
 	-- For each wave that was beaten, times the size of the town; Gems only for the whole night
 	Spoils = { Stone = 6, Coal = 4, Ore = 3 },
 	Won = { Gems = 3, Iron = 4 },
+	Coins = { Wave = 30, Night = 90 }, -- times the size of the town too
 }
 
 return table.freeze(Hordes)
