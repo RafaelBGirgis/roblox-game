@@ -53,7 +53,7 @@ local Kinds: { [string]: Kind } = {
 		Goal = "Heart",
 		Mob = "Gnawling",
 		Size = 7.5,
-		Units = 0.19,
+		Units = 0.32,
 		Pace = 2.4,
 		Bite = 6,
 		BiteEvery = 1,
@@ -77,7 +77,7 @@ local Kinds: { [string]: Kind } = {
 		Goal = "Towers",
 		Mob = "Spitcap",
 		Size = 9,
-		Units = 0.2,
+		Units = 0.36,
 		Pace = 2,
 		Bite = 5,
 		BiteEvery = 1.6,
@@ -101,7 +101,7 @@ local Kinds: { [string]: Kind } = {
 		Goal = "Houses",
 		Mob = "Lurkstone",
 		Size = 11,
-		Units = 0.27,
+		Units = 0.44,
 		Pace = 1.7,
 		Bite = 10,
 		BiteEvery = 1.5,
@@ -236,12 +236,14 @@ local Hordes = {
 		Effects = { High = 26, Medium = 16, Low = 6 } :: { [string]: number }, -- parts of these
 		Color = Color3.fromRGB(226, 84, 60), -- signs on the map
 		Guard = Color3.fromRGB(58, 122, 206),
+		-- Creatures on a golem shine through its stone, so that one sees from afar where they are
+		Glow = { Fill = Color3.fromRGB(255, 96, 52), Line = Color3.fromRGB(255, 190, 120), Clear = 0.45 },
 		-- The night, on the screens of those who defend
 		Sky = {
 			Clock = 0.4,
-			Ambient = Color3.fromRGB(88, 94, 140),
-			OutdoorAmbient = Color3.fromRGB(104, 114, 168),
-			Brightness = 1.9,
+			Ambient = Color3.fromRGB(124, 130, 176),
+			OutdoorAmbient = Color3.fromRGB(150, 160, 212),
+			Brightness = 2.6,
 			Tint = Color3.fromRGB(226, 226, 255),
 			FadeSeconds = 4,
 		},

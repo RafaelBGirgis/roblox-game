@@ -320,7 +320,9 @@ local function goal(kit: Kit)
 		if grip then
 			kit.Goal(if grip >= 1 then "Your gemstone is gone." else "They have your gemstone! Stomp!", 1 - grip)
 		else
-			kit.Goal(`Wave {info.Wave} of {info.Waves}. Keep them from your gemstone: {info.Left} left.`)
+			local up = Aboard.Count(TownStore.Mine().TownId)
+			local where = if up > 0 then `{up} on your golem, {info.Left} left.` else `{info.Left} left.`
+			kit.Goal(`Wave {info.Wave} of {info.Waves}. Keep them from your gemstone: {where}`)
 		end
 	elseif info.Phase == "Dawn" then
 		kit.Goal("Dawn. Your town has held.")

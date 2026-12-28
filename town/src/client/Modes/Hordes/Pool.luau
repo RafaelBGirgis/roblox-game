@@ -3,7 +3,11 @@
 -- mine once they are there. Nothing bumps into them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local MeshKit = require(ReplicatedStorage:WaitForChild("Shared").MeshKit)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Hordes = require(Shared.Config.Modes.Hordes)
+local MeshKit = require(Shared.MeshKit)
+
+local GLOW = Hordes.Look.Glow
 
 export type Shape = "Block" | "Cylinder" | "Ball" | "Ellipsoid"
 
@@ -13,6 +17,7 @@ local PARK = CFrame.new(0, 9300, 0)
 local Pool = {}
 
 local home: Instance? = nil
+local lit: Model? = nil -- those on a golem: outlined, also through its stone
 local free: { [string]: { BasePart } } = {}
 local keys: { [BasePart]: string } = {} -- parts in use
 local parts: { BasePart }, frames: { CFrame } = {}, {}
@@ -36,6 +41,19 @@ end
 
 function Pool.Start(parent: Instance)
 	home = parent
+	local model = Instance.new("Model")
+	model.Name = "OnGolems"
+	local light = Instance.new("Highlight")
+	light.FillColor, light.OutlineColor = GLOW.Fill, GLOW.Line
+	light.FillTransparency, light.OutlineTransparency = GLOW.Clear, 0
+	light.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	light.Parent = model
+	model.Parent = parent
+	lit = model
+end
+
+function Pool.Light(part: BasePart, on: boolean)
+	part.Parent = if on then lit else home
 end
 
 -- `key`: a Shape, or the name of a sculpture (nil while that is not there).
@@ -69,6 +87,9 @@ function Pool.Give(part: BasePart)
 		return
 	end
 	keys[part] = nil
+	if part.Parent ~= home then
+		part.Parent = home
+	end
 	part.CFrame = PARK -- at once: a queued move could overtake that of its next user
 	local list = free[key] or {}
 	free[key] = list
@@ -105,7 +126,7 @@ function Pool.Stop()
 	table.clear(free)
 	table.clear(parts)
 	table.clear(frames)
-	home = nil
+	home, lit = nil, nil
 end
 
 return Pool

@@ -100,6 +100,17 @@ function Aboard.At(side: number, id: number): Vector3?
 	return if actor and actor.Scale > 0 then actor.At else nil
 end
 
+-- How many creatures are on somebody's golem
+function Aboard.Count(side: number): number
+	local count = 0
+	for _, actor in actors do
+		if actor.Side == side and not actor.Seen.Guard then
+			count += 1
+		end
+	end
+	return count
+end
+
 local function worldOf(host: Model, way: Way, scale: number): CFrame?
 	if way.To then
 		return BoardingPlaces.Between(host, way.Node, way.To, way.Share, scale)
@@ -112,7 +123,11 @@ local function dress(actor: Actor, scale: number)
 	actor.Scale = scale
 	local seen = actor.Seen
 	if not seen.Guard then
-		actor.Beast = Beasts.Make(seen.Kind, Hordes.Kinds[seen.Kind].Units * scale)
+		local beast = Beasts.Make(seen.Kind, Hordes.Kinds[seen.Kind].Units * scale)
+		for _, one in beast.Parts do
+			Pool.Light(one.Part, true)
+		end
+		actor.Beast = beast
 		return
 	end
 	local list: { Beasts.Drawn } = {}
