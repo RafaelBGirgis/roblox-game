@@ -54,6 +54,7 @@ export type Giant = {
 	Player: number?, -- the sieger's id of who plays it, nil: SiegeMind does
 	Stones: { [string]: number },
 	Limp: { [string]: number }, -- Left, Right: since when
+	Shook: number?, -- when it last shook itself
 	Knelt: number?,
 	Fell: number?,
 }
@@ -520,7 +521,11 @@ function SiegeSim.Stomp(siege: Siege, x: number, z: number): boolean
 end
 
 function SiegeSim.Shake(siege: Siege): boolean
-	return SiegeSim.Free(siege) and begin(siege, { Move = "Shake", Began = siege.Clock, Landed = false })
+	if SiegeSim.Free(siege) and begin(siege, { Move = "Shake", Began = siege.Clock, Landed = false }) then
+		siege.Giant.Shook = siege.Clock
+		return true
+	end
+	return false
 end
 
 -- Does nobody any harm: all it has left for those on the ground when both arms hang

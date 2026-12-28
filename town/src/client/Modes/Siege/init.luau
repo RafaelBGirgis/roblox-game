@@ -29,13 +29,17 @@ type Mine = {
 	Sent: string?, -- the node last asked for
 	SentAt: number,
 	View: CFrame?, -- the camera, for smoothness
-	Mode: "Intro" | "Climb" | "King" | nil, -- whose camera is on
+	Back: Vector3?, -- from the colossus to the sieger, level
+	Swing: number, -- how far the camera went round to keep the rock out of the way, in degrees
+	Swung: number,
+	Mode: "Intro" | "Climb" | "King" | "Ground" | nil, -- whose camera is on
 	Aim: Vector3?,
 	AimMoved: number,
 	Faced: number,
 	Order: string,
 }
 
+local SWINGS = { 0, 25, -25, 50, -50, 80, -80, 115, -115, 150, -150, 180 }
 local ORDERS = { "Auto", "Climb", "Draw" }
 local ORDER_TEXT = { Auto = "Crew: free", Climb = "Crew: climb", Draw = "Crew: draw" }
 
@@ -296,10 +300,42 @@ local function introCamera(mine: Mine, dt: number): CFrame?
 	end
 	local age = math.clamp((os.clock() - mine.Since) / CONFIG.Camera.Intro, 0, 1)
 	local x, z = SiegeSim.Camp(0)
-	local from = Vector3.new(x + 40, frames.LeftFoot.Position.Y + 26, z)
+	-- Beside the camp and above it, so that no golem there stands before the picture
+	local from = Vector3.new(x + 120, frames.LeftFoot.Position.Y + 75, z - 20)
 	local feet, head = frames.LowerTorso.Position, frames.Head.Position
 	local at = feet:Lerp(head, age * age * (3 - 2 * age))
 	return smooth(mine, CFrame.lookAt(from, at), dt, 6)
+end
+
+-- Where the camera goes from `at`: `far` away on the side `back`, or round to the nearest side from which the rock doesn't hide it
+local function around(mine: Mine, at: Vector3, back: Vector3, far: number, up: number): Vector3
+	local function offset(degrees: number): Vector3
+		return CFrame.Angles(0, math.rad(degrees), 0) * back * far + Vector3.new(0, up, 0)
+	end
+	local function free(degrees: number): number
+		local way = offset(degrees)
+		return mine.Field.Clear(at, way.Unit, way.Magnitude + 12)
+	end
+	local whole = offset(0).Magnitude + 12
+	local now = os.clock()
+	-- Not back and forth: a side that is clear is kept for a while
+	if free(mine.Swing) < whole or (mine.Swing ~= 0 and now - mine.Swung > 1.5) then
+		local best, most = mine.Swing, -1
+		for _, degrees in SWINGS do
+			local seen = free(degrees)
+			if seen > most + 1 then
+				best, most = degrees, seen
+			end
+			if seen >= whole then
+				break
+			end
+		end
+		mine.Swing, mine.Swung = best, now
+	end
+	local way = offset(mine.Swing)
+	-- No side is clear: closer
+	local close = math.clamp(free(mine.Swing) - 12, 30, way.Magnitude)
+	return at + way.Unit * close
 end
 
 local function climbCamera(mine: Mine, dt: number): CFrame?
@@ -312,8 +348,34 @@ local function climbCamera(mine: Mine, dt: number): CFrame?
 	local flat = Vector3.new(back.X, 0, back.Z)
 	flat = if flat.Magnitude > 0.1 then flat.Unit else -frames.UpperTorso.LookVector
 	local far = CONFIG.Camera.Climb
-	local from = frame.Position + flat * far + Vector3.new(0, far * 0.32, 0)
+	local from = around(mine, frame.Position, flat, far, far * 0.32)
 	return smooth(mine, CFrame.lookAt(from, frame.Position + Vector3.new(0, 8, 0)), dt, 4)
+end
+
+-- Behind the sieger, the whole colossus before them. Straight under it there is no such side: then as it was last.
+local function groundCamera(mine: Mine, dt: number): CFrame?
+	local character = (Players.LocalPlayer :: Player).Character
+	local root = if character then character.PrimaryPart else nil
+	local frames = mine.Field.Frames
+	if root == nil or frames == nil then
+		return mine.View
+	end
+	local at, chest = root.Position, frames.UpperTorso.Position
+	local away = Vector3.new(at.X - chest.X, 0, at.Z - chest.Z)
+	local back = mine.Back
+	if away.Magnitude > 55 or back == nil then
+		local wanted = if away.Magnitude > 1 then away.Unit else Vector3.zAxis
+		back = if back then back:Lerp(wanted, 1 - math.exp(-dt * 2.5)) else wanted
+		back = if (back :: Vector3).Magnitude > 0.05 then (back :: Vector3).Unit else wanted
+		mine.Back = back
+	end
+	local setup = CONFIG.Camera
+	local from = around(mine, at, back :: Vector3, setup.Ground, setup.GroundUp)
+	-- Low enough to see the ground before one's feet, high enough for its fists
+	local far = math.clamp(away.Magnitude / 200, 0, 1)
+	local ahead = Vector3.new(at.X - from.X, 0, at.Z - from.Z)
+	local look = at + Vector3.new(0, 24 + 26 * far, 0) + (if ahead.Magnitude > 1 then ahead.Unit * 40 else Vector3.zero)
+	return smooth(mine, CFrame.lookAt(from, look), dt, 7)
 end
 
 local function kingCamera(mine: Mine, dt: number): CFrame?
@@ -336,17 +398,24 @@ local function setCamera(kit: Kit, mine: Mine, one: SiegeSim.Shown?)
 		mode = "King"
 	elseif one.State == "Climb" then
 		mode = "Climb"
+	else
+		local x, z = one.X - CONFIG.Home.X, one.Z - CONFIG.Home.Z
+		mode = if math.sqrt(x * x + z * z) < CONFIG.Camera.GroundWithin then "Ground" else nil
 	end
 	if mode == mine.Mode then
 		return
 	end
-	mine.Mode, mine.View = mode, nil
+	mine.Mode, mine.View, mine.Swing = mode, nil, 0
 	if mode == nil then
 		kit.Camera(nil)
 	else
 		local camera = workspace.CurrentCamera
 		mine.View = if mode ~= "Intro" and camera then camera.CFrame else nil
-		local fn = if mode == "Intro" then introCamera elseif mode == "Climb" then climbCamera else kingCamera
+		local fn = if mode == "Intro"
+			then introCamera
+			elseif mode == "Climb" then climbCamera
+			elseif mode == "Ground" then groundCamera
+			else kingCamera
 		kit.Camera(function(dt: number): CFrame?
 			return fn(mine, dt)
 		end)
@@ -402,6 +471,8 @@ function Siege.Start(kit: Kit)
 		Keys = "",
 		SentAt = 0,
 		AimMoved = 0,
+		Swing = 0,
+		Swung = 0,
 		Faced = 0,
 		Order = "Auto",
 	}

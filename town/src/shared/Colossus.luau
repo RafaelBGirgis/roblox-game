@@ -311,7 +311,7 @@ local DOING: { [string]: Doing } = {
 	end,
 	Shake = function(posture, _, wind, strike, back, seconds)
 		local gather = smooth(wind) * (1 - strike) * back
-		posture.Drop += 0.35 * smooth(wind) * back
+		posture.Drop += 0.15 * smooth(wind) * back
 		posture.Lean += 0.3 * gather
 		local wild = strike * back
 		local turn = math.sin(seconds * 15) * wild

@@ -83,8 +83,15 @@ function SiegeMind.Think(siege: SiegeSim.Siege)
 		if SiegeSim.SwatHand(siege, sieger.Spot) and siege.Random() < 0.55 and SiegeSim.Swat(siege, sieger.Id) then
 			return
 		end
-		SiegeSim.Shake(siege)
-		return
+		if siege.Clock - (giant.Shook or -math.huge) >= CONFIG.ShakeEvery then
+			SiegeSim.Shake(siege)
+			return
+		end
+		-- It has only just shaken itself: a chance to climb. Meanwhile it goes for somebody on the ground
+		if ground == nil then
+			return
+		end
+		aim = ground
 	end
 	local bx, bz = SiegeSim.ToBody(giant, aim.X, aim.Z)
 	local away = math.sqrt(bx * bx + bz * bz) * CONFIG.Scale

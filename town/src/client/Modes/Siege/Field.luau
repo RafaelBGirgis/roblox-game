@@ -52,12 +52,16 @@ export type Field = {
 	Read: (state: SiegeSim.Packed) -> (),
 	Step: (dt: number) -> (),
 	FrameOf: (id: number) -> CFrame?, -- the middle of a climber
+	Clear: (from: Vector3, way: Vector3, far: number) -> number, -- how far one sees before the colossus is in the way
 	Events: (events: { any }) -> (),
 	Mine: { Toward: string?, Way: number?, Until: number }, -- what this player just pressed, before the server knows
 	Ropes: (held: { [string]: boolean }) -> (),
 	Aim: Vector3?, -- the ring of whoever is the colossus
 	Destroy: () -> (),
 }
+
+local SIEGER_ROCK = CONFIG.SiegerScale + 3 -- golems greater than this can hide the picture
+local AXES = { "X", "Y", "Z" }
 
 local Field = {}
 
@@ -90,8 +94,7 @@ local function newSign(parent: Instance, name: string, mine: boolean): Sign
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "SiegeSign"
 	gui.Size = UDim2.fromOffset(112, 40)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, CONFIG.SiegerScale * 3.4, 0)
-	gui.AlwaysOnTop = true
+	gui.StudsOffsetWorldSpace = Vector3.new(0, CONFIG.SiegerScale * 3.6, 0)
 	gui.LightInfluence = 0
 	local hearts = Kit.Label({
 		Name = "Name",
@@ -140,9 +143,14 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 	for _, id in STONES do
 		local name, at, out = Surface.Hook(id)
 		local stone = plain(id, Enum.PartType.Block, COLORS.Stone, folder)
-		stone.Size = Vector3.new(0.42, 0.42, 0.42) * SCALE * (if id == "Crown" then 1.35 else 1)
+		stone.Size = Vector3.new(0.34, 0.34, 0.34) * SCALE * (if id == "Crown" then 1.5 else 1)
 		stone.Material = Enum.Material.Neon
-		rig.Wear(name, stone, CFrame.new(at + out * 0.05) * CFrame.Angles(math.rad(45), 0, math.rad(35.3)))
+		rig.Wear(
+			name,
+			stone,
+			CFrame.new(at + out * (if id == "Crown" then -0.12 else 0.1))
+				* CFrame.Angles(math.rad(45), 0, math.rad(35.3))
+		)
 		stones[id] = stone
 	end
 
@@ -282,6 +290,7 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 				)
 			local color = if health <= 0 then COLORS.Broken elseif open then COLORS.Stone else COLORS.Shut
 			local pulse = if open then 0.12 + 0.12 * math.sin(field.Clock * 3) else 0
+			stone.Transparency = if health <= 0 then 1 else 0 -- broken out
 			stone.Color = color:Lerp(Color3.new(1, 1, 1), pulse)
 			local material = if open then Enum.Material.Neon else Enum.Material.Slate
 			if stone.Material ~= material then
@@ -499,6 +508,70 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 	field.FrameOf = function(id: number): CFrame?
 		local climber = climbers[id]
 		return if climber then climber.Frame else nil
+	end
+
+	-- Old Moss and other great golems nearby
+	local others: { Model } = {}
+	local looked = -math.huge
+	local function great(): { Model }
+		if os.clock() - looked > 2 then
+			looked = os.clock()
+			table.clear(others)
+			for _, model in workspace:GetChildren() do
+				local size = model:GetAttribute("BodyScale")
+				if model:IsA("Model") and type(size) == "number" and size > SIEGER_ROCK then
+					table.insert(others, model)
+				end
+			end
+		end
+		return others
+	end
+
+	-- The rock can't be asked with rays (it is only a picture), so its limbs count as boxes, a bit smaller than they look
+	field.Clear = function(from: Vector3, way: Vector3, far: number): number
+		local limbs: { BasePart } = {}
+		local function add(host: Instance?)
+			local rock = if host then host:FindFirstChild("Golem") else nil
+			for name in if rock then rig.Parts else {} do
+				local limb = (rock :: Instance):FindFirstChild(name)
+				if limb and limb:IsA("BasePart") then
+					table.insert(limbs, limb)
+				end
+			end
+		end
+		add(rig.Parts.UpperTorso.Parent)
+		for _, model in great() do
+			add(model)
+		end
+		local free: number = far
+		for _, limb in limbs do
+			local start = limb.CFrame:PointToObjectSpace(from)
+			local go = limb.CFrame:VectorToObjectSpace(way)
+			local half = limb.Size * 0.42
+			local enter: number = -math.huge
+			local leave: number = math.huge
+			for _, axis in AXES do
+				local s: number, g: number, h: number = (start :: any)[axis], (go :: any)[axis], (half :: any)[axis]
+				if math.abs(g) < 1e-4 then
+					if math.abs(s) > h then
+						enter = math.huge
+					end
+				else
+					local one: number, two: number = (-h - s) / g, (h - s) / g
+					enter = math.max(enter, math.min(one, two))
+					leave = math.min(leave, math.max(one, two))
+				end
+			end
+			-- A climber stands half in the box of its own limb: what matters there is where it ends
+			if enter < leave and leave > 0 then
+				if enter > 0 then
+					free = math.min(free, enter)
+				elseif leave > 45 then
+					free = 0
+				end
+			end
+		end
+		return free
 	end
 
 	local function burst(at: Vector3, size: number, dust: number, sparks: number, color: Color3?)

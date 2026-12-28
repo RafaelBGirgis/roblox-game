@@ -16,8 +16,8 @@ local Siege = {
 	Kind = "Slate", -- of GolemConfig.Kinds
 	Name = "The Slate King",
 	Scale = 40, -- 216 studs tall
-	Home = table.freeze({ X = 0, Z = 40 }), -- in the Waking Meadow: flat, with nothing in reach of its fists
-	Leash = 45, -- studs it goes from there
+	Home = table.freeze({ X = 10, Z = 20 }), -- in the Waking Meadow: flat, with nothing in reach of its fists
+	Leash = 25, -- studs it goes from there
 	Pace = 9, -- studs a second
 	TurnSpeed = math.rad(26), -- a second
 	SlamRadius = 32, -- studs around the fist
@@ -28,6 +28,7 @@ local Siege = {
 	StuckPerRope = 1, -- and longer for each rope that soldiers hold
 	Rest = table.freeze({ 1, 1.9 }), -- seconds between two moves
 	RestLess = 0.12, -- share of it gone with every broken stone
+	ShakeEvery = 7.5, -- seconds from one shake to the next, when the computer plays it: time to climb and to hammer
 	RestAsPlayer = 0.6, -- a player who is the colossus chooses faster
 	KneelSpare = 2.5, -- seconds of peace while it staggers and goes down
 	SquadDamage = 60, -- of a slam or a stomp, on soldiers in the ring
@@ -50,7 +51,7 @@ local Siege = {
 	ShoutEvery = 9,
 
 	-- Climbing
-	Cling = 0.85, -- units of a sieger between the stone and the middle of his body
+	Cling = 1.5, -- units of a sieger between the stone and the middle of his body
 	Climb = 0.23, -- units a second
 	Grip = 100,
 	GripMoving = 6.5, -- lost a second
@@ -63,14 +64,14 @@ local Siege = {
 	GripSlam = 30, -- lost by who sits on the arm that comes down
 	HammerEvery = 0.6,
 	HammerDamage = 10,
-	BotDamage = 0.6, -- share of it for computer players: the players' own hammers count most
+	BotDamage = 0.5, -- share of it for computer players: the players' own hammers count most
 
 	Seconds = 420, -- then it walks away
 
 	-- Computer players
 	Bot = table.freeze({
 		Eyes = table.freeze({ 0.45, 0.95 }), -- seconds before one understands what is coming
-		Heeds = 0.75, -- how often he does at all
+		Heeds = 0.6, -- how often he does at all
 		RestUntil = 88, -- grip, on a ledge
 		LeaveAt = 30, -- grip at which he goes back to a ledge
 		Stand = 74, -- studs from the colossus, while drawing its fists
@@ -103,7 +104,10 @@ local Siege = {
 	}),
 	Camera = table.freeze({
 		Intro = 5, -- seconds of looking up at it
-		Climb = 74, -- studs away from a climber
+		Climb = 92, -- studs away from a climber
+		Ground = 78, -- behind a sieger on foot, who then sees the colossus before them
+		GroundUp = 30,
+		GroundWithin = 330, -- farther away from it the usual camera comes back
 		KingBack = 330, -- behind the colossus, for whoever plays it
 		KingUp = 300,
 		Field = 62, -- degrees
