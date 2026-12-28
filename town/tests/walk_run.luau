@@ -77,9 +77,18 @@ Stub.Services.Players = {
 	end,
 	PlayerRemoving = Stub.Signal(),
 }
+-- Old Moss: a town host as well, but one that never moves, with an arm far out to the side
+local moss = {
+	IsA = function()
+		return true
+	end,
+	IsDescendantOf = function()
+		return true
+	end,
+}
 Stub.Services.CollectionService = {
 	GetTagged = function(_, tag)
-		return if tag == "TownHost" then { character } else {}
+		return if tag == "TownHost" then { character, moss } else {}
 	end,
 }
 local beat = Stub.Signal()
@@ -87,9 +96,13 @@ Stub.Services.RunService = { Heartbeat = beat }
 
 -- Something solid that no config knows of
 local wall: { number }? = nil
+local wallIsMoss = false
 Loader.Environment.workspace = {
 	Terrain = {},
-	GetPartBoundsInBox = function(_, frame, size)
+	GetPartBoundsInBox = function(_, frame, size, params)
+		if wallIsMoss and table.find(params.FilterDescendantsInstances, moss) then
+			return {}
+		end
 		local at = frame.Position
 		if
 			wall
@@ -156,8 +169,13 @@ Service:Init({
 		GetHost = function()
 			return character
 		end,
-		BodyPosition = function()
-			return root.Position
+		BodyPosition = function(_, host)
+			return if host == moss then Vector3.new(0, 0, -150) else root.Position
+		end,
+	},
+	NpcService = {
+		GetHost = function()
+			return moss
 		end,
 	},
 	TownService = {
@@ -349,6 +367,16 @@ wall = { body.X + drive.X * 60, body.Z + drive.Z * 60, 30, 8 }
 pass(120, over)
 check(over() and apart(60, 480) < 40, `{apart(60, 480)} from the goal behind a wall`)
 check(asks > 1 and asks < 6, `{asks} ways round a wall`)
+
+-- Old Moss is known before: around his arms at the first try
+start(0, 0)
+wall, wallIsMoss = { 0, -150, 33, 26 }, true
+asks = 0
+Walker.Go("the north", 0, -700)
+pass(120, over)
+check(over() and apart(0, -700) < 40, `{apart(0, -700)} from the goal behind Old Moss`)
+check(asks == 1, `{asks} ways round Old Moss`)
+wallIsMoss = false
 
 -- Held fast: it tries, and then says so
 start(0, 40)
