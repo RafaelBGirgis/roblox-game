@@ -33,6 +33,16 @@ local Modes: { [string]: Mode } = {
 		Open = true,
 		Most = 4,
 	},
+	Giants = {
+		On = true,
+		Name = "The giants wake",
+		Text = "A stone giant walks in his sleep, straight at the little kingdoms. Tire him out before their walls fall.",
+		Icon = "Golem",
+		Order = 4,
+		People = 36,
+		Open = true,
+		Most = 8,
+	},
 }
 
 for _, mode in Modes do
