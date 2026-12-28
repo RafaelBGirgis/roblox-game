@@ -165,8 +165,7 @@ local function load(target)
 	elseif loaded[path] == nil then
 		local scope = table.clone(environment)
 		scope.script = target
-		-- A module with modules under it is a folder with an init
-		local file = if fs.isFile(path) then path else `{target.Path}/init.luau`
+		local file = if fs.isFile(path) then path else target.Path .. "/init.luau" -- a module with others inside
 		loaded[path] = luau.load(fs.readFile(file), { debugName = path, environment = scope, injectGlobals = true })()
 	end
 	return loaded[path]

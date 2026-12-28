@@ -112,7 +112,10 @@ local function lookAt(from: any, to: any, up: any?): any
 		back.Z
 	)
 end
-environment.CFrame = setmetatable({ lookAt = lookAt }, { __index = roblox.CFrame })
+local function lookAlong(at, way, up)
+	return lookAt(at, at + way, up)
+end
+environment.CFrame = setmetatable({ lookAt = lookAt, lookAlong = lookAlong }, { __index = roblox.CFrame })
 
 Loader.Shared = node("src/shared")
 Loader.Environment = environment -- add stand-ins here before loading a module that needs them

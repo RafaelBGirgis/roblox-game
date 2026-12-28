@@ -225,7 +225,8 @@ return function(h)
 		local squads, wagons = {}, {}
 		for index = 1, 6 do
 			local home = if index <= 3 then me else foe
-			squads[index] = { Id = index, Side = home.Id, X = home.X, Z = home.Z, Health = 200, Back = 0, Goal = home, Home = home }
+			squads[index] =
+				{ Id = index, Side = home.Id, X = home.X, Z = home.Z, Health = 200, Back = 0, Goal = home, Home = home }
 		end
 		local think = 0
 		local function near(a, b)
