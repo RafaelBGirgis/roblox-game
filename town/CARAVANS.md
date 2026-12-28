@@ -26,6 +26,6 @@ yours off where he can, and waits beside your road where he can't. With two to f
 | `Sim/War/Caravans` | the rules of roads and gold, and the captain. Pure |
 | `server/Modes/Caravans` | wagons as bodies of WarSim, orders to the captain's squads, words, the result |
 | `client/Modes/Caravans` | wagons with their oxen (`Wagons`), the keys and the gold (`Panel`) |
-| `tests/war_caravans_test`, `tests/war_caravans_run` | the rules; whole wars on the real server with pretend players |
+| `tests/war_caravans_test`, `_run`, `_ui` | the rules; whole wars on the real server with pretend players; its keys on 10 screens |
 
 To remove it: delete these and its entry in `Config/ModeConfig`.
