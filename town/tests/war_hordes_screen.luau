@@ -116,6 +116,9 @@ Loader.Replace("src/client/Ui/Settings.luau", {
 		return 1
 	end,
 })
+Loader.Replace("src/shared/Models.luau", {
+	Place = function() end, -- the mine's mouth goes with the folder of the mode
+})
 local WarSim = Loader.Require("src/shared/Sim/WarSim.luau")
 local WarView = Loader.Require("src/shared/WarView.luau")
 local H = Loader.Require("src/shared/Config/Modes/Hordes.luau")

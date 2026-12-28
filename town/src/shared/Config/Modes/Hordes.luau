@@ -133,9 +133,10 @@ local Hordes = {
 
 	-- The battlefield (WAR.md, Battlefields) looks like the meadow before the mine. Everything below is in studs from its middle
 	-- The golem is larger than on other fields: its town is what is fought over
-	Field = { Land = { X = -66, Z = 28 }, Night = true, Golem = 12 },
+	Field = { Land = { X = -66, Z = 28 }, Night = true, Golem = 9 },
 	-- Where the golem stands when the night begins, and how far from there it may go
 	Stand = Vector3.new(-60, 0, 0),
+	Turn = 38, -- degrees it stands turned away from the mine: the camera behind it sees the mine past its shoulder
 	Beside = 48, -- studs between two golems there
 	Leash = 170,
 	AwaySeconds = 8, -- so long it may be further out, then it is back

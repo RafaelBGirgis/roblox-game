@@ -48,12 +48,12 @@ local function countOf(list: { [any]: any }): number
 	return count
 end
 
--- Looks towards the mine
+-- Looks a little past the mine: the camera gets behind it, and the golem would hide the fight
 local function place(run: Run, player: Player, index: number)
 	local at, mine = standFor(run, index), Hordes.Holes[1].At
 	local field = assert(run.Field, "no battlefield")
 	local there = Vector3.new(field.X + mine.X, at.Y, field.Z + mine.Z)
-	run.Services.BodyService:Teleport(player, CFrame.lookAt(at, there))
+	run.Services.BodyService:Teleport(player, CFrame.lookAt(at, there) * CFrame.Angles(0, math.rad(Hordes.Turn), 0))
 end
 
 -- The meadow before the mine, by night
