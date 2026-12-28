@@ -133,7 +133,7 @@ for _, quality in { "High", "Low" } do
 		building.Health = health
 	end
 	local war = WarSim.New(dice, H.Kinds)
-	local night = Night.new(war, 1, 1, dice)
+	local night = Night.new(war, 3, 1, dice) -- a later one: nobody defends, and it has to be lost
 	WarSim.AddSide(war, 1, { Name = "Me", Team = 1, Color = "Blue" })
 	local b = WarSim.AddBody(war, { Side = 1, Kind = "Golem", Name = "Me", X = 62, Z = 40, Radius = 14, Health = 1100 })
 	Night.Join(night, 1, b.Id, state, {}, 12)

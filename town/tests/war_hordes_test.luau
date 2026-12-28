@@ -46,10 +46,11 @@ return function(h)
 	end
 
 	-- Plays it as a player of little skill would: squads stay with the golem, more are called, it stomps when somebody is near
-	local function play(night, war, body, stomps, squads, seconds)
+	-- `slow`: seconds a beginner lets pass before the next stomp; and calls squads only twice a minute
+	local function play(night, war, body, stomps, squads, seconds, slow)
 		local move = WarConfig.Golem.Moves.Stomp
 		local seen = { Most = 0, Kinds = {}, Downs = 0 }
-		local stompAt, upAt = 0, 0
+		local stompAt, upAt, callAt = 0, 0, 0
 		local took = os.clock()
 		while night.Phase ~= "Dawn" and night.Phase ~= "Lost" and night.Clock < (seconds or 900) do
 			local events = WarSim.Step(war, DT)
@@ -64,7 +65,7 @@ return function(h)
 			elseif stomps and night.Clock >= stompAt then
 				local near, bodies = WarSim.Near(war, body.X, body.Z, move.Radius, 1)
 				if #near + #bodies > 0 or #night.Golems[ME].Town.Foes > 0 then
-					stompAt = night.Clock + move.Cooldown
+					stompAt = night.Clock + (slow or move.Cooldown)
 					WarSim.Strike(war, ME, body.X, body.Z, move.Radius, move.Squads, "Squads")
 					WarSim.Strike(war, ME, body.X, body.Z, move.Radius, move.Bodies, "Bodies")
 					table.insert(
@@ -73,7 +74,8 @@ return function(h)
 					)
 				end
 			end
-			if squads then
+			if squads and night.Clock >= callAt then
+				callAt = night.Clock + (if slow then 30 else 0)
 				local new = WarSim.Recruit(war, ME, "Spears")
 				if new then
 					WarSim.Order(war, ME, { new.Id }, { Do = "Defend", Body = body.Id })
@@ -148,6 +150,23 @@ return function(h)
 			check((spoils.Gems or 0) >= 1 and (spoils.Stone or 0) >= 1, "nothing won")
 		end)
 	end
+
+	test("a beginner who stomps every ten seconds wins the first night over most towns", function()
+		local won, all = 0, 0
+		for _, town in TOWNS do
+			local line = ""
+			for seed = 1, 4 do
+				local state = town.Make()
+				local night, war, body = begin(state, 1, seed * 131, state.Army, true)
+				play(night, war, body, true, true, nil, 10)
+				all += 1
+				won += if night.Phase == "Dawn" then 1 else 0
+				line ..= ` {night.Phase}@{night.Wave}`
+			end
+			print(`{town.Name}:{line}`)
+		end
+		check(won >= all * 0.75, `{won} of {all}`)
+	end)
 
 	test("towers and walls hold them up", function()
 		local function hold(bare)

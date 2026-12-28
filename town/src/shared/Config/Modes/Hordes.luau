@@ -141,11 +141,11 @@ local Hordes = {
 	},
 
 	Waves = {
-		{ Strength = 9, Rams = 0, Holes = { 1 } },
-		{ Strength = 15, Rams = 0, Holes = { 1 } },
-		{ Strength = 19, Rams = 1, Holes = { 1, 2 } },
-		{ Strength = 25, Rams = 1, Holes = { 1, 3 } },
-		{ Strength = 30, Rams = 2, King = true, Holes = { 1, 2, 3 } },
+		{ Strength = 7, Rams = 0, Holes = { 1 } },
+		{ Strength = 12, Rams = 0, Holes = { 1 } },
+		{ Strength = 15, Rams = 1, Holes = { 1, 2 } },
+		{ Strength = 19, Rams = 1, Holes = { 1, 3 } },
+		{ Strength = 22, Rams = 2, King = true, Holes = { 1, 2, 3 } },
 	} :: { Wave },
 	-- One big creature by itself, a body of WarSim
 	Ram = {
@@ -174,9 +174,9 @@ local Hordes = {
 	TownPeople = 90,
 	TownPower = 0.5,
 	TownLeast = 0.5,
-	TownMost = 2.6,
+	TownMost = 2,
 	-- Every night that was won makes the next one harder
-	NightStrength = 0.2,
+	NightStrength = 0.35,
 	NightHealth = 0.1,
 
 	Burrow = { Radius = 16, Seconds = 7, Income = 20 }, -- a ring to take, see WarSim.AddPlace
@@ -188,7 +188,7 @@ local Hordes = {
 
 	-- At a golem's feet
 	Grab = 1.6, -- body units from its middle: here they begin to climb, and Rams ram
-	ClimbEvery = 0.45, -- seconds between two of one pack
+	ClimbEvery = 0.6, -- seconds between two of one pack
 	ClimbSeconds = 3.2,
 	SpitFrom = 68, -- studs; more than Tower.GroundReach
 	SpitEvery = 3.4,
