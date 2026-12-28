@@ -349,7 +349,7 @@ local function climbCamera(mine: Mine, dt: number): CFrame?
 	flat = if flat.Magnitude > 0.1 then flat.Unit else -frames.UpperTorso.LookVector
 	local far = CONFIG.Camera.Climb
 	local from = around(mine, frame.Position, flat, far, far * 0.32)
-	return smooth(mine, CFrame.lookAt(from, frame.Position + Vector3.new(0, 8, 0)), dt, 4)
+	return smooth(mine, CFrame.lookAt(from, frame.Position + Vector3.new(0, 8, 0)), dt, 8)
 end
 
 -- Behind the sieger, the whole colossus before them. Straight under it there is no such side: then as it was last.
