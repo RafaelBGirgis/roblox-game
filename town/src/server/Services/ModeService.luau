@@ -39,6 +39,7 @@ export type Now = {
 	Fight: number, -- counts the fights of this run
 	Going: string?, -- where to, while its ground is still being made
 	Night: boolean?,
+	Rise: boolean?, -- a fallen golem gets up again
 }
 -- What stands on the war map of a mode with a map: armies, wagons, kingdoms. In studs of the overworld
 export type Token = {
@@ -164,6 +165,7 @@ local function tellNow()
 			Fight = if run then run.Fight else 0,
 			Going = if run and run.Busy and (members[player] or run.Players[player]) then run.Busy else nil,
 			Night = if run then run.IsNight else nil,
+			Rise = if run then run.Rise else nil,
 		}
 		Remotes.FireClient("ModeState", player, now)
 	end

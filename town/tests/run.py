@@ -44,6 +44,7 @@ LUNE_RUNS = [
     ("war_siege_run", ""),
     ("war_siege_ui", ""),
     ("war_giants_run", ""),
+    ("war_storm", ""),
     ("war_ui", ""),
     ("war_caravans_ui", ""),
     ("war_modes", ""),

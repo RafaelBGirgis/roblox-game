@@ -251,6 +251,14 @@ return table.freeze({
 	Look = table.freeze({
 		Figures = table.freeze({ High = 150, Medium = 84, Low = 40 }), -- soldiers drawn at once, the nearest squads first
 		PerSquad = table.freeze({ High = 8, Medium = 6, Low = 4 }),
+		-- On a battlefield there is nothing else to draw: every man is there, in ranks of Columns, Gap studs apart in a line
+		Field = table.freeze({
+			Figures = table.freeze({ High = 260, Medium = 170, Low = 84 }),
+			PerSquad = table.freeze({ High = 16, Medium = 10, Low = 5 }),
+			Columns = 6,
+			Gap = 5,
+			Arrows = table.freeze({ High = 26, Medium = 14, Low = 0 }), -- in the air at once
+		}),
 		Within = 750, -- studs from the camera
 		Tall = 9, -- studs: a soldier; far bigger than townsfolk, or one doesn't see them beside golems and trees
 		Banner = 24,
