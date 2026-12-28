@@ -103,7 +103,10 @@ local function prices(state: State): ({ number }, { boolean })
 				if ground == ROAD then
 					price[from + cell] = 0
 				elseif ground ~= NOTHING and owner[cell] == nil then
-					price[from + cell] = if ground == FREE then COSTS.Ground else COSTS.Painted
+					price[from + cell] = if ground == FREE
+						then COSTS.Ground
+						elseif ground == ROCK then COSTS.Ground + COSTS.Rock -- in a cavern: dug first, then a road
+						else COSTS.Painted
 					missing[from + cell] = true
 				end
 			end
@@ -214,6 +217,23 @@ end
 -- How often the land was searched: for tests of how little it takes.
 CityGap.Searches = 0
 
+-- In a cavern the rock on the way has to go before a road can lie there: then that is the gap.
+local function rockFirst(state: State, gap: Gap): Gap
+	if gap.Tool ~= "Road" then
+		return gap
+	end
+	local cells, rock = cellsOf(state, gap.Grid), {} :: { number }
+	for _, cell in gap.Cells do
+		if string.byte(cells, cell) == ROCK then
+			table.insert(rock, cell)
+		end
+	end
+	if #rock > 0 then
+		gap.Tool, gap.Cells = "Dig", rock
+	end
+	return gap
+end
+
 -- The gap on the shortest way from a building to the heart: nil when a way leads there as it is, or when none can be
 -- made at all.
 function CityGap.Find(state: State, building: Building): Gap?
@@ -258,7 +278,7 @@ function CityGap.Find(state: State, building: Building): Gap?
 		end
 		node = found.Back[node]
 	end
-	return gap
+	return if gap then rockFirst(state, gap) else nil
 end
 
 -- The squares of road that would join a building to the town, if they are few, all of them beside it in its own district, and
@@ -283,6 +303,51 @@ function CityGap.Missing(state: State, building: Building, most: number): { numb
 	return gap.Cells
 end
 
+-- What is missing for a way from the heart into a district, one step at a time: the gap that is nearest to the heart, so
+-- that people can walk to it. nil when a way leads there, or when none can be made yet.
+function CityGap.Way(state: State, id: GridId): Gap?
+	local found = known(state)
+	local node, best = 0, FAR
+	for cell = first[id] + 1, first[id] + Grid.Count(id) do
+		if found.Cost[cell] < best then
+			node, best = cell, found.Cost[cell]
+		end
+	end
+	if node == 0 or best == 0 then
+		return nil
+	end
+	local gap: Gap? = nil
+	local came: GridId? = nil -- the district the way goes on to from this one
+	local all = 0
+	while node > 0 do
+		local on = gridAt[node]
+		if found.Missing[node] then
+			all += 1
+			if gap == nil or gap.Grid ~= on then
+				local new: Gap = {
+					Kind = "Far",
+					Grid = on,
+					Cells = {},
+					Tool = if Grid.Of(on).Kind == "Cave" then "Dig" else "Road",
+					Next = came,
+					More = 0,
+				}
+				gap = new
+			end
+			table.insert((gap :: Gap).Cells, node - first[on])
+		end
+		local back = found.Back[node]
+		if back > 0 and gridAt[back] ~= on then
+			came = on
+		end
+		node = back
+	end
+	if gap then
+		gap.More = all - #gap.Cells
+	end
+	return if gap then rockFirst(state, gap) else nil
+end
+
 local function squares(count: number): string
 	return if count == 1 then "1 square" else `{count} squares`
 end
@@ -304,6 +369,15 @@ function CityGap.Words(building: Building, gap: Gap): string
 	return if gap.Kind == "Door"
 		then `No road touches it. Draw {count} of road{on}.`
 		else `Its road ends {count} short. Draw on{on}!`
+end
+
+-- What to do now for a way into a district. `left` squares are not marked yet; what is marked, people dig by themselves.
+function CityGap.WayWords(gap: Gap, left: number): string
+	local to = Grid.Of(gap.Next or gap.Grid).Name
+	if gap.Tool ~= "Dig" then
+		return `Draw {squares(left)} of road, towards the {to}.`
+	end
+	return if left == 0 then `Your people are digging towards the {to}.` else `Dig {squares(left)}, towards the {to}.`
 end
 
 -- The same in a few words, for a key.

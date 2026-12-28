@@ -73,14 +73,21 @@ end
 function CityFeed.Asked(state: State, goal: CityWords.Goal): CityBuildView.Asked
 	local kind, tool = goal.Kind, goal.Tool
 	local building = if goal.Building then CityWords.Building(state, goal.Building) else nil
-	if building then
-		return { Kind = building.Kind, Icon = "Up", Text = `See to the {CityConfig[building.Kind].Name}` }
+	if building and goal.Sheet then
+		local wanted = if goal.Sheet == "Soldiers" then "soldiers" else "a trip"
+		return { Kind = building.Kind, Icon = "People", Text = `Wanted: {wanted}` }
+	elseif building then
+		return { Kind = building.Kind, Icon = "Up", Text = `Wanted: a better {CityConfig[building.Kind].Name}` }
 	elseif kind then
 		return { Kind = kind, Icon = "House", Text = `Wanted: {CityConfig[kind].Name}` }
 	elseif goal.Floor then
 		return { Icon = "Up", Text = "Wanted: Stairs" }
 	elseif tool then
 		local info = CityWords.ToolInfo[tool]
+		if goal.Way then
+			local left = if goal.Cells then #goal.Cells else 0
+			return { Icon = info.Icon, Text = if left == 0 then "Being dug" else `{info.Name}: {left} more` }
+		end
 		return { Icon = info.Icon, Text = `Wanted: {info.Name}` }
 	end
 	local icon = if goal.Page == "Goods" then "Chest" elseif goal.Page == "Castle" then "Wonder" else "People"

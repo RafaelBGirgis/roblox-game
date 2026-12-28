@@ -18,6 +18,7 @@ local Gear = require(Shared.Sim.Gear)
 local GearConfig = require(Shared.Config.GearConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local InsideConfig = require(Shared.Config.InsideConfig)
+local Parties = require(Shared.Sim.Parties)
 local PartyConfig = require(Shared.Config.PartyConfig)
 local HeroLook = require(Shared.HeroLook)
 local RemoteConfig = require(Shared.Config.RemoteConfig)
@@ -72,6 +73,7 @@ local state: DeepPlace.State? = nil
 local number: number? = nil -- the level that is drawn
 local bannerUntil = 0 -- a banner that must not be replaced
 local striking = false
+local storesUntil = 0 -- before that it isn't said again that the stores are full
 local hitUntil, dashUntil, skillUntil = 0, 0, 0
 local combo, comboUntil = 0, 0
 local askedUntil = 0
@@ -190,7 +192,10 @@ local function tellWhere(from: Vector3)
 		elseif forward < -0.7 then "behind you"
 		elseif right > 0 then "to your right"
 		else "to your left"
-	view.Notice(`Nothing to hit here. The nearest ore is {side}, {math.ceil(far / 10) * 10} steps away.`, "Info")
+	view.Notice(
+		`Nothing to hit here. The nearest ore is {side}, {math.max(1, math.floor(far / 10 + 0.5))} steps away.`,
+		"Info"
+	)
 end
 
 local function canAct(): boolean
@@ -340,16 +345,37 @@ local function use(place: Place)
 	elseif place == "Lift" then
 		local level, guardian = number or 0, barredBy(now, now.Deepest)
 		local might = DeepSim.Might(now.Power)
+		-- The same word as on the sheet at the door: whoever rides on from below never saw that
+		local risk: { [number]: string } = {}
+		local store: any = controllers.TownStore
+		local town: any = if store then store.Mine() else nil
+		local led: any = nil
+		for _, party in if town then town.Expeditions else {} do
+			led = if party.Led then party else led
+		end
+		if led and led.Crew then
+			local crew: { [string]: number } = {}
+			for kind, count in led.Crew do
+				crew[kind] = math.max(0, count - (now.Party.Hurt[kind] or 0))
+			end
+			for deep = 1, LAST do
+				local ready = Parties.Ready(town, deep, now.Party.Hero, crew)
+				if ready < 0.95 then
+					risk[deep] = Parties.ReadyWord(ready)
+				end
+			end
+		end
 		view.OpenLift({
 			Current = level,
 			Deepest = now.Deepest,
 			CanGoDown = now.Lift == "Shaft" and shaftOpen(now, level),
 			Floor = Endless.Start(now.Depth),
+			Risk = risk,
 			Gate = if guardian and now.Deepest >= LAST
 				then `Beat {guardian}.`
 				elseif
 					guardian
-				then `Beat {guardian}, or forge Skin + Fists to {DeepConfig.GateMight[now.Deepest]} (now {might}).`
+				then `Beat {guardian}, or raise Skin and Fists to {DeepConfig.GateMight[now.Deepest]} at the anvil (now {might}).`
 				else nil,
 		})
 		focusCard()
@@ -552,7 +578,12 @@ local function onEvent(event: DeepSim.Event)
 		view.Hurt(math.clamp((event.Amount or 0) / 40, 0.2, 1))
 	elseif kind == "Down" and mine then
 		striking = false
-		view.Down(RULES.DownSeconds)
+		-- A level that nobody is on stands still for a while, its guardian too
+		local hurt: string? = nil
+		for _, boss in if (number or 0) <= LAST then DeepMobs.Bosses() else {} do
+			hurt = if boss.Share < 0.9 then boss.Name else hurt
+		end
+		view.Down(RULES.DownSeconds, hurt, math.floor(RULES.KeepSeconds / 60))
 	elseif kind == "MateDown" and mine then
 		local fallen = PartyConfig.Kinds[event.Name or ""]
 		if fallen and now > downUntil then
@@ -588,7 +619,11 @@ local function onEvent(event: DeepSim.Event)
 			controllers.SoundController.Play("Cheer")
 		end
 	elseif kind == "StoresFull" then
-		view.Notice("The town's stores are full. The rest stays in your bag.", "Info")
+		-- It comes again as long as one stands in the light
+		if now >= storesUntil then
+			storesUntil = now + 120
+			view.Notice("The town's stores are full. The rest stays in your bag.", "Info")
+		end
 	elseif kind == "Goal" and state and state.Goal then
 		local goal = state.Goal
 		goal.Done = math.max(goal.Done, event.Amount or 0)
