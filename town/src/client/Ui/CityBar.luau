@@ -465,7 +465,12 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		-- What is in hand
 		local textW = if two then w - 12 else w - 12 - keysW - 6
 		local narrow = not two and textW < 300 -- everything under each other: the name, the price, and how it stands
-		local aboutW = if narrow then textW elseif two then math.min(textW, 190) else math.clamp(textW * 0.46, 120, 200)
+		-- A long price takes room from the words beside it, which keep at least 80
+		local priceW = Pieces.RowWidth(Pieces.CostItems(info.Card.Cost), 12) + 44
+		local aboutW = if narrow
+			then textW
+			elseif two then math.min(textW, math.max(190, priceW))
+			else math.max(math.clamp(textW * 0.46, 120, 200), math.min(priceW, textW - 88))
 		local sign = `{info.Card.Kind} {info.Card.Name} {w}x{h} {aboutW}`
 		for _, part in info.Card.Cost do
 			sign ..= if part.Short
@@ -492,7 +497,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 				Parent = about,
 			})
 			if #info.Card.Cost > 0 then
-				Pieces.Row(about, Pieces.CostItems(info.Card.Cost, true), 45, priceY, aboutW - 44, 12)
+				Pieces.CostLine(about, info.Card.Cost, 45, priceY, aboutW - 44, 12)
 			else
 				Kit.Label({
 					Name = "Free",

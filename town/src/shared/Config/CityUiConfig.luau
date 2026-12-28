@@ -163,7 +163,7 @@ local CityUiConfig = {
 	-- While a building is in hand: so far from where it was pointed at it looks for a place that fits, in cells; and so many
 	-- squares of road at most are offered to join it to the town
 	SnapCells = 3,
-	RoadOffer = 8,
+	RoadOffer = 16,
 	CrossSeconds = 8, -- going in or out of the golem on the way to something: after this long it is forgotten
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
 	-- The round brush in caverns (CityCarve): the same keys stand for CarveConfig.Radius, without the box

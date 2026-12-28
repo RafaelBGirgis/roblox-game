@@ -42,8 +42,16 @@ export type Panel = {
 }
 
 -- Gate: what still bars the way to the level after Deepest. Floor: where the lift of the camp goes in the endless depths, nil
--- while nobody has been there. All floors share one stop, the one below the last level
-export type Ride = { Current: number, Deepest: number, CanGoDown: boolean, Gate: string?, Floor: number? }
+-- while nobody has been there. All floors share one stop, the one below the last level.
+-- Risk: for levels the party on its way is not ready for, a word that says so
+export type Ride = {
+	Current: number,
+	Deepest: number,
+	CanGoDown: boolean,
+	Gate: string?,
+	Floor: number?,
+	Risk: { [number]: string }?,
+}
 export type Stop = "Here" | "Go" | "Locked" | "Camp" -- Camp: only from there
 
 local LAST = #DeepConfig.Levels

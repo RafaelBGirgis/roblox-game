@@ -223,6 +223,7 @@ local function refresh()
 		Text = if state == "Done"
 			then deed.Done
 			elseif state == "Dropped" then "Not this time."
+			elseif at and at.Kind == "Sit" then `{at.Text} (press Build)`
 			elseif at then at.Text
 			else "",
 		Share = if state == "Done" then 1 else share,
@@ -237,6 +238,12 @@ local function onDeed(id: unknown, newStep: unknown, newShare: unknown, newState
 	end
 	-- Only the map cares which deeds still rest
 	if newState == "Resting" then
+		return
+	elseif newState == "Passed" then
+		if current == id then
+			state = "Dropped"
+			finish()
+		end
 		return
 	end
 	if current and current ~= id then

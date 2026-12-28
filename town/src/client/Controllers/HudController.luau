@@ -503,9 +503,12 @@ end
 -- Closes the sheets of the other controllers. False when one can't be closed now.
 local function closeOthers(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
-	local trade: any = controllers.TradeController
+	local trade: any, war: any = controllers.TradeController, controllers.ModeController
 	if trade and trade.IsOpen() then
 		trade.Close()
+	end
+	if war and war.IsSheetOpen() then
+		war.CloseSheet()
 	end
 	if controllers.MapController and controllers.MapController.IsOpen() then
 		controllers.MapController.Close()
@@ -581,8 +584,9 @@ end
 
 function HudController.IsSheetOpen(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
-	local trade: any = controllers.TradeController
+	local trade: any, war: any = controllers.TradeController, controllers.ModeController
 	return open ~= nil
+		or (war ~= nil and war.IsSheetOpen())
 		or (trade ~= nil and trade.IsOpen())
 		or (trips ~= nil and trips.IsOpen())
 		or (soldiers ~= nil and soldiers.IsOpen())
@@ -599,7 +603,8 @@ function HudController.HasTrips(state: State): boolean
 	return CityWords.HasSheet(state, "Expeditions") or #state.Expeditions > 0
 end
 
--- The sheet of a Wayfarers' Hall, a market or of the barracks, instead of whatever is open.
+-- The sheet of a Wayfarers' Hall, a market or of the barracks, the card of Battle Isle, or the page of the book with the golem's
+-- shape, instead of whatever is open.
 function HudController.OpenPlace(place: CityWords.Sheet)
 	local trips: any, soldiers: any = controllers.ExpeditionController, controllers.BoardingController
 	local trade: any = controllers.TradeController
@@ -611,6 +616,11 @@ function HudController.OpenPlace(place: CityWords.Sheet)
 		trade.Open() -- so does this one
 	elseif place == "Soldiers" and soldiers and HudController.CloseSheets() then
 		soldiers.OpenBarracks()
+	elseif place == "Battle" then
+		HudController.Fight()
+	elseif place == "Shape" then
+		show("Book")
+		book.TurnTo("Mass")
 	end
 end
 
@@ -636,9 +646,13 @@ local function hasBattle(): boolean
 end
 
 -- BattleController explains the isle the first time, and says what is missing when the town is too small.
-local function fight()
+function HudController.Fight()
 	if hasBattle() and not fighting and not controllers.CityController.IsOpen() then
 		show(nil)
+		local war: any = controllers.ModeController
+		if war and war.OpenSheet() then
+			return -- Battle Isle is in there, beside the war modes
+		end
 		local battle: any = controllers.BattleController
 		battle.Enter()
 	end
@@ -684,7 +698,10 @@ function HudController.Toast(text: string, tone: string)
 		return -- down there DeepController shows what the server says
 	end
 	local kind: "Info" | "Good" | "Bad" = if tone == "Good" or tone == "Bad" then tone else "Info"
-	if fighting and hasBattle() then
+	local war: any = controllers.ModeController
+	if war and war.IsOn() then
+		war.Message(text, kind)
+	elseif fighting and hasBattle() then
 		local battle: any = controllers.BattleController
 		battle.Message(text, kind)
 	else
@@ -776,7 +793,7 @@ function HudController:Init(loaded: { [string]: any })
 		end,
 	})
 	if hasBattle() then
-		battleKey = HudController:AddButton("Battle", "Swords", "Battle", 30, fight);
+		battleKey = HudController:AddButton("Battle", "Swords", "Battle", 30, HudController.Fight);
 		(battleKey :: CityHud.Slot).SetVisible(false)
 	end
 	if controllers.DeepController then
@@ -851,6 +868,10 @@ function HudController:Start()
 		battle.Changed:Connect(onBattle)
 		onBattle()
 	end
+	local war: any = controllers.ModeController
+	if war then
+		war.Changed:Connect(onBattle)
+	end
 	local inside: any = controllers.InsideController
 	if inside then
 		inside.Changed:Connect(refresh) -- a hero's keys say something else
@@ -907,7 +928,7 @@ function HudController:Start()
 		elseif key == Enum.KeyCode.DPadLeft and open == nil then
 			toggle("Settings")
 		elseif (key == Enum.KeyCode.V or (key == Enum.KeyCode.DPadDown and open == nil)) and hasBattle() then
-			fight()
+			HudController.Fight()
 		end
 	end)
 	-- Roblox's camera zooms with O: the settings take it first

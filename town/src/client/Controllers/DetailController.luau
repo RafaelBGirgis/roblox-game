@@ -300,7 +300,8 @@ end
 
 local function factorNow(): number
 	local store = controllers.TownStore
-	if store ~= nil and store.IsFighting() == true then
+	local war = controllers.ModeController
+	if store ~= nil and store.IsFighting() == true and not (war ~= nil and war.IsOn()) then
 		return 0 -- on Battle Isle or in the Deep it rests: everything is as the server made it
 	end
 	return DetailRules.Factor(levelNow(), false)

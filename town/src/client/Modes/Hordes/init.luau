@@ -14,13 +14,14 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local Effects = require(script.Effects)
 local Hordes = require(Shared.Config.Modes.Hordes)
 local Land = require(Shared.World.Land)
+local ModeController = require(Client.Controllers.ModeController)
 local Pool = require(script.Pool)
 local Settings = require(Client.Ui.Settings)
 local Sky = require(script.Sky)
 local SoundController = require(Client.Controllers.SoundController)
 local TownStore = require(Client.Controllers.TownStore)
 
-type Kit = any
+type Kit = ModeController.Kit
 type Pack = { Kind: string, Beasts: { Beasts.Beast } }
 type Hole = { Parts: { { Part: BasePart, At: CFrame, Eye: boolean } }, At: Vector3 }
 
@@ -299,7 +300,8 @@ end
 local function goal(kit: Kit)
 	local info = kit.Info
 	local seconds: number? = nil
-	local grip: number? = if info.Grips then info.Grips[tostring(kit.Me)] else nil
+	local grips: { [string]: number } = info.Grips or {}
+	local grip: number? = grips[tostring(kit.Me)]
 	if info.Phase == "Dusk" then
 		kit.Goal(`Night {info.Level}. Turn your walls and towers to the mine, and place your squads.`)
 		seconds = info.Seconds
@@ -327,10 +329,10 @@ function ModeHordes.Update(kit: Kit)
 	end
 	goal(kit)
 	local over = info.Phase == "Dawn" or info.Phase == "Lost"
-	local marks = {}
+	local marks: { ModeController.Mark } = {}
 	for index, spot in Hordes.Holes do
 		local place = kit.War.Places[`Burrow{index}`]
-		local wild = place ~= nil and kit.War.Sides[place.Owner] ~= nil and place.Owner < 0
+		local wild = place ~= nil and place.Owner < 0
 		-- For those who join in the middle of a night
 		if index > 1 and wild and not over then
 			addHole(index)

@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityCarve = require(script.Parent.CityCarve)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityGap = require(script.Parent.CityGap)
+local CityLand = require(script.Parent.CityLand)
 local CityReach = require(script.Parent.CityReach)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
@@ -420,10 +421,38 @@ function CityWords.Missing(parts: { CostPart }): string?
 	local words = {}
 	for _, part in parts do
 		if part.Short then
-			table.insert(words, `{math.ceil(part.Amount - part.Have - 1e-6)} more {lower(part.Good)}`)
+			table.insert(words, Core.More(part.Good, part.Amount - part.Have))
 		end
 	end
 	return if #words > 0 then `We need {list(words)}.` else nil
+end
+
+-- A kind of building that makes a good and can be built here now; nil when there is none, or when the town has one.
+local function makerOf(state: State, good: string): string?
+	local maker: string? = nil
+	for _, kind in KIND_ORDER do
+		local makes = CityConfig[kind].Makes
+		if makes and makes.Good == good then
+			if CityWords.Has(state, kind) then
+				return nil
+			elseif maker == nil and CityWords.Barred(state, kind) == nil then
+				maker = kind
+			end
+		end
+	end
+	return maker
+end
+
+-- The same, or which building to put up first, for a good that nobody makes here yet. Short: the price stands beside it.
+function CityWords.MissingFor(state: State, parts: { CostPart }): string?
+	local missing = CityWords.Missing(parts)
+	for _, part in parts do
+		local maker = if missing and part.Short then makerOf(state, part.Good) else nil
+		if maker then
+			return `First a {CityConfig[maker].Name}, for {lower(part.Good)}.`
+		end
+	end
+	return missing
 end
 
 -- `each` is what a cell of road or wall costs.
@@ -876,18 +905,34 @@ local function riseOf(state: State, building: Building): Rise
 			Can = false,
 			Text = if share > 0.01
 				then `{math.floor(share * 100)}% on the way to {above.Name}`
+				elseif #KingdomSim.Missing(state, building.Id) == 0 then `Soon they can become {above.Name}.`
 				else `Give them all they need and they become {above.Name}.`,
 			Cost = cost,
 			Level = building.Level + 1,
 		}
 	end
-	local missing = CityWords.Missing(cost)
+	local missing = CityWords.MissingFor(state, cost)
 	return {
 		Can = missing == nil,
 		Text = missing or `Ready to become {above.Name}!`,
 		Cost = cost,
 		Level = building.Level + 1,
 	}
+end
+
+-- Whether a house that waits to go up can have what that costs: it is there, or somebody here makes what is short. Before
+-- that a sign over every house would ask for what nobody can do yet.
+function CityWords.InReach(state: State, building: Building): boolean
+	local rise = CityWords.Rise(state, building)
+	if rise == nil or rise.Can then
+		return rise ~= nil
+	end
+	for _, part in rise.Cost do
+		if part.Short and part.Good ~= "Coins" and makerOf(state, part.Good) then
+			return false
+		end
+	end
+	return rise.Roof == nil and #rise.Cost > 0
 end
 
 -- Whether the ceiling is what keeps a building from its next level: why, whether people raise it already, and the cavern
@@ -1130,14 +1175,17 @@ export type Goal = {
 	Building: number?, -- to be looked at
 	Grid: GridId?, -- where, if they said so or there is only one sensible place
 	Cell: number?, -- a way to dig or draw to, or where stairs will stand
+	Cells: { number }?, -- what has to be dug or drawn next for a way into a district; empty while it is being dug
+	Way: string?, -- the same in a sentence
+	Step: string?, -- which step of that way it is: another one means that the last is done
 	Floor: GridId?, -- to be reached by new stairs
 	Place: string?, -- in the world
 	Page: ("Goods" | "People" | "Castle")?, -- of the kingdom sheet, when there is nothing to show in the world
 	Sheet: Sheet?, -- the building's own sheet: that is where it is done
 }
 
--- Buildings with a sheet of their own, which a tap on them opens.
-export type Sheet = "Expeditions" | "Soldiers" | "Trade"
+-- Buildings with a sheet of their own, which a tap on them opens. Battle Isle and the golem's shape in the book have no building.
+export type Sheet = "Expeditions" | "Soldiers" | "Trade" | "Battle" | "Shape"
 local SHEETS: { [string]: Sheet } = { WayfarersHall = "Expeditions", Barracks = "Soldiers", Market = "Trade" }
 
 -- The sheet of a building that stands and works; a broken one shows its card, to be mended.
@@ -1277,6 +1325,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 	local kind: string?, tool: Tool?, building: Building?, cell: number? = nil, nil, nil, nil
 	local page: ("Goods" | "People" | "Castle")? = nil
 	local sheet: Sheet?, floor: GridId? = nil, nil
+	local cells: { number }?, words: string?, step: string? = nil, nil, nil
 	if verb == "Build" and CityConfig[what] then
 		kind = what
 	elseif verb == "People" then
@@ -1299,20 +1348,20 @@ function CityWords.Goal(state: State, config: any): Goal?
 		building = CityWords.Riser(state, level) or CityWords.Riser(state)
 		page = "People"
 	elseif verb == "Join" then
-		for _, way in GridConfig.Ways do
-			local onA = way.B == what
-			if (onA or way.A == what) and state.Open[if onA then way.A else way.B] then
-				if grid == nil or grid == (if onA then way.A else way.B) then
-					grid = if onA then way.A else way.B
-					local columns = GridConfig.Grids[grid :: GridId].Columns
-					cell = if onA
-						then (way.RowA - 1) * columns + way.ColumnA
-						else (way.RowB - 1) * columns + way.ColumnB
-					break
+		-- One step at a time, from where people can walk now: a tunnel, then a road, or a square that was left out
+		local gap = if GridConfig.Grids[what :: GridId] then CityGap.Way(state, what :: GridId) else nil
+		if gap then
+			grid, tool, cell = gap.Grid, gap.Tool, gap.Cells[#gap.Cells]
+			local marked = if gap.Tool == "Dig" then CityLand.Set(state, gap.Grid) else {}
+			local left: { number } = {}
+			for _, each in gap.Cells do
+				if not marked[each] then
+					table.insert(left, each)
 				end
 			end
-		end
-		if grid then
+			cells, words = left, CityGap.WayWords(gap, #left)
+			step = `{gap.Grid} {gap.Tool} {gap.Next}`
+		elseif grid then
 			tool = if CityWords.IsRock(grid) then "Dig" else "Road"
 		end
 	elseif verb == "Storey" then
@@ -1342,6 +1391,12 @@ function CityWords.Goal(state: State, config: any): Goal?
 		else
 			sheet = CityWords.SheetOf(building)
 		end
+	elseif verb == "Traded" then
+		sheet = "Trade"
+	elseif verb == "Fought" then
+		sheet = "Battle"
+	elseif verb == "Packed" then
+		sheet = "Shape"
 	elseif (verb == "Have" or verb == "Gain") and config.Place == nil then
 		page = "Goods"
 	elseif verb and CityWords.ToolInfo[verb] then
@@ -1379,6 +1434,9 @@ function CityWords.Goal(state: State, config: any): Goal?
 		Building = if building then building.Id else nil,
 		Grid = grid,
 		Cell = cell,
+		Cells = cells,
+		Way = words,
+		Step = step,
 		Floor = floor,
 		Place = config.Place,
 		Page = page,
@@ -1388,7 +1446,7 @@ end
 
 -- Whether there is anything to show for it; for "hold still" and "run faster" there is not.
 function CityWords.Leads(goal: Goal): boolean
-	return (goal.Kind or goal.Tool or goal.Building or goal.Place or goal.Page) ~= nil
+	return (goal.Kind or goal.Tool or goal.Building or goal.Place or goal.Page or goal.Sheet) ~= nil
 end
 
 return CityWords

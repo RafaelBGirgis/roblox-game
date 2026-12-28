@@ -91,6 +91,7 @@ local function dice()
 	return s / 2147483647
 end
 local state = KM.Rival(1, "x", 50, dice)
+Loader.Replace("src/client/Controllers/ModeController.luau", {}) -- only for its types
 Loader.Replace("src/client/Controllers/TownStore.luau", {
 	HostOf = function()
 		return host
