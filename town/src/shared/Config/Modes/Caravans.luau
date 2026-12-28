@@ -36,6 +36,7 @@ return table.freeze({
 	Safe = 14, -- so long nobody can catch the same convoy again
 	Rest = 10, -- so long a golem catches its breath after a raid
 	Muster = 14, -- so long until a lost squad has been replaced
+	First = 3, -- of them march out by themselves when a raid begins
 	Troops = table.freeze({ Spears = 3, Archers = 2, Climbers = 2 }) :: { [string]: number }, -- of each golem
 
 	-- The computer, when nobody plays for a team
@@ -45,6 +46,28 @@ return table.freeze({
 		RaidFrom = 35, -- seconds into the war: first the player learns to send wagons
 		Least = 4, -- squads: with fewer it goes home to muster
 		LookAhead = 40, -- seconds of road in which it looks for a place to cut wagons off
+		-- Its golem in a raid: server/War/LordGolem. Its soldiers are the band's Troops
+		Golem = table.freeze({
+			Name = "The Tollmaster",
+			Stone = "Ember",
+			Buildings = 40,
+			Scale = 8,
+			Squads = table.freeze({}) :: { string },
+			Health = 700,
+			Supplies = 0,
+			Extra = 0,
+			Mind = table.freeze({
+				ThinkEvery = 3,
+				Out = 4,
+				Wait = 3, -- the wagons don't wait
+				Dare = 0.7,
+				Speed = 24,
+				Rest = 0.3,
+				Aim = 24,
+				Pause = 8,
+				Forms = true,
+			}),
+		}),
 	}),
 
 	-- The fight. The road goes through the middle of the field, from north to south
@@ -59,7 +82,7 @@ return table.freeze({
 		HoldAfter = 1.5, -- and it rolls on so long after the last has gone
 		Guards = table.freeze({ "Spears", "Archers" }) :: { string }, -- squads that walk with every convoy
 		-- Of each wagon, a body of WarSim with a few guards
-		Wagon = table.freeze({ Health = 260, Radius = 9, Damage = 3, Reach = 30, Every = 1.5 }),
+		Wagon = table.freeze({ Health = 600, Radius = 9, Damage = 8, Reach = 30, Every = 1.5 }),
 		-- What falls off a broken wagon lies on the road for whoever stands there alone
 		Sack = table.freeze({ Reach = 18, Seconds = 1.5, Stay = 40 }),
 	}),

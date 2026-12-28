@@ -1,5 +1,5 @@
--- The caravan war on the real server (CARAVANS.md): ModeService, WarSim and server/Modes/Caravans with pretend bodies. Whole wars
--- against the Tollmaster, with a player who only sends wagons and one who leads the squads as well; then two players.
+-- The caravan war on the real server (CARAVANS.md): ModeService, WarSim and server/Modes/Caravans with pretend bodies and ground.
+-- Whole wars against the Tollmaster, map and raids: a player who only sends wagons, and one who raids; then two players.
 --   lune run tests/war_caravans_run.luau
 local roblox = require("@lune/roblox")
 local Loader = require("./roblox_loader")
@@ -31,6 +31,14 @@ local Players = { PlayerAdded = signal(), PlayerRemoving = signal() }
 function Players.GetPlayers()
 	return table.clone(everybody)
 end
+function Players.GetPlayerByUserId(_, id)
+	for _, player in everybody do
+		if player.UserId == id then
+			return player
+		end
+	end
+	return nil
+end
 local heartbeat, tried = signal(), signal()
 environment.task = {
 	spawn = function(fn)
@@ -39,6 +47,9 @@ environment.task = {
 }
 local attributes = {}
 environment.workspace = {
+	SetAttribute = function(_, name, value)
+		attributes[name] = value
+	end,
 	GetAttribute = function(_, name)
 		return attributes[name]
 	end,
@@ -116,6 +127,62 @@ local WarConfig = Loader.Require("src/shared/Config/WarConfig.luau")
 local WarSim = Loader.Require("src/shared/Sim/WarSim.luau")
 local WarView = Loader.Require("src/shared/WarView.luau")
 
+local Captain = Loader.Require("src/shared/Sim/War/Captain.luau")
+
+local ground = { Made = 0, There = 0 }
+Loader.Replace("src/server/World/FieldBuilder.luau", {
+	Build = function()
+		ground.Made += 1
+		ground.There += 1
+		return {
+			BreakGate = function() end,
+			Destroy = function()
+				ground.There -= 1
+			end,
+		}
+	end,
+})
+-- The computer's golem without its stones: the same body in the war, led by the same mind
+local lords = 0
+Loader.Replace("src/server/War/LordGolem.luau", {
+	New = function(run, team, start, numbers)
+		lords += 1
+		local war = run.War
+		local side = WarSim.WildId(war)
+		WarSim.AddSide(war, side, { Name = numbers.Name, Team = team, Color = "Red" })
+		local body = WarSim.AddBody(war, {
+			Side = side,
+			Kind = "Golem",
+			Name = numbers.Name,
+			X = start.X,
+			Z = start.Z,
+			Radius = WarConfig.Golem.Radius,
+			Health = numbers.Health,
+		})
+		local mind, ready = Captain.New(war, side, body.Id, numbers.Mind), {}
+		return {
+			Side = side,
+			Body = body,
+			Step = function(dt)
+				local blow = Captain.Step(war, mind, ready)
+				if blow then
+					run.Services.ModeService:Strike(body.Id, blow.Move, blow.X, blow.Z, ready)
+				end
+				local dx, dz = mind.GoX - body.X, mind.GoZ - body.Z
+				local far = math.sqrt(dx * dx + dz * dz)
+				if far > 6 and not body.Down then
+					local go = math.min(1, numbers.Mind.Speed * dt / far)
+					WarSim.MoveBody(war, body.Id, body.X + dx * go, body.Z + dz * go)
+				end
+			end,
+			Destroy = function()
+				lords -= 1
+				WarSim.RemoveSide(war, side)
+			end,
+		}
+	end,
+})
+
 local ModeService = Loader.Require("src/server/Services/ModeService.luau")
 
 local bodies, coins, towns = {}, {}, {}
@@ -140,7 +207,7 @@ local function bodyOf(host)
 	return nil
 end
 local deep = {}
-ModeService:Init({
+local loaded = {
 	BodyService = {
 		GetHost = function(_, player)
 			return bodies[player] and bodies[player].Host, 0
@@ -156,6 +223,9 @@ ModeService:Init({
 		end,
 		SetSpeedShare = function(_, player, share)
 			bodies[player].Share = share
+		end,
+		HoldScale = function(_, player, scale)
+			bodies[player].Scale = scale
 		end,
 		Teleport = function(_, player, frame)
 			bodies[player].At = frame.Position
@@ -175,7 +245,9 @@ ModeService:Init({
 			return deep[player] == true
 		end,
 	},
-})
+	ModeService = ModeService,
+}
+ModeService:Init(loaded)
 ModeService:Start()
 
 local function pass(seconds)
@@ -184,165 +256,184 @@ local function pass(seconds)
 	end
 end
 
-local ann, ben, cat = newPlayer(1, "Ann", 0), newPlayer(2, "Ben", 100), newPlayer(3, "Cat", 200)
-
-
-local Land = Loader.Require("src/shared/World/Land.luau")
-local Caravans = Loader.Require("src/shared/Sim/War/Caravans.luau")
 local Config = Loader.Require("src/shared/Config/Modes/Caravans.luau")
+local FieldConfig = Loader.Require("src/shared/Config/FieldConfig.luau")
 
-local function infoSide(run, id)
-	for _, side in run.Info.Sides do
-		if side.Id == id then
-			return side
+local function teamOf(run, player)
+	for _, band in run.Info.Bands do
+		if band.Id == player.UserId then
+			return band.Team
 		end
 	end
 	return nil
 end
 
--- The state of the rules, as far as clients know it: enough for the captain to think for a player
-local function guess(run)
-	local state = Caravans.New()
-	state.Clock = run.Info.Clock
-	for _, side in run.Info.Sides do
-		local markets = {}
-		for index, offer in side.Offers do
-			markets[index] = offer.Realm
-		end
-		local one = Caravans.Join(state, side.Id, side.Name, side.X, side.Z, markets)
-		one.Gold, one.ReadyAt = side.Gold, math.huge -- it sends by the remote
-	end
-	for _, convoy in run.Info.Convoys do
-		local copy = table.clone(convoy)
-		copy.HeldUntil, copy.Wait, copy.Pace = if convoy.Held then math.huge else 0, 4, Config.Pace
-		copy.Wagons = {}
-		for index, wagon in convoy.Wagons do
-			copy.Wagons[index] = { Id = wagon.Id, Gold = convoy.Gold }
-		end
-		table.insert(state.Convoys, copy)
-	end
-	for _, sack in run.Info.Sacks do
-		table.insert(state.Sacks, sack)
-	end
-	return state
-end
-
+-- What somebody does who raids: taps the nearest foreign wagons on the map, and in a fight charges and strikes with the golem
 local function lead(run, player)
+	local team = teamOf(run, player)
+	if run.Field == nil then
+		local own = run.Board.Tokens[`Band{player.UserId}`]
+		local best, least = nil, math.huge
+		for id, token in run.Board.Tokens do
+			if string.find(id, "^Convoy") and token.Color ~= own.Color then
+				local far = (token.X - own.X) ^ 2 + (token.Z - own.Z) ^ 2
+				if far < least then
+					best, least = id, far
+				end
+			end
+		end
+		if best and own.Men >= 3 then
+			handlers.WarTap(player, best, 0, 0)
+		end
+		return
+	end
 	local squads = {}
 	for id, squad in run.War.Squads do
 		if squad.Side == player.UserId then
-			table.insert(squads, { Id = id, Side = squad.Side, X = squad.X, Z = squad.Z })
+			table.insert(squads, id)
 		end
 	end
-	local bodyOfWagon = {}
-	for _, convoy in run.Info.Convoys do
-		for _, wagon in convoy.Wagons do
-			bodyOfWagon[wagon.Id] = wagon.Body
-		end
-	end
-	for _, wish in Caravans.Think(guess(run), player.UserId, squads, 24) do
-		local prey, ward = wish.Attack and bodyOfWagon[wish.Attack], wish.Guard and bodyOfWagon[wish.Guard]
-		if prey then
-			handlers.WarOrder(player, "Attack", { wish.Squad }, nil, nil, "Body", prey)
-		elseif ward then
-			handlers.WarOrder(player, "Defend", { wish.Squad }, nil, nil, "Body", ward)
-		else
-			handlers.WarOrder(player, "Move", { wish.Squad }, wish.X, wish.Z)
-		end
+	if #squads > 0 then
+		handlers.WarOrder(player, "Charge", squads)
 	end
 	for _, kind in { "Spears", "Climbers", "Archers" } do
 		handlers.WarRecruit(player, kind)
 	end
+	local raid = run.Info.Raid
+	local x, z
+	if raid and raid.Sacks[1] then
+		x, z = run.Field.X + raid.Sacks[1].X, run.Field.Z + raid.Sacks[1].Z
+	elseif raid and raid.Wagons[1] then
+		local body = run.War.Bodies[raid.Wagons[1].Body]
+		x, z = body.X, body.Z
+	end
+	local golem = run.GolemOf(player)
+	if x and golem and not golem.Down then
+		local at = bodies[player].At
+		local dx, dz = x - at.X, z - at.Z
+		local far = math.max(1, math.sqrt(dx * dx + dz * dz))
+		local go = math.min(1, 28 * 0.5 / far)
+		bodies[player].At = Vector3.new(at.X + dx * go, at.Y, at.Z + dz * go)
+		if raid.Raider == team then
+			handlers.WarMove(player, "Stomp", at.X, at.Z)
+		end
+		handlers.WarMove(player, "Throw", x, z)
+	end
 end
 
 local function look(run)
+	local raid = run.Info.Raid
+	if run.Field == nil then
+		check(raid == nil, "a raid on the map")
+		check(next(run.War.Squads) == nil, "squads without a field")
+		check(ground.There == 0 and lords == 0, "the field is still there")
+		return
+	end
+	check(ground.There == 1, `{ground.There} fields`)
+	check(raid ~= nil, "a field without a raid")
 	local wagons = 0
 	for _, body in run.War.Bodies do
-		check(body.X == body.X and Land.WaterAt(body.X, body.Z) == nil or Land.RoadAt(body.X, body.Z), "a body in the water")
 		wagons += if body.Kind == "Wagon" then 1 else 0
+		check(math.abs(body.X - run.Field.X) <= run.Field.Radius + 1, "a body off the field")
 	end
-	local meant = 0
-	for _, convoy in run.Info.Convoys do
-		check(#convoy.Wagons > 0, "a convoy without wagons")
-		for _, wagon in convoy.Wagons do
-			meant += if wagon.Body then 1 else 0
-			check(convoy.Leg == "Market" or run.War.Bodies[wagon.Body] ~= nil, "a wagon without a body")
-		end
+	check(wagons == #raid.Wagons, `{wagons} wagon bodies for {#raid.Wagons} wagons`)
+	for _, wagon in raid.Wagons do
+		check(run.War.Bodies[wagon.Body], "a wagon without a body")
 	end
-	check(wagons == meant, `{wagons} wagon bodies for {meant} wagons`)
 end
 
--- One war to its end. `led`: who leads their squads
+-- One war to its end. `led`: who raids
 local function play(name, players, led)
 	for _, player in players do
 		handlers.ModeGo(player, "Caravans")
 		check(ModeService:IsIn(player), `{player.Name} is not in: {warned[1]}`)
 	end
 	local run = ModeService:Now()
-	local before = {}
+	local before, homes = {}, {}
 	for _, player in players do
-		before[player] = coins[player] or 0
+		before[player], homes[player] = coins[player] or 0, bodies[player].At
 	end
 	pass(0.5)
-	check(#run.Info.Sides == 2, "somebody to play against")
-	local at = bodies[players[1]].At
-	check((Vector3.new(at.X, 0, at.Z) - Vector3.new(Config.Depots[1][1], 0, Config.Depots[1][2])).Magnitude <= Config.ComeWithin, "at the depot")
-	local worst, lost, robbed = 0, 0, 0
+	local worst, fights, onMap, fighting = 0, run.Fight, 0, 0
 	while ModeService:Now() == run do
 		for _, player in players do
-			local side = infoSide(run, player.UserId)
-			handlers.ModeAsk(player, "Send", side.Offers[(math.floor(run.Clock) // 20) % 2 + 1].Realm)
+			local offers = run.Info.Teams[teamOf(run, player)].Offers
+			handlers.ModeAsk(player, "Send", offers[(math.floor(run.Clock) // 20) % 2 + 1].Realm)
 			if table.find(led, player) then
 				lead(run, player)
 			end
 		end
 		look(run)
+		if run.Field then
+			fighting += 0.5
+		else
+			onMap += 0.5
+		end
 		local begun = os.clock()
-		pass(2)
-		worst = math.max(worst, (os.clock() - begun) / 10)
+		pass(0.5)
+		worst = math.max(worst, (os.clock() - begun) / 2.5)
+		check(run.Clock < 3600, "never ends")
 	end
 	check(#warned == 0, tostring(warned[1]))
+	check(ground.There == 0 and lords == 0, "something is left of the field")
+	fights = run.Fight - fights
 	local result = last("WarResult", players[1])[1]
-	for _, entry in sent do
-		if entry.Name == "WarSay" and entry.Player == players[1] then
-			lost += if string.find(entry.Args[1], "You lost a wagon") then 1 else 0
-			robbed += if string.find(entry.Args[1], "You took") then 1 else 0
-		end
-	end
-	print(`  {name}: {math.floor(run.Clock)} s, {result.Title}. {string.gsub(result.Text, "\n", "; ")}. {lost} wagons lost, {robbed} sacks robbed, {math.round(worst * 100000) / 100} ms a step at worst`)
+	print(
+		`  {name}: {onMap} s on the map, {fights} raids of {if fights > 0 then math.floor(fighting / fights) else 0} s. {result.Title}. {string.gsub(
+			result.Text,
+			"\n",
+			"; "
+		)}. {math.round(worst * 100000) / 100} ms a step at worst`
+	)
 	for _, player in players do
 		check(coins[player] - before[player] == last("WarResult", player)[1].Coins, "the coins")
+		check(math.abs(bodies[player].At.X - homes[player].X) < 5, "not back home")
+		check(bodies[player].Scale == nil, "still the size of the field")
 	end
 	table.clear(sent)
-	return result, run, lost, robbed
+	return result, run, fights
 end
 
 local ann, ben = newPlayer(1, "Ann", 0), newPlayer(2, "Ben", 3000)
 
-local _, run, lost = play("only sends", { ann }, {})
-check(lost > 0, "the Tollmaster never robs anybody")
-check(run.Clock > 180, "over too soon")
-local _, _, _, robbed = play("sends and leads", { ann }, { ann })
-check(robbed > 0, "raids bring nothing")
+local idle, run = play("only sends", { ann }, {})
+check(not idle.Won, "one who never raids wins")
+check(run.Info.Teams[1].Lost ~= 0, "the Tollmaster never robs anybody")
+local won, _, fights = play("sends and raids", { ann }, { ann })
+check(fights >= 1, "no raids")
+check(won.Won, "a player who raids loses")
 play("two players", { ann, ben }, { ann, ben })
-check(math.abs(bodies[ben].At.X - 3000) < 1, "Ben is back where they were")
 
--- Nonsense, and leaving
+-- Nonsense, joining in the middle of a raid, and leaving
 handlers.ModeGo(ann, "Caravans")
-handlers.ModeGo(ben, "Caravans")
 run = ModeService:Now()
 pass(1)
 handlers.ModeAsk(ann, "Send", "Rustgate")
 handlers.ModeAsk(ann, "Send", 5)
 handlers.ModeAsk(ann, "Steal", "Harrowmead")
-check(#run.Info.Convoys == 0, "nonsense sent wagons")
-handlers.ModeAsk(ben, "Send", "Harrowmead")
-check(#run.Info.Convoys == 1, "Ben's wagons")
+handlers.WarTap(ann, "Convoy99", 0, 0)
+handlers.WarTap(ann, nil, 0 / 0, 0)
+check(run.Info.Teams[1].Out == 0, "nonsense sent wagons")
+handlers.ModeAsk(ann, "Send", "Harrowmead")
+check(run.Info.Teams[1].Out == 1, "Ann's wagons")
+while run.Field == nil do
+	handlers.ModeAsk(ann, "Send", "Hoarhold")
+	lead(run, ann)
+	pass(0.5)
+	check(run.Clock < 600, "no raid")
+end
+check(bodies[ann].At.X < FieldConfig.Middle.X, "team 1 begins in the west")
+check(bodies[ann].Scale == FieldConfig.Golem, "the size of the field")
+handlers.ModeGo(ben, "Caravans")
+check(ModeService:IsIn(ben) and teamOf(run, ben) == 2, "Ben joins the others")
+check(run.GolemOf(ben) ~= nil, "Ben's golem is on the field")
+pass(1)
+look(run)
 handlers.ModeLeave(ben)
 pass(1)
-check(infoSide(run, 2) == nil, "Ben is gone")
-check(#run.Info.Sides == 2, "the Tollmaster comes when one is alone")
-look(run)
+check(teamOf(run, ben) == nil, "Ben is gone")
+check(#run.Info.Bands == 2, "the Tollmaster is back")
 handlers.ModeLeave(ann)
 check(ModeService:Now() == nil and #warned == 0, "over: " .. tostring(warned[1]))
+check(ground.There == 0 and lords == 0, "the field is still there")
 print("war_caravans_run: ok")
