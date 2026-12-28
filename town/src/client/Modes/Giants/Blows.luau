@@ -229,7 +229,7 @@ function Blows.new(): Blows
 					continue
 				end
 				local radius, look = spot[3], spot[6]
-				local color = COLORS[look]
+				local color = COLORS.Blow -- one colour for every danger: snow on snow would not be seen
 				rings[key] = {
 					Disc = disc(V(SHOW.Ring.Thick, radius * 2, radius * 2), color, SHOW.Ring.Edge),
 					Fill = disc(V(SHOW.Ring.Thick + 0.6, 1, 1), color, SHOW.Ring.Fill),

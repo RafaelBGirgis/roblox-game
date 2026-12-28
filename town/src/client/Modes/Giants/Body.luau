@@ -6,7 +6,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Colossus = require(Shared.Colossus)
 local GiantsConfig = require(Shared.Config.Modes.Giants)
-local GolemConfig = require(Shared.Config.GolemConfig)
 local Land = require(Shared.World.Land)
 local Rig = require(script.Parent.Parent.Parent:WaitForChild("Colossus"):WaitForChild("Rig"))
 
@@ -54,45 +53,10 @@ local function bedOf(giant: GiantsConfig.Giant): { Instance }
 	return found
 end
 
-local function plain(name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Shape = shape or Enum.PartType.Block
-	part.Size = size
-	part.Color = color
-	part.Material = material
-	part.CastShadow = false
-	return part
-end
-
--- What shows whose sleep it is: a few stones of light on chest and arms, and what lay on him
+-- What falls off him as he walks: snow, water, sparks or dust
 local function wear(rig: Rig.Rig, giant: GiantsConfig.Giant)
 	local look = giant.Power.Look
 	local scale = rig.Scale
-	local glow = if look == "Fire" then GiantsConfig.Colors.Fire else GolemConfig.Kinds[giant.Kind].Glow
-	for _, row in
-		{ { "UpperTorso", 0, 0.62 }, { "LeftUpperArm", -0.1, 0.42 }, { "RightUpperArm", 0.1, 0.42 } } :: { { any } }
-	do
-		local mark = plain("Rune", V(0.16, 0.34, 0.1) * scale, glow, Enum.Material.Neon)
-		rig.Wear(row[1], mark, CFrame.new(row[2], 0.1, -row[3]) * CFrame.Angles(0, 0, math.rad(45)))
-	end
-	local cover: Color3? = if look == "Snow"
-		then Color3.fromRGB(236, 244, 250)
-		elseif look == "Root" or look == "Wind" then Color3.fromRGB(104, 128, 66)
-		elseif look == "Water" then Color3.fromRGB(72, 104, 84)
-		else nil
-	if cover then
-		for _, row in
-			{ { "UpperTorso", -0.85, 0.72, 1 }, { "UpperTorso", 0.85, 0.72, 1.1 }, { "Head", 0, 0.5, 0.8 } } :: { { any } }
-		do
-			local cap = plain("Cap", V(1, 0.34, 0.95) * row[4] * scale, cover, Enum.Material.Grass)
-			cap.Material = if look == "Snow" then Enum.Material.Snow else Enum.Material.Grass
-			local round = Instance.new("SpecialMesh")
-			round.MeshType = Enum.MeshType.Sphere
-			round.Parent = cap
-			rig.Wear(row[1], cap, CFrame.new(row[2], row[3], 0))
-		end
-	end
 	local falls = Instance.new("ParticleEmitter")
 	falls.Name = "Falls"
 	falls.Texture = "rbxasset://textures/particles/smoke_main.dds"
