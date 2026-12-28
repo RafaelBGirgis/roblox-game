@@ -12,8 +12,7 @@ local WarLayout = require(War.WarLayout)
 local WarScreen = require(War.WarScreen)
 
 -- X and Z in the world
-export type Dot =
-	{ Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
+export type Dot = { Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
 export type Sign = { Key: string, X: number, Z: number, Color: Color3, Icon: string, Text: string?, Share: number? }
 export type Line = { AX: number, AZ: number, BX: number, BZ: number, Color: Color3 }
 export type Actions = {
