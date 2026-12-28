@@ -2104,6 +2104,7 @@ function Plan.leads(building: Building): boolean
 		setGrid(gap.Grid)
 	end
 	held, inspecting, mapOpen, tool = nil, nil, false, gap.Tool
+	brushes[gap.Tool] = 1 -- a few marked squares, not a room
 	lookFor = gap.Cells[1]
 	play("Pick")
 	toast(Act.gap.Words(building, gap), "Info")

@@ -74,6 +74,11 @@ do
 		hidden += if string.sub(open, cell - columns, cell - columns) == "0" then 1 else 0
 	end
 	check(hidden <= 1, `the first house is in view, but for a corner  ({hidden} squares of rock before it)`)
+	-- On the shoulder the gate into the chest (column 25, row 18) stood before it, seen from 30 degrees aslant
+	local shoulder = Grid.FindRoom(state, "LeftShoulder", "House")
+	local wide = Grid.Of("LeftShoulder").Columns
+	local column, row = (shoulder - 1) % wide + 1, (shoulder - 1) // wide + 1
+	check(row <= 18 or math.abs(column - 26) >= 3, `the first house outside is not behind the gate  ({column}, {row})`)
 	local house = { Id = 1, Kind = "House", Grid = "Chest", Plot = plot, Turn = turn, Level = 1, Progress = 1 }
 	local gap = { Kind = "Door", Grid = "Chest", Cells = { 1 }, Tool = "Dig", More = 0 }
 	check(string.find(CityGap.Words(house, gap), "1 square of rock is in the way", 1, true) ~= nil, "one square is")

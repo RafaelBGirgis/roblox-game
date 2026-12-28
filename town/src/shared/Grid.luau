@@ -18,6 +18,7 @@
 -- Over them lie their storeys (STOREYS.md), timber floors that behave as decks as well; there "x", no floor, does change.
 -- A storey counts for the cells below only once it is open, that is once state.Open says so.
 local CityConfig = require(script.Parent.Config.CityConfig)
+local CityUiConfig = require(script.Parent.Config.CityUiConfig)
 local GridConfig = require(script.Parent.Config.GridConfig)
 local KingdomTypes = require(script.Parent.KingdomTypes)
 local StoreyConfig = require(script.Parent.Config.StoreyConfig)
@@ -56,6 +57,8 @@ local WIDE_LOOK = 16 -- how many places it tries for that
 local ROCK_WAY = 10 -- FindRoom in a cavern: a cell of rock on the way to a door counts as so many cells of new road
 local ROCK_ROOM = 4 -- and a cell of rock under the building itself as so many
 local ROCK_VIEW = 1 -- and one that hides it from where the city view looks from at first
+local GATE_BEFORE, GATE_ASIDE = 6, 2.5 -- a gate (LinkShapes.Gate) hides a house so many cells behind it, and to its sides
+local GATE_VIEW = 8 -- a place behind one counts as so many cells of road further away
 local VIEW_ROWS = 3 -- the rows in front of it that hide it: rock stands 3.6 cells high (CavernStyle.WallHigh)
 local VIEW_ASIDE = 0.58 -- cells to the side per row: the view looks 30 degrees aslant (CityUiConfig, Turned)
 local CAVERN_LOOK = 40 -- how many places it tries in a cavern for one that shuts nothing off
@@ -2515,6 +2518,21 @@ local function byCost(a: Candidate, b: Candidate): boolean
 	return a.Turn < b.Turn
 end
 
+-- Whether a building on a deck would stand behind one of the stone gates there, as the city view opens
+local function behindGate(shape: Shape, left: number, right: number, bottom: number, top: number): boolean
+	local yaw = math.rad(CityUiConfig.Orbit.First[shape.Id] or CityUiConfig.Orbit.Turned)
+	local x, z = math.sin(yaw), -math.cos(yaw) -- towards the camera, in columns and rows
+	for cell in shape.Ways do
+		local columns = (cell - 1) % shape.Columns + 1 - (left + right) / 2
+		local rows = (cell - 1) // shape.Columns + 1 - (bottom + top) / 2
+		local along, aside = columns * x + rows * z, math.abs(columns * z - rows * x)
+		if along > 0 and along < GATE_BEFORE and aside < GATE_ASIDE then
+			return true
+		end
+	end
+	return false
+end
+
 local function roomOnDeck(
 	state: State,
 	shape: Shape,
@@ -2552,7 +2570,11 @@ local function roomOnDeck(
 				end
 			end
 			if door > 0 then
-				table.insert(found, { Plot = plot, Turn = turn, Cost = near, Near = near, Door = door })
+				local cost = near
+				if not shape.Over and behindGate(shape, bounds(shape, kind, plot, turn)) then
+					cost += GATE_VIEW
+				end
+				table.insert(found, { Plot = plot, Turn = turn, Cost = cost, Near = near, Door = door })
 			end
 		end
 	end
