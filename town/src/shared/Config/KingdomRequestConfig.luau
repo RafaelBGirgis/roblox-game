@@ -12,7 +12,8 @@ export type Request = {
 	-- "Rank:<rank>" people of it; "Rose:<rank>" houses of that level or higher; "Raised:<kind>" the highest level of one; "Join:<grid>" its way is reached by road or
 	-- tunnel; "Have:<good>" in the stores; "Castle" its rank; "Walls" and "Moat" share of the ring; "Keep" its level;
 	-- "Sent" expeditions that ever set out; "Storey:<grid>" its stairs stand; "Deep" the deepest level of the Deep the golem stood on; "Mined" pieces taken
-	-- from its veins; "Power" steps bought at the anvil; "Army" soldiers; "Wonder" wonders that stand.
+	-- from its veins; "Power" steps bought at the anvil; "Army" soldiers; "Wonder" wonders that stand; "Traded" caravans that ever set
+	-- out; "Fought" whole rounds on Battle Isle; "Packed" levels of rock on the golem; "Depth" the deepest floor of the endless depths.
 	-- From the moment they asked: "Mark" cells marked to be dug; "Dig" cells dug; "Floor", "Road", "Water" and "Wall" cells painted; "Gain:<good>"; "Feel:<sensor>", "Rest" and
 	-- "Friend" seconds.
 	Goal: string,
@@ -68,7 +69,7 @@ ask(
 	"FirstHouse",
 	"Build:House",
 	1,
-	"While we dig: a house in the sun, by the road out there?",
+	"Now a house in the sun, by the road out there?",
 	"A home with a view! We waved at your ear.",
 	5,
 	{ Wood = 6 },
@@ -98,7 +99,7 @@ ask(
 	"FirstCellar",
 	"Build:MushroomCellar",
 	1,
-	"Our bellies rumble. Mark a wider room, for mushrooms!",
+	"Our bellies rumble. Build us a mushroom cellar in here!",
 	"Mushrooms! They grew while we looked.",
 	5,
 	{ Wood = 10 },
@@ -200,7 +201,8 @@ ask(
 	"Let's have a market, near the houses, on the road.",
 	"Three turnips for a button! What a day.",
 	15,
-	{ Wood = 14 }
+	{ Wood = 14 },
+	{ Grid = "LeftShoulder" }
 )
 ask(
 	"FirstSawmill",
@@ -355,7 +357,7 @@ ask(
 	"FirstDeep",
 	"Deep",
 	1,
-	"A stair in the meadow goes down, down, down. Shall we look?",
+	"Lead a hero and a few of us down the stair in the meadow?",
 	"It's dark, it glitters, and something growled. Brilliant!",
 	30,
 	{ Mushrooms = 15 },
@@ -375,7 +377,7 @@ ask(
 	"FirstPower",
 	"Power",
 	1,
-	"There's an anvil in the camp below. Make yourself stronger!",
+	"Take the lift up to the camp. Its anvil makes you stronger!",
 	"Feel that! No, not so hard. Ow.",
 	30,
 	{ Ore = 6 },
@@ -419,6 +421,15 @@ ask(
 	{ Planks = 8 }
 )
 ask(
+	"FirstCaravan",
+	"Traded",
+	1,
+	"Harrowmead buys wood and stone. Send them a caravan?",
+	"The wagons are off! Wave! No, gently!",
+	25,
+	{ Wood = 15 }
+)
+ask(
 	"FirstCoal",
 	"Build:CoalPit",
 	1,
@@ -437,6 +448,15 @@ ask(
 	{ Clay = 15 }
 )
 ask(
+	"FirstFight",
+	"Fought",
+	1,
+	"Giants wrestle on Battle Isle. Shall we try one round?",
+	"What a round! We found your left ear in a tree.",
+	40,
+	{ Stone = 20 }
+)
+ask(
 	"FirstHerbs",
 	"Build:HerbGarden",
 	1,
@@ -453,6 +473,15 @@ ask(
 	"Bubbles! He's a new man. He's a lovely man.",
 	30,
 	{ Planks = 8 }
+)
+ask(
+	"FirstRock",
+	"Packed",
+	1,
+	"You could be bigger! Pack some rock onto your shape?",
+	"Look at you! We had to move the ladder.",
+	30,
+	{ Stone = 15 }
 )
 ask(
 	"FirstCrafters",
@@ -583,7 +612,7 @@ ask(
 	"SecondLevel",
 	"Deep",
 	2,
-	"The Deep has a second floor. Find the shaft down?",
+	"The Deep has a second level. Lead us to the shaft down?",
 	"Even darker! Who puts a mushroom there?",
 	60,
 	{ Coal = 20 },
@@ -1050,6 +1079,16 @@ ask(
 	5,
 	"Nobody has ever seen the bottom of the Deep. Nobody yet.",
 	"It's warm down there. Like a heart.",
+	1000,
+	{ Gems = 10 },
+	{ Place = "DeepStair" }
+)
+ask(
+	"EndlessStart",
+	"Depth",
+	6,
+	"There's a shaft under the bottom! Where does THAT go?",
+	"There is no bottom. There never was. Let's go again!",
 	1000,
 	{ Gems = 10 },
 	{ Place = "DeepStair" }

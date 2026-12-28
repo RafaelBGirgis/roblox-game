@@ -9,12 +9,17 @@ local Theme = require(Ui.Theme)
 export type Offer = { Realm: string, Name: string, Gold: number, Seconds: number }
 
 local WIDE, KEY, WORD, GAP = 172, 46, 20, 6
+local LOW, LOW_GAP = 44, 2 -- on the smallest phones, held upright: only the keys
 
 local Panel = {}
 
--- How big it is with so many keys
-function Panel.Size(count: number): (number, number)
-	return WIDE, WORD + count * (KEY + GAP)
+-- How big it is with so many keys, where so much height is free
+function Panel.Size(count: number, room: number): (number, number, boolean)
+	local height = WORD + count * (KEY + GAP) - GAP
+	if height <= room then
+		return WIDE, height, false
+	end
+	return WIDE, count * (LOW + LOW_GAP) - LOW_GAP, true
 end
 
 function Panel.new(root: GuiObject, send: (realm: string) -> ())
@@ -31,9 +36,11 @@ function Panel.new(root: GuiObject, send: (realm: string) -> ())
 	Kit.Outline(word)
 	local keys: { [string]: Kit.Key } = {}
 
-	-- `why`: what keeps the wagons at home now; nil when they can go
-	function panel.Set(offers: { Offer }, title: string, why: string?)
+	-- `why`: what keeps the wagons at home now; nil when they can go. `low`: no room for the line above, so the keys say it
+	function panel.Set(offers: { Offer }, title: string, why: string?, low: boolean)
 		word.Text = why or title
+		word.Visible = not low
+		local top, tall, gap = if low then 0 else WORD, if low then LOW else KEY, if low then LOW_GAP else GAP
 		local seen: { [string]: boolean } = {}
 		for index, offer in offers do
 			seen[offer.Realm] = true
@@ -52,9 +59,9 @@ function Panel.new(root: GuiObject, send: (realm: string) -> ())
 				end)
 				keys[offer.Realm] = key
 			end
-			key.SetText(`{offer.Name} +{offer.Gold}`)
+			key.SetText(if low and why then why else `{offer.Name} +{offer.Gold}`)
 			key.SetEnabled(why == nil)
-			Layout.Place(key.Root, { X = 0, Y = WORD + (index - 1) * (KEY + GAP), W = WIDE, H = KEY })
+			Layout.Place(key.Root, { X = 0, Y = top + (index - 1) * (tall + gap), W = WIDE, H = tall })
 		end
 		for realm, key in keys do
 			if not seen[realm] then

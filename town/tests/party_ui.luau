@@ -146,7 +146,7 @@ check(last()[1] == "PartyLook", "went with a hero who is not here")
 check(string.find(text("Sub"), "comes with") ~= nil, text("Sub"))
 tap("HeroFieldstone")
 tap("Level4")
-check(string.find(text("Sub"), "Level 1") ~= nil, text("Sub"))
+check(string.find(text("Sub"), "shaft on level 3 first") ~= nil, text("Sub"))
 
 -- Alone
 tap("Time")

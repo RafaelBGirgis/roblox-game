@@ -222,6 +222,13 @@ function Core.Give(state: KingdomState, good: string, amount: number): number
 	return now - have
 end
 
+-- "3 more planks", "1 more plank": rounded up
+function Core.More(good: string, amount: number): string
+	local count = math.ceil(amount - 1e-6)
+	local name = if good == "Coins" then "coins" else string.lower(GoodsConfig[good].Name)
+	return `{count} more {if count == 1 then string.gsub(name, "s$", "") else name}`
+end
+
 -- Whether the stores hold a price; if not, a reason to show the player.
 function Core.CanPay(state: KingdomState, cost: { [string]: number }, coins: number): (boolean, string?)
 	for _, good in Core.Goods do
@@ -231,11 +238,11 @@ function Core.CanPay(state: KingdomState, cost: { [string]: number }, coins: num
 				return false,
 					`We can't store {cost[good]} {string.lower(GoodsConfig[good].Name)} yet. Build a storehouse.`
 			end
-			return false, `We need {math.ceil(missing - 1e-6)} more {string.lower(GoodsConfig[good].Name)}.`
+			return false, `We need {Core.More(good, missing)}.`
 		end
 	end
 	if coins - state.Coins > 1e-6 then
-		return false, `We need {math.ceil(coins - state.Coins - 1e-6)} more coins.`
+		return false, `We need {Core.More("Coins", coins - state.Coins)}.`
 	end
 	return true, nil
 end

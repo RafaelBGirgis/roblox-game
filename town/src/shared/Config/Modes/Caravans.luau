@@ -64,5 +64,6 @@ return table.freeze({
 		Wagons = table.freeze({ High = 10, Medium = 7, Low = 4 }) :: { [string]: number }, -- drawn at once, the nearest first
 		Sacks = 8, -- drawn at once
 		Within = 900, -- studs from the camera
+		SignWithin = 700, -- the word over a sack
 	}),
 })

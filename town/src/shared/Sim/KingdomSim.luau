@@ -128,6 +128,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 			Finds = 0,
 			Expeditions = 0,
 			Caravans = 0,
+			Fights = 0,
 			Dug = 0,
 		},
 	}

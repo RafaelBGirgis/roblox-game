@@ -604,7 +604,7 @@ return function(h)
 		end
 		local walls, reason = KingdomSim.Paint(state, "LeftShoulder", row, "Wall")
 		expect(walls).toBe(3)
-		check(string.find(reason, "bricks"), reason)
+		check(string.find(reason, "brick"), reason)
 		expect(state.Goods.Bricks).toBe(0)
 		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Clear")).toBe(3)
 		close(state.Goods.Bricks, 3 * KINGDOM.Paint.Wall.Bricks * KINGDOM.PaintBack, 3)
@@ -1031,6 +1031,51 @@ return function(h)
 		check(finished > 60, `only {finished}`)
 		check(state.Request or Core.Memory(state).RequestWait <= 0)
 	end)
+
+	test(
+		"what has opened is asked for, and only then: caravans, Battle Isle, rock on the golem, the endless depths",
+		function()
+			local state = fresh(5)
+			local function next(id)
+				local memory = Core.Memory(state)
+				for other, request in RequestConfig do
+					memory.Finished[other] = if other ~= id then 1 else nil
+				end
+				memory.Later = {}
+				memory.RequestWait = 0
+				state.Request = nil
+				run(state, 1)
+				return state.Request ~= nil and state.Request.Kind == id
+			end
+			for _, id in { "FirstCaravan", "FirstFight", "FirstRock", "EndlessStart" } do
+				expect(next(id), id).toBe(false)
+			end
+			state.MostPeople = 60
+			expect(next("FirstCaravan"), "a caravan without a market").toBe(false)
+			expect(next("FirstFight"), "a fight without a town").toBe(false)
+			expect(next("FirstRock"), "rock").toBe(true)
+			expect((KingdomSim.PackMass(rich(state), "Belly", true)), "packing").toBe(true)
+			check(count(run(state, 1), "RequestDone", "FirstRock") == 1, "the rock doesn't count")
+			for id = 1, 3 do
+				table.insert(state.Buildings, {
+					Id = 900 + id,
+					Kind = "House",
+					Grid = "Chest",
+					Plot = 1,
+					Turn = 0,
+					Level = 1,
+					Health = 1,
+					Progress = 1,
+					Work = 1,
+				})
+			end
+			expect(next("FirstFight"), "fight").toBe(true)
+			state.Totals.Fights = 1
+			check(count(run(state, 1), "RequestDone", "FirstFight") == 1, "the round doesn't count")
+			state.Totals.Deepest = 5
+			expect(next("EndlessStart"), "endless").toBe(true)
+		end
+	)
 
 	-- The Deep, power, expeditions ---------------------------------------------------------------------------------------
 

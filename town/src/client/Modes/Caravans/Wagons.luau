@@ -10,7 +10,9 @@ local Land = require(Shared.World.Land)
 local Models = require(Shared.Models)
 local TradeRoute = require(Shared.World.TradeRoute)
 
-local Settings = require(script.Parent.Parent.Parent:WaitForChild("Ui").Settings)
+local Ui = script.Parent.Parent.Parent:WaitForChild("Ui")
+local Settings = require(Ui.Settings)
+local Theme = require(Ui.Theme)
 
 -- What the server says of the war (Info in server/Modes/Caravans)
 export type Convoy = {
@@ -79,7 +81,7 @@ local function newSack(parent: Instance, sack: Sack): Folder
 	local folder = Instance.new("Folder")
 	folder.Name = "Sack"
 	local ground = Vector3.new(sack.X, (Land.TravelAt(sack.X, sack.Z)), sack.Z)
-	local function lump(size: Vector3, at: Vector3, color: Color3, material: Enum.Material)
+	local function lump(size: Vector3, at: Vector3, color: Color3, material: Enum.Material): Part
 		local part = Instance.new("Part")
 		part.Shape = Enum.PartType.Ball
 		part.Anchored = true
@@ -87,9 +89,28 @@ local function newSack(parent: Instance, sack: Sack): Folder
 		part.Material, part.Color, part.Size = material, color, size
 		part.CFrame = CFrame.new(ground + at)
 		part.Parent = folder
+		return part
 	end
 	lump(Vector3.one * 4.4, Vector3.new(0, 1.6, 0), JUTE, Enum.Material.Fabric)
-	lump(Vector3.one * 2.4, Vector3.new(0, 3.6, 0), GOLD, Enum.Material.Metal)
+	local coins = lump(Vector3.one * 2.4, Vector3.new(0, 3.6, 0), GOLD, Enum.Material.Metal)
+	-- What it is worth, to be seen from the golem's height
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(110, 26)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = LOOK.SignWithin
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.FontFace = Theme.Heading
+	label.TextSize = 18
+	label.TextColor3 = GOLD
+	label.Text = `{sack.Gold} gold`
+	label.Parent = gui
+	local edge = Instance.new("UIStroke")
+	edge.Color, edge.Thickness = Theme.Shade, 2
+	edge.Parent = label
+	gui.Parent = coins
 	folder.Parent = parent
 	return folder
 end

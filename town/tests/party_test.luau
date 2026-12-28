@@ -81,6 +81,18 @@ return function(h)
 		expect((Expeditions.Unpack(state, party.Id))).toBe(true)
 	end)
 
+	test("soldiers in the mine or resting don't fight on Battle Isle", function()
+		local state = town()
+		expect(Parties.ArmyAtHome(state).Spears).toBe(5)
+		local id = Parties.Lead(state, 1, "Clay", { Spears = 2, Settlers = 2 })
+		expect(Parties.ArmyAtHome(state).Spears).toBe(3)
+		Parties.Return(state, id, { Spears = 1 })
+		expect(Parties.ArmyAtHome(state).Spears).toBe(4)
+		expect(state.Army.Spears).toBe(5)
+		Parties.Lead(state, 1, "Clay", { Spears = 4 })
+		expect(Parties.ArmyAtHome(state).Spears).toBe(nil)
+	end)
+
 	test("led: no clock, and the hurt rest", function()
 		local state = town()
 		local id = Parties.Lead(state, 1, "Clay", CREW)
@@ -201,6 +213,17 @@ return function(h)
 				end
 			end
 			check(worst < PartyConfig.LostAt, `level {number}: somebody was {worst} studs behind`)
+		end
+	end)
+
+	test("a hero fresh from level 2 can beat the guardian of level 3, with people along", function()
+		for _, hero in { "Fieldstone", "Slate" } do
+			local wins = 0
+			for seed = 1, 10 do
+				local party = { Hero = hero, Level = 4, Crew = { Settlers = 10 } }
+				wins += if play(3, 1, 0.4, 6, seed, true, party).Won then 1 else 0
+			end
+			check(wins >= 6, `{hero} wins {wins} of 10`)
 		end
 	end)
 

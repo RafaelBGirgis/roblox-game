@@ -47,7 +47,7 @@ end
 local function showKeys(kit: Kit)
 	local side = mySide(kit)
 	if side == nil then
-		panel.Set({}, "", nil)
+		panel.Set({}, "", nil, false)
 		return
 	end
 	local out = 0
@@ -56,7 +56,7 @@ local function showKeys(kit: Kit)
 	end
 	local wait = side.ReadyAt - clockNow()
 	local why = if out >= CaravansConfig.Convoys
-		then "Both convoys on the road"
+		then "Both convoys are out"
 		elseif wait > 0 then `Loading, {math.ceil(wait)} s`
 		else nil
 	local offers: { Panel.Offer } = {}
@@ -68,10 +68,10 @@ local function showKeys(kit: Kit)
 			Seconds = offer.Seconds,
 		})
 	end
-	local width, height = Panel.Size(#offers)
 	local free = kit.Free()
+	local width, height, low = Panel.Size(#offers, free.H)
 	panel.Place({ X = free.X, Y = free.Y + math.max(0, free.H - height) / 2, W = width, H = height })
-	panel.Set(offers, "Send wagons for gold", why)
+	panel.Set(offers, "Send wagons for gold", why, low)
 end
 
 local function showGoal(kit: Kit)

@@ -229,6 +229,21 @@ do
 	check(not own.Carve.CanUndo("Chest"), "and can't be undone")
 end
 
+-- Where more than rock is in the way it says what
+do
+	local state = KingdomSim.new(1, "Ann")
+	local found = false
+	for plot = 1, Grid.Count("Chest") do
+		local what, _, besides = CityCarve.Room(state, "Chest", "School", plot, 0, 1)
+		local _, reason = Grid.Fits(state, "Chest", "School", plot, 0)
+		if what == nil and besides and reason and string.find(reason, "Dig a bigger") then
+			found = true
+			check(string.find(besides, "Dig a bigger") == nil, `digging is not all: {besides}`)
+		end
+	end
+	check(found, "a place with rock and something else in the way")
+end
+
 -- What a building needs: rock away first, then a higher ceiling
 do
 	local own = game(KingdomSim.new(1, "Ann"), 0.1)

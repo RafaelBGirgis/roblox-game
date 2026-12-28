@@ -727,9 +727,13 @@ return function(h)
 
 			-- Whoever is back unpacks at once
 			for _, party in state.Expeditions do
-				if party.Left <= 0 and KingdomSim.Unpack(state, party.Id) then
-					news("unpacked")
-					return 3
+				if party.Left <= 0 then
+					-- What the stores have no room for stays packed: nobody taps for each new gap
+					local done, full = KingdomSim.Unpack(state, party.Id)
+					if done and full == nil then
+						news("unpacked")
+						return 3
+					end
 				end
 			end
 			if goal == "Sent" then
@@ -748,6 +752,21 @@ return function(h)
 				)
 			then
 				news("stronger")
+				return 4
+			elseif goal == "Traded" then
+				for _, good in h.load("Config/TradeConfig").Markets.Harrowmead.Wants do
+					if h.load("Sim/Trade").Send(state, "Harrowmead", good, "Coins", false, 0, 0) then
+						news(`caravan with {good}`)
+						return 5
+					end
+				end
+			elseif goal == "Fought" then
+				-- A round, there and back, while the town waits
+				state.Totals.Fights += 1
+				news("a round on Battle Isle")
+				return 5
+			elseif goal == "Packed" and KingdomSim.PackMass(state, "Belly", true) then
+				news("rock on the belly")
 				return 4
 			elseif goal == "Army" then
 				local done, reason = KingdomSim.Train(state, "Spears")

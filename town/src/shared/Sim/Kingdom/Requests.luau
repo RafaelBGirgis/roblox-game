@@ -1,8 +1,11 @@
 --!strict
 -- What the people ask for: always one clear next goal (Config/KingdomRequestConfig).
+local BattleConfig = require(script.Parent.Parent.Parent.Config.BattleConfig)
+local BattleSim = require(script.Parent.Parent.BattleSim)
 local BoardingSim = require(script.Parent.Parent.BoardingSim)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
+local DeepConfig = require(script.Parent.Parent.Parent.Config.DeepConfig)
 local ExpeditionConfig = require(script.Parent.Parent.Parent.Config.ExpeditionConfig)
 local Grid = require(script.Parent.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
@@ -11,6 +14,7 @@ local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local StoreyConfig = require(script.Parent.Parent.Parent.Config.StoreyConfig)
 local Storeys = require(script.Parent.Storeys)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
+local Trade = require(script.Parent.Parent.Trade)
 local Types = require(script.Parent.Parent.Parent.Types)
 local UnlockConfig = require(script.Parent.Parent.Parent.Config.UnlockConfig)
 local Unlocks = require(script.Parent.Parent.Parent.Unlocks)
@@ -109,6 +113,18 @@ local function measure(
 		return count, true
 	elseif name == "Army" then
 		return BoardingSim.ArmySize(state.Army), true
+	elseif name == "Traded" then
+		return state.Totals.Caravans + #state.Trade.Caravans, true
+	elseif name == "Fought" then
+		return state.Totals.Fights, true
+	elseif name == "Packed" then
+		local levels = 0
+		for _, level in state.Mass do
+			levels += level
+		end
+		return levels, true
+	elseif name == "Depth" then
+		return state.Totals.Depth, true
 	end
 	return 0, false
 end
@@ -127,6 +143,14 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 		return (Core.Count(state, ExpeditionConfig.Hall)) > 0
 	elseif goal.Name == "Army" then
 		return (Core.Count(state, "Barracks")) > 0
+	elseif goal.Name == "Traded" then
+		return (Trade.CanTrade(state))
+	elseif goal.Name == "Fought" then
+		return Unlocks.IsOpen(state, "Battle") and BattleSim.FinishedCount(state) >= BattleConfig.Rules.MinBuildings
+	elseif goal.Name == "Packed" then
+		return Unlocks.IsOpen(state, "Mass")
+	elseif goal.Name == "Depth" then
+		return state.Totals.Deepest >= #DeepConfig.Levels
 	elseif goal.Name == "Mined" or goal.Name == "Power" or (goal.Name == "Deep" and request.Amount > 1) then
 		-- Whoever let the first way down lie is not asked for more of it
 		return state.Totals.Deepest > 0
@@ -175,6 +199,9 @@ local OUTINGS: { [string]: boolean } = {
 	Mined = true,
 	Power = true,
 	Wonder = true,
+	Traded = true,
+	Fought = true,
+	Depth = true,
 }
 
 -- The next of the list that is neither done, nor put off, nor out of reach

@@ -209,6 +209,9 @@ function Floors.Make(source: Source, number: number): Level
 			need = math.floor(need * (twist.Crowd or 1) + 0.5)
 			floor.Haste = (floor.Haste or 1) * Endless.HuntHaste -- nobody wants to wait for them
 			floor.Eager = Endless.HuntEager
+		elseif goal == "Dig" then
+			-- Enough for a pick that nobody has sharpened: the others are harder, and what is broken takes minutes to grow back
+			veins.Ore = math.max(veins.Ore, need + Endless.Goals.Dig.Spare)
 		end
 		floor.Goal = { Kind = goal, Need = need }
 	end

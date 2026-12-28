@@ -77,7 +77,7 @@ return table.freeze({
 	-- What opens the shaft: how much of it on the first floor, one more every so many floors, and at most
 	Goals = table.freeze({
 		Hunt = table.freeze({ First = 12, Every = 2, Most = 24 }),
-		Dig = table.freeze({ First = 9, Every = 3, Most = 18 }),
+		Dig = table.freeze({ First = 9, Every = 3, Most = 18, Spare = 3 }), -- Spare: veins more than that for any pick
 		Seals = table.freeze({ First = 3, Every = 15, Most = 5 }),
 		Waves = table.freeze({ First = 3, Every = 15, Most = 5 }), -- of guards at one coffer
 	}),

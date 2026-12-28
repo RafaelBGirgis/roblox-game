@@ -282,6 +282,31 @@ end
 
 -- Measures the land and turns it into tiles. Squares without a tile are deep water. `rest` is called often: wait in
 -- there when a frame has had enough of this.
+-- The mist over regions that are shut: puffs that overlap, in shares of the map, a row of them for every few squares of
+-- the land. `isShut` is asked for a region's id.
+function MapLayout.Mist(isShut: (id: string) -> boolean): { Rect }
+	local columns, rows = COLUMNS // 2, ROWS // 2
+	local puffs: { Rect } = {}
+	for row = 1, rows do
+		local from: number? = nil
+		for column = 1, columns + 1 do
+			local covered = false
+			if column <= columns then
+				local id = Land.RegionAt(MapLayout.World((column - 0.5) / columns, (row - 0.5) / rows))
+				covered = id ~= nil and isShut(id)
+			end
+			if covered and from == nil then
+				from = column
+			elseif from and not covered then
+				local w = column - from
+				table.insert(puffs, rect((from - 1.4) / columns, (row - 1.5) / rows, (w + 0.8) / columns, 2 / rows))
+				from = nil
+			end
+		end
+	end
+	return puffs
+end
+
 function MapLayout.Tiles(rest: () -> ()): { Tile }
 	local dx, dz = WALL.ReachX * 2 / COLUMNS, WALL.ReachZ * 2 / ROWS
 	local level, bed = WorldConfig.WaterLevel, Land.SeaBed
