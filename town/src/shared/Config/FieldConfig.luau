@@ -18,11 +18,27 @@ return table.freeze({
 	Castle = 300, -- studs from the middle to the yard of a castle
 	CastleFlat = 172, -- level round it
 	Start = 235, -- studs from the middle to where the golems of a team begin
-	Gate = table.freeze({ Health = 520, Radius = 16 }), -- the castle's
+	Gate = table.freeze({ Health = 1000, Radius = 16 }), -- the castle's
 	Golem = 8, -- size of the golems: about 42 studs tall
 	Prepare = 0.016, -- seconds of every frame spent on writing it
 	-- Trees, rocks and flowers: tries, and how big
 	Scenery = table.freeze({ Tries = 520, Most = 230, Size = 1.9 }),
-	-- Night has to be bright enough for dark figures
-	NightAmbient = Color3.fromRGB(124, 130, 176),
+	-- Lighting while one is there. The afternoon sun stands behind those who attack. At night dark figures have to be seen
+	Sky = table.freeze({
+		Day = table.freeze({
+			ClockTime = 15.4,
+			OutdoorAmbient = Color3.fromRGB(158, 154, 146),
+			Ambient = Color3.fromRGB(122, 116, 108),
+			Brightness = 3,
+			ColorShift_Top = Color3.fromRGB(52, 32, 6),
+		}),
+		Night = table.freeze({
+			ClockTime = 0.4,
+			OutdoorAmbient = Color3.fromRGB(140, 150, 204),
+			Ambient = Color3.fromRGB(124, 130, 176),
+			Brightness = 2.2,
+			ColorShift_Top = Color3.fromRGB(0, 0, 0),
+		}),
+	}),
+	SeaInner = 760, -- the far sheets of the sea begin so far from the middle
 })

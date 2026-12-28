@@ -13,6 +13,16 @@ export type Mode = {
 }
 
 local Modes: { [string]: Mode } = {
+	Storm = {
+		On = true,
+		Name = "Battle for Harrowmead",
+		Text = "Your soldiers march out of your golem. Break the castle's gate and beat the warlord behind it.",
+		Icon = "Swords",
+		Order = 0,
+		People = 36,
+		Open = true,
+		Most = 4,
+	},
 	Kingdoms = {
 		On = true,
 		Name = "War of the Seven Kingdoms",

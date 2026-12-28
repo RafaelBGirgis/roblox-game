@@ -15,6 +15,7 @@ local WeatherConfig = require(Shared.Config.WeatherConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local CloudModel = require(script.Parent.Parent.Weather.CloudModel)
+local FieldSky = require(script.Parent.Parent:WaitForChild("War").FieldSky)
 local Settings = require(script.Parent.Parent.Ui.Settings)
 
 local player = Players.LocalPlayer
@@ -321,7 +322,7 @@ end
 
 local function step(dt: number)
 	moveClouds(dt)
-	night = toward(night, if workspace:GetAttribute("IsNight") == true then 1 else 0, dt, 5)
+	night = toward(night, if FieldSky.IsNight() then 1 else 0, dt, 5)
 	if townStore and townStore.IsHero() then
 		rest()
 		return

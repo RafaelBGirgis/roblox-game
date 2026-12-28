@@ -1,13 +1,15 @@
 --!strict
 -- A war in the world (WAR.md): soldiers and their banners, rings round the places one can hold, names and health over golems, and
 -- what a stomp and a thrown rock look like. Everything here is only on this machine and nothing of it can be bumped into.
--- The nearest squads get figures, as many as WarConfig.Look allows; each figure stands for one man or more.
+-- The nearest squads get figures, as many as WarConfig.Look allows; each figure stands for one man or more. On a battlefield every
+-- man is there, in ranks: who falls out throws up his hands and runs home.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local War = script.Parent
 local Client = War.Parent
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Kit = require(Client:WaitForChild("Ui").Kit)
+local Battlefield = require(Shared.World.Battlefield)
 local Land = require(Shared.World.Land)
 local Meshes = require(Shared.Meshes)
 local Models = require(Shared.Models)
@@ -46,6 +48,7 @@ type Figure = {
 	YAt: number,
 	Phase: number,
 }
+type Runner = { Figure: Figure, Way: number, Age: number }
 type Group = {
 	Id: number,
 	Look: string,
@@ -56,6 +59,7 @@ type Group = {
 	Turn: number,
 	Figures: { Figure },
 	Room: number, -- how many figures it may have now
+	Seen: number, -- men, when we last looked
 	Men: { CFrame }, -- of a kind that the mode draws
 	Pole: BasePart,
 	Cloth: BasePart,
@@ -65,6 +69,8 @@ type Group = {
 	Far: number,
 	Fighting: boolean,
 	Moving: boolean,
+	Gap: number, -- times as far apart as in a line; glides after the form
+	Shoots: number, -- when its next arrow flies
 	Gone: number?, -- seconds since it was beaten: its men run
 }
 type Ring = {
@@ -146,7 +152,8 @@ end
 function WarField.new(
 	hostOf: (townId: number) -> Model?,
 	onShake: (strength: number) -> (),
-	play: (string, Vector3) -> ()
+	play: (string, Vector3) -> (),
+	battle: Battlefield.Field?
 )
 	local field = {}
 	local folder = Instance.new("Folder")
@@ -163,6 +170,8 @@ function WarField.new(
 	local effects: { Effect } = {}
 	local circles: { BasePart } = {}
 	local free: { [string]: { Figure } } = {}
+	local runners: { Runner } = {}
+	local arrows = 0
 	local pickIn, clock = 0, 0
 	local moved: { BasePart }, frames: { CFrame } = {}, {}
 
@@ -182,7 +191,7 @@ function WarField.new(
 	end
 
 	local function groundAt(x: number, z: number): number
-		return (Land.TravelAt(x, z))
+		return if battle then battle.HeightAt(x, z) else (Land.TravelAt(x, z))
 	end
 
 	-- Figures ------------------------------------------------------------------------------------------------------------
@@ -233,14 +242,18 @@ function WarField.new(
 
 	-- The place of a man in his squad: rows, the wide side ahead
 	local function seat(index: number, many: number, gap: number): (number, number)
-		local columns = math.max(1, math.ceil(math.sqrt(many * 1.7)))
+		local columns = if battle
+			then math.min(LOOK.Field.Columns, math.max(3, math.ceil(many / 2)))
+			else math.max(1, math.ceil(math.sqrt(many * 1.7)))
 		local row = math.floor((index - 1) / columns)
 		local inRow = math.min(columns, many - row * columns)
 		local column = (index - 1) % columns
 		local rows = math.ceil(many / columns)
 		-- A little out of line, or they look like a fence
-		local odd = math.sin(index * 12.9) * 0.14 * gap
-		return (column - (inRow - 1) / 2) * gap + odd, (row - (rows - 1) / 2) * gap + math.cos(index * 7.7) * 0.14 * gap
+		local loose = if battle then 0.07 else 0.14
+		local odd = math.sin(index * 12.9) * loose * gap
+		return (column - (inRow - 1) / 2) * gap + odd,
+			(row - (rows - 1) / 2) * gap + math.cos(index * 7.7) * loose * gap
 	end
 
 	local function ground(figure: Figure)
@@ -261,8 +274,10 @@ function WarField.new(
 			table.clear(group.Men)
 			many = group.Room
 		end
+		local gap = if battle then LOOK.Field.Gap * group.Gap elseif isMode then MODE_GAP else GAP
+		local thrust = battle ~= nil and group.Fighting and group.Look ~= "Archers"
 		for index = 1, many do
-			local sx, sz = seat(index, many, if isMode then MODE_GAP else GAP)
+			local sx, sz = seat(index, many, gap)
 			local x, z = group.X + sx * cosine + sz * sine, group.Z - sx * sine + sz * cosine
 			if isMode then
 				table.insert(group.Men, CFrame.new(x, group.Y, z) * CFrame.Angles(0, group.Turn, 0))
@@ -278,6 +293,12 @@ function WarField.new(
 				turn, lift = way, math.abs(math.sin(clock * 13 + figure.Phase)) * 0.7 * BIG
 			else
 				local follow = 1 - math.exp(-dt * 6)
+				if thrust then
+					-- They go at them one after the other, and fall back into the rank
+					local out = math.max(0, math.sin(clock * 2.6 + figure.Phase * 3)) * 5
+					x -= sine * out
+					z -= cosine * out
+				end
 				figure.X += (x - figure.X) * follow
 				figure.Z += (z - figure.Z) * follow
 				if group.Moving then
@@ -338,6 +359,7 @@ function WarField.new(
 			Turn = squad.Turn,
 			Figures = {},
 			Room = 0,
+			Seen = 0,
 			Men = {},
 			Pole = pole,
 			Cloth = cloth,
@@ -345,6 +367,8 @@ function WarField.new(
 			Bar = bar(tag, UDim2.new(0, 0, 1, -5), UDim2.new(1, 0, 0, 5)),
 			Y = groundAt(squad.X, squad.Z),
 			Far = 0,
+			Gap = 1,
+			Shoots = clock + math.random(),
 			Fighting = false,
 			Moving = false,
 			Gone = nil,
@@ -366,7 +390,8 @@ function WarField.new(
 	-- The nearest squads get their men first
 	local function pick()
 		local level = Settings.Level()
-		local left: number, each: number = (LOOK.Figures :: any)[level], (LOOK.PerSquad :: any)[level]
+		local budget: any = if battle then LOOK.Field else LOOK
+		local left: number, each: number = budget.Figures[level], budget.PerSquad[level]
 		local at = eye()
 		local list: { Group } = {}
 		for _, group in groups do
@@ -382,7 +407,8 @@ function WarField.new(
 			if group.Gone then
 				room = #group.Figures
 			elseif squad and group.Far < LOOK.Within then
-				room = math.min(left, math.clamp(math.ceil(squad.Men / squad.Most * each), 1, squad.Men))
+				local full = if battle then math.min(each, squad.Most) else each
+				room = math.min(left, math.clamp(math.ceil(squad.Men / squad.Most * full), 1, squad.Men))
 			end
 			left -= room
 			group.Room = room
@@ -390,13 +416,96 @@ function WarField.new(
 				continue
 			end
 			while #group.Figures > room do
-				giveBack(table.remove(group.Figures) :: Figure)
+				local figure = table.remove(group.Figures) :: Figure
+				if battle and squad and squad.Men < group.Seen and #runners < 40 then
+					local way = group.Turn + math.pi + (math.random() - 0.5)
+					table.insert(runners, { Figure = figure, Way = way, Age = 0 })
+				else
+					giveBack(figure)
+				end
 			end
+			group.Seen = if squad then squad.Men else 0
 			while #group.Figures < room do
 				local sx, sz = seat(#group.Figures + 1, room, GAP)
 				table.insert(group.Figures, takeFigure(group.Look, group.Color, group.X + sx, group.Z + sz))
 			end
 		end
+	end
+
+	local function stepRunners(dt: number)
+		for index = #runners, 1, -1 do
+			local one = runners[index]
+			local figure = one.Figure
+			one.Age += dt
+			if one.Age > FLEE_SECONDS then
+				giveBack(figure)
+				table.remove(runners, index)
+				continue
+			end
+			figure.X -= math.sin(one.Way) * FLEE_SPEED * dt
+			figure.Z -= math.cos(one.Way) * FLEE_SPEED * dt
+			ground(figure)
+			local lift = math.abs(math.sin(clock * 13 + figure.Phase)) * 0.7 * BIG
+			put(figure.Part, CFrame.new(figure.X, figure.Y + lift, figure.Z) * CFrame.Angles(0, one.Way, 0) * middle)
+			if figure.Tool then
+				put(figure.Tool, HIDDEN) -- he has dropped it
+			end
+		end
+	end
+
+	-- An arrow of a squad that shoots, at whoever is nearest of the enemies it can reach
+	local function shoot(group: Group)
+		local squad = view.Squads[group.Id]
+		local kind = if squad then kinds[squad.Kind] else nil
+		if squad == nil or kind == nil or kind.Reach <= WarConfig.Line.Reach or #group.Figures == 0 then
+			return
+		end
+		local to: Vector3?, least = nil, kind.Reach * 1.35
+		for id, foe in view.Squads do
+			local other = groups[id]
+			local far = math.sqrt((foe.X - squad.X) ^ 2 + (foe.Z - squad.Z) ^ 2)
+			if other and far < least and WarView.Enemies(view, squad.Side, foe.Side) then
+				local man = if #other.Figures > 0 then other.Figures[math.random(#other.Figures)] else nil
+				to = if man
+					then Vector3.new(man.X, man.Y + LOOK.Tall / 2, man.Z)
+					else Vector3.new(foe.X, other.Y + 4, foe.Z)
+				least = far
+			end
+		end
+		if to == nil then
+			for _, body in view.Bodies do
+				local far = math.sqrt((body.X - squad.X) ^ 2 + (body.Z - squad.Z) ^ 2) - body.Radius
+				if far < least and not body.Down and WarView.Enemies(view, squad.Side, body.Side) then
+					to = Vector3.new(body.X, groundAt(body.X, body.Z) + body.Radius, body.Z)
+					least = far
+				end
+			end
+		end
+		if to == nil then
+			return
+		end
+		local goal = to :: Vector3
+		local man = group.Figures[math.random(#group.Figures)]
+		local from = Vector3.new(man.X, man.Y + LOOK.Tall * 0.8, man.Z)
+		local long = (goal - from).Magnitude
+		local seconds = 0.35 + long / 130
+		local part = newPart("Arrow", Vector3.new(0.3, 0.3, 4.4), Theme.Wood, folder)
+		arrows += 1
+		local function at(share: number): Vector3
+			return from:Lerp(goal, share) + Vector3.new(0, math.sin(share * math.pi) * long * 0.2, 0)
+		end
+		table.insert(effects, {
+			Step = function(age: number): boolean
+				local share = math.min(1, age / seconds)
+				part.CFrame = CFrame.lookAt(at(share), at(share + 0.03))
+				return share < 1
+			end,
+			Age = 0,
+			End = function()
+				arrows -= 1
+				part:Destroy()
+			end,
+		})
 	end
 
 	local function stepGroup(group: Group, dt: number)
@@ -416,6 +525,16 @@ function WarField.new(
 			local turn = (squad.Turn - group.Turn + math.pi) % (math.pi * 2) - math.pi
 			group.Turn += turn * (1 - math.exp(-dt * 5))
 			group.Fighting, group.Moving = squad.Fighting, squad.Moving
+			local form = WarConfig.Forms[squad.Form]
+			if form then
+				group.Gap += (form.Gap - group.Gap) * (1 - math.exp(-dt * 3))
+			end
+			if battle and group.Fighting and clock >= group.Shoots then
+				group.Shoots = clock + 0.25 + math.random() * 0.4
+				if arrows < (LOOK.Field.Arrows :: any)[Settings.Level()] then
+					shoot(group)
+				end
+			end
 		end
 		if group.Far < LOOK.Within * 1.1 then
 			local y = groundAt(group.X, group.Z)
@@ -637,7 +756,7 @@ function WarField.new(
 			Puffs.Burst(CFrame.new(at), event.Amount * 0.9, dust, dust * 0.3)
 			shakeFrom(event.X, event.Z, if kind == "Stomp" then 0.5 else 0.3)
 			play(if kind == "Stomp" then "Landed" else "Broken", at)
-		elseif kind == "SquadLost" then
+		elseif kind == "SquadLost" or kind == "SquadFled" then
 			local group = groups[event.Squad]
 			if group and group.Gone == nil then
 				group.Gone = 0
@@ -752,6 +871,7 @@ function WarField.new(
 		for _, group in groups do
 			stepGroup(group, dt)
 		end
+		stepRunners(dt)
 		for id, name in names do
 			stepName(id, name, dt)
 		end
@@ -777,6 +897,10 @@ function WarField.new(
 			end
 			table.clear(group.Figures)
 		end
+		for _, one in runners do
+			giveBack(one.Figure)
+		end
+		table.clear(runners)
 		for _, pool in free do
 			for _, figure in pool do
 				figure.Part:Destroy()
