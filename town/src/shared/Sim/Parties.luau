@@ -147,6 +147,16 @@ function Parties.Free(state: KingdomState, kind: string): number
 	return math.max(0, math.floor(people * PartyConfig.PeopleShare) - gone(state, kind))
 end
 
+-- The soldiers who are in the town now: neither with a party in the mine nor resting. They fight on Battle Isle.
+function Parties.ArmyAtHome(state: KingdomState): { [string]: number }
+	local army: { [string]: number } = {}
+	for kind in state.Army do
+		local count = Parties.Free(state, kind)
+		army[kind] = if count > 0 then count else nil
+	end
+	return army
+end
+
 -- How strong a party is, in the measure of PartyConfig.Depths. A town in a good mood packs better food.
 function Parties.Strength(state: KingdomState, hero: string, crew: Crew): number
 	local rule = PartyConfig.Strength

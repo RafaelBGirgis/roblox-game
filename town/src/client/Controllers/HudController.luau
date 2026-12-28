@@ -599,7 +599,8 @@ function HudController.HasTrips(state: State): boolean
 	return CityWords.HasSheet(state, "Expeditions") or #state.Expeditions > 0
 end
 
--- The sheet of a Wayfarers' Hall, a market or of the barracks, instead of whatever is open.
+-- The sheet of a Wayfarers' Hall, a market or of the barracks, the card of Battle Isle, or the page of the book with the golem's
+-- shape, instead of whatever is open.
 function HudController.OpenPlace(place: CityWords.Sheet)
 	local trips: any, soldiers: any = controllers.ExpeditionController, controllers.BoardingController
 	local trade: any = controllers.TradeController
@@ -611,6 +612,11 @@ function HudController.OpenPlace(place: CityWords.Sheet)
 		trade.Open() -- so does this one
 	elseif place == "Soldiers" and soldiers and HudController.CloseSheets() then
 		soldiers.OpenBarracks()
+	elseif place == "Battle" then
+		HudController.Fight()
+	elseif place == "Shape" then
+		show("Book")
+		book.TurnTo("Mass")
 	end
 end
 
@@ -636,7 +642,7 @@ local function hasBattle(): boolean
 end
 
 -- BattleController explains the isle the first time, and says what is missing when the town is too small.
-local function fight()
+function HudController.Fight()
 	if hasBattle() and not fighting and not controllers.CityController.IsOpen() then
 		show(nil)
 		local battle: any = controllers.BattleController
@@ -776,7 +782,7 @@ function HudController:Init(loaded: { [string]: any })
 		end,
 	})
 	if hasBattle() then
-		battleKey = HudController:AddButton("Battle", "Swords", "Battle", 30, fight);
+		battleKey = HudController:AddButton("Battle", "Swords", "Battle", 30, HudController.Fight);
 		(battleKey :: CityHud.Slot).SetVisible(false)
 	end
 	if controllers.DeepController then
@@ -907,7 +913,7 @@ function HudController:Start()
 		elseif key == Enum.KeyCode.DPadLeft and open == nil then
 			toggle("Settings")
 		elseif (key == Enum.KeyCode.V or (key == Enum.KeyCode.DPadDown and open == nil)) and hasBattle() then
-			fight()
+			HudController.Fight()
 		end
 	end)
 	-- Roblox's camera zooms with O: the settings take it first

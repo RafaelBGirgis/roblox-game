@@ -803,6 +803,7 @@ function TownService:GiveSpoils(player: Player, spoils: Goods)
 		fight.Spoils[good] = (fight.Spoils[good] or 0) + amount
 	end
 	KingdomSim.Deposit(state, won)
+	state.Totals.Fights = (state.Totals.Fights or 0) + 1 -- whoever gets spoils has fought a whole round
 end
 
 -- Brings the town itself back, with KeepDamageShare of the fight's damage. Does nothing for a player who is not fighting.

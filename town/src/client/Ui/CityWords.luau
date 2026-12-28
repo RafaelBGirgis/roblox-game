@@ -1136,8 +1136,8 @@ export type Goal = {
 	Sheet: Sheet?, -- the building's own sheet: that is where it is done
 }
 
--- Buildings with a sheet of their own, which a tap on them opens.
-export type Sheet = "Expeditions" | "Soldiers" | "Trade"
+-- Buildings with a sheet of their own, which a tap on them opens. Battle Isle and the golem's shape in the book have no building.
+export type Sheet = "Expeditions" | "Soldiers" | "Trade" | "Battle" | "Shape"
 local SHEETS: { [string]: Sheet } = { WayfarersHall = "Expeditions", Barracks = "Soldiers", Market = "Trade" }
 
 -- The sheet of a building that stands and works; a broken one shows its card, to be mended.
@@ -1342,6 +1342,12 @@ function CityWords.Goal(state: State, config: any): Goal?
 		else
 			sheet = CityWords.SheetOf(building)
 		end
+	elseif verb == "Traded" then
+		sheet = "Trade"
+	elseif verb == "Fought" then
+		sheet = "Battle"
+	elseif verb == "Packed" then
+		sheet = "Shape"
 	elseif (verb == "Have" or verb == "Gain") and config.Place == nil then
 		page = "Goods"
 	elseif verb and CityWords.ToolInfo[verb] then
@@ -1388,7 +1394,7 @@ end
 
 -- Whether there is anything to show for it; for "hold still" and "run faster" there is not.
 function CityWords.Leads(goal: Goal): boolean
-	return (goal.Kind or goal.Tool or goal.Building or goal.Place or goal.Page) ~= nil
+	return (goal.Kind or goal.Tool or goal.Building or goal.Place or goal.Page or goal.Sheet) ~= nil
 end
 
 return CityWords

@@ -3559,7 +3559,16 @@ function CityController.ShowRequest()
 	end
 	local somewhere = goal.Kind or goal.Tool or goal.Building
 	if goal.Sheet then
-		controllers.HudController.OpenPlace(goal.Sheet)
+		local sheet = goal.Sheet
+		if isOpen and (sheet == "Battle" or sheet == "Shape") then
+			-- These two don't open over the city
+			close(true)
+			task.delay(UiConfig.LeaveSeconds + 0.2, function()
+				controllers.HudController.OpenPlace(sheet)
+			end)
+		else
+			controllers.HudController.OpenPlace(sheet)
+		end
 	elseif somewhere then
 		if isOpen then
 			play("Pick")

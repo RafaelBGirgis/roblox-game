@@ -17,6 +17,7 @@ local Body = require(Shared.Body)
 local CityConfig = require(Shared.Config.CityConfig)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
+local Parties = require(Shared.Sim.Parties)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 local Types = require(Shared.Types)
@@ -364,13 +365,16 @@ local function townLines(town: KingdomState): { BattleView.Line }
 				else "homes"} cheer you on.`,
 		},
 	}
-	local army = BoardingSim.CleanArmy((town :: any).Army)
+	local army = BoardingSim.CleanArmy(Parties.ArmyAtHome(town))
+	local away = BoardingSim.ArmySize(town.Army) - BoardingSim.ArmySize(army)
+	local absent = if away > 0 then ` {away} {if away == 1 then "is" else "are"} in the mine or resting.` else ""
 	table.insert(lines, {
 		Icon = "Brace",
 		Color = Theme.Plum,
 		Title = "Your soldiers",
 		Text = if next(army)
-			then `{listSoldiers(army)}. Stay close to send them over.`
+			then `{listSoldiers(army)}. Stay close to send them over.{absent}`
+			elseif away > 0 then `None at home.{absent}`
 			else "None yet. Barracks train them.",
 	})
 	if next(moves) then
