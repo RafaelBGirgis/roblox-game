@@ -100,7 +100,7 @@ local Giants: { [string]: Giant } = {
 		Wake = { 834, 30 },
 		Story = "The snow slid off his back, and the cold wind got him to his feet.",
 		Path = {
-			{ Realm = "Hoarhold", Way = { { 760, 200 } } },
+			{ Realm = "Hoarhold", Way = { { 670, 40 } } },
 			{ Realm = "Harrowmead", Way = { { 440, 160 } } },
 		},
 		Power = {
