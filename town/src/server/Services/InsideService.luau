@@ -48,7 +48,8 @@ local function facts(player: Player): InsideRules.Facts
 	return {
 		Body = host ~= nil and (humanoid == nil or humanoid.Health > 0),
 		Town = services.TownService:GetState(id) ~= nil,
-		Fighting = battle ~= nil and battle:IsFighting(id) == true,
+		Fighting = (battle ~= nil and battle:IsFighting(id) == true)
+			or (services.ModeService ~= nil and services.ModeService:IsIn(player)),
 		Deep = deep ~= nil and deep:IsDeep(player) == true,
 		Boarded = boarding ~= nil and (boarding:IsChestBoarded(id) == true or boarding:Boarders(id) > 0),
 	}

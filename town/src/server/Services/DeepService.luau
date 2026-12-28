@@ -402,6 +402,9 @@ local function lead(player: Player, number: number, hero: string, crew: KingdomT
 	elseif services.BattleService and services.BattleService:IsFighting(player.UserId) then
 		notify(player, "Finish your fight first.", "Bad")
 		return
+	elseif services.ModeService and services.ModeService:IsIn(player) then
+		notify(player, "Leave the war first.", "Bad")
+		return
 	elseif services.BoardingService and services.BoardingService:Boarders(player.UserId) > 0 then
 		notify(player, "Soldiers are on your golem. See to them first.", "Bad")
 		return
