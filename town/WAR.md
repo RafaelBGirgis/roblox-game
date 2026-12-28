@@ -48,6 +48,7 @@ Studs everywhere, X east and Z south as in the overworld. Heights are only for d
 WarSim.New(random: () -> number, kinds: { [string]: WarConfig.Kind }?): War   -- kinds: squads that only this mode has
 WarSim.WildId(war): number                                   -- a fresh negative side id
 WarSim.AddSide(war, id, { Name, Team, Color: "Blue"|"Red"|..., Supplies: number? }): Side
+WarSim.HandOver(war, from, to)                               -- squads, places and supplies of one side go to another
 WarSim.RemoveSide(war, id)                                   -- with its squads and bodies; its places go free
 WarSim.Enemies(war, sideA, sideB): boolean
 
@@ -114,7 +115,7 @@ changed, twice a second at most), `Services`, `Folder` (server parts of this run
 - `run.Hold(player, on)`: the player's character no longer moves the golem in the war, it makes no moves, and nobody can hurt it (`Body.Safe`): for a player who is
   something else for a while
 - `run.Say(text, tone: "Info"|"Good"|"Bad", player?)`: a line on the war screen
-- `run.Finish({ Won: { [Player]: boolean }, Title: string, Text: string, Coins: { [Player]: number }? })`: ends the run, shows the result, pays
+- `run.Finish({ Won: { [Player]: boolean }, Title: string, Titles: { [Player]: string }?, Text: string, Coins: { [Player]: number }? })`: ends the run, shows the result, pays
 
 `ModeService:Strike(body, "Stomp" | "Throw", x, z, ready)` lets a golem that no player leads do its moves; `ready` is an empty table you keep for it.
 
@@ -165,3 +166,14 @@ return {
 
 Only "Build the kingdom war RTS" changes `WarSim`, `WarConfig`, `ModeConfig` (but for your own entry), `ModeService`, `ModeController`, `client/War/*`. "Build You Are
 the Town test" joins branches. A mode with nothing but its own files and its entry can be joined in any order.
+
+## The two wars over the kingdoms
+
+- **War of the Seven Kingdoms** (`Kingdoms`): two teams. Four kingdoms held for a minute win, or the gemstone of a golem that is down; after 20 minutes whoever holds
+  more. Players are shared out between the teams. `Warlord Grimstone` stands with the team that has fewer players, and hands all he has to a player who joins there.
+- **Rival warlord** (`Warlord`): everybody together against him. He holds three kingdoms from the start and gets more supplies every minute. His gemstone wins; six
+  kingdoms in his hand, or a gemstone of ours, lose.
+- Shared: `Sim/War/Realms` (field, gemstones), `Sim/War/Warlord` (his mind, pure), `server/War/LordGolem` (his body and kingdom), `client/War/RealmsGoal`. The
+  numbers of the field are in `Config/Modes/Kingdoms`; `Config/Modes/Warlord` has only its own. To remove one mode delete its files and its entry; `Warlord` needs
+  `Config/Modes/Kingdoms`.
+- Another mode can have him too: `LordGolem.New(run, team, start, numbers)`, then `Step(dt)` five times a second and `Destroy()`.

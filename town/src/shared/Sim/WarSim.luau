@@ -221,6 +221,29 @@ function WarSim.RemoveSide(war: War, id: number)
 	end
 end
 
+-- All that one side has goes to another: squads (as many as it may lead), places and supplies. Its bodies stay behind.
+function WarSim.HandOver(war: War, from: number, to: number)
+	local old, new = war.Sides[from], war.Sides[to]
+	if old == nil or new == nil then
+		return
+	end
+	for _, squad in war.Squads do
+		if squad.Side == from and WarSim.CountSquads(war, to) < WarConfig.Most.SideSquads then
+			squad.Side = to
+			squad.Order = { Do = "Defend", X = squad.X, Z = squad.Z }
+			squad.Way = nil
+		end
+	end
+	for _, place in war.Places do
+		if place.Owner == from then
+			place.Owner, place.Taker, place.Share = to, nil, 0
+		end
+	end
+	if old.Supplies and new.Supplies then
+		new.Supplies = math.max(old.Supplies, new.Supplies)
+	end
+end
+
 -- More for calling squads; also less
 function WarSim.Give(war: War, id: number, supplies: number)
 	local side = war.Sides[id]

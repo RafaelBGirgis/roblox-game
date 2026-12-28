@@ -18,6 +18,7 @@ export type Tone = "Info" | "Good" | "Bad"
 export type Finish = {
 	Won: { [Player]: boolean },
 	Title: string,
+	Titles: { [Player]: string }?, -- instead of Title, for those who are in it
 	Text: string,
 	Coins: { [Player]: number }?,
 }
@@ -354,7 +355,7 @@ function stop(finish: Finish?)
 			results[player] = {
 				Id = run.Id,
 				Won = finish.Won[player] == true,
-				Title = finish.Title,
+				Title = if finish.Titles then finish.Titles[player] or finish.Title else finish.Title,
 				Text = finish.Text,
 				Coins = ModeService:Reward(player, coins),
 			}
