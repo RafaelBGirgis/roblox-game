@@ -33,6 +33,16 @@ local Modes: { [string]: Mode } = {
 		Open = true,
 		Most = 4,
 	},
+	Siege = {
+		On = true,
+		Name = "Golem siege",
+		Text = "Bring down a golem as tall as a mountain. One climbs it while the others draw its fists.",
+		Icon = "Castle",
+		Order = 3,
+		People = 36,
+		Open = true,
+		Most = 4,
+	},
 }
 
 for _, mode in Modes do

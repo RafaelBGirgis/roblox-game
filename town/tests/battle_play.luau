@@ -592,8 +592,13 @@ local function run(seconds, each)
 end
 
 local input = services.UserInputService
+-- Some versions of Lune call it None
+local known, unknown = pcall(function()
+	return Enum.KeyCode.Unknown
+end)
+local NO_KEY = if known then unknown else Enum.KeyCode.None
 local function key(name, hold)
-	local pressed = { KeyCode = Enum.KeyCode.Unknown, UserInputType = Enum.UserInputType.Keyboard }
+	local pressed = { KeyCode = NO_KEY, UserInputType = Enum.UserInputType.Keyboard }
 	if name == "Click" then
 		pressed.UserInputType = Enum.UserInputType.MouseButton1
 	else
@@ -626,7 +631,7 @@ local function hold(path, seconds)
 	local button = find("TownBattle", path)
 	check(button ~= nil, `there is a move {path}`)
 	if button then
-		local finger = { UserInputType = Enum.UserInputType.Touch, KeyCode = Enum.KeyCode.Unknown }
+		local finger = { UserInputType = Enum.UserInputType.Touch, KeyCode = NO_KEY }
 		button.InputBegan:Fire(finger)
 		run(seconds)
 		button.InputEnded:Fire(finger)
