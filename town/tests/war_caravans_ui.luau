@@ -80,17 +80,21 @@ Fake.replaced["src/client/War/WarField.luau"] = {
 		}
 	end,
 }
-local wagons = { Convoys = {}, Sacks = {}, Steps = 0 }
+local drawn = { There = 0, Rolling = {}, Sacks = {}, Steps = 0 }
 Fake.replaced["src/client/Modes/Caravans/Wagons.luau"] = {
-	new = function()
+	new = function(_, field)
+		check(field and field.HeightAt, "no field to draw on")
+		drawn.There += 1
 		return {
-			Update = function(_, convoys, sacks)
-				wagons.Convoys, wagons.Sacks = convoys, sacks
+			Update = function(rolling, sacks)
+				drawn.Rolling, drawn.Sacks = rolling, sacks
 			end,
-			Pick = function() end,
 			Redraw = function() end,
 			Step = function()
-				wagons.Steps += 1
+				drawn.Steps += 1
+			end,
+			Destroy = function()
+				drawn.There -= 1
 			end,
 		}
 	end,
@@ -119,54 +123,31 @@ local function layout(w, h)
 end
 layout(W, H)
 Controller:Start()
-listeners.ModeState({ Id = "Caravans", In = true, Names = { "Me" }, Open = true })
+listeners.ModeState({ Id = "Caravans", In = true, Names = { "Me" }, Open = true, Fight = 0 })
 check(Controller.IsOn(), "not on")
 
-local function info(ready: number, mine: number)
-	local convoys = {
-		{
-			Id = 90,
-			Side = FOE,
-			Realm = "Hoarhold",
-			Leg = "Home",
-			Studs = 50,
-			Held = false,
-			Gold = 95,
-			Wagons = { { Id = 1, Body = 11 } },
-		},
-	}
-	for index = 1, mine do
-		table.insert(convoys, {
-			Id = index,
-			Side = ME,
-			Realm = "Harrowmead",
-			Leg = "Out",
-			Studs = 20,
-			Held = false,
-			Gold = 40,
-			Wagons = { { Id = 1 + index, Body = nil } },
-		})
-	end
+local function info(ready: number, out: number, raid: any?)
 	return {
 		Clock = 60,
-		Sides = {
+		Teams = {
 			{
-				Id = ME,
-				Name = "Me",
+				Name = "The Blue Company",
 				Gold = 250,
-				X = 27,
-				Z = 89,
 				ReadyAt = ready,
+				Out = out,
 				Offers = {
 					{ Realm = "Harrowmead", Gold = 72, Seconds = 80 },
 					{ Realm = "Hoarhold", Gold = 126, Seconds = 130 },
 					{ Realm = "Thornhallow", Gold = 141, Seconds = 150 },
 				},
 			},
-			{ Id = FOE, Name = "The Tollmaster", Gold = 310, X = 0, Z = 0, ReadyAt = 0, Offers = {} },
+			{ Name = "The Red Company", Gold = 310, ReadyAt = 0, Out = 1, Offers = {} },
 		},
-		Convoys = convoys,
-		Sacks = { { Id = 5, X = 10, Z = 20, Gold = 30, From = FOE } },
+		Bands = {
+			{ Id = ME, Team = 1, Do = "Go", Troops = 7 },
+			{ Id = -2, Team = 2, Do = "Raid", Troops = 7 },
+		},
+		Raid = raid,
 	}
 end
 local war = {
@@ -194,7 +175,7 @@ local war = {
 	Places = {},
 }
 local function tell(ready: number, mine: number)
-	listeners.WarState(war, 60, info(ready, mine))
+	listeners.WarState(war, 60, info(ready, mine, nil))
 	step(0.3)
 end
 
@@ -206,7 +187,7 @@ end
 local MARKETS = { "Harrowmead", "Hoarhold", "Thornhallow" }
 
 tell(0, 0)
-check(wagons.Steps > 0 and #wagons.Convoys == 1 and #wagons.Sacks == 1, "the wagons are not drawn: the mode broke")
+check(drawn.There == 0, "a road on the war map")
 key("Hoarhold").Thing.Activated:Fire()
 local last = calls[#calls]
 check(last and last[1] == "ModeAsk" and last[2] == "Send" and last[3] == "Hoarhold", "the key sends no wagons")
@@ -254,6 +235,43 @@ for name, state in { ready = { 0, 0 }, loading = { 64, 1 }, out = { 0, 2 } } do
 	end
 end
 check(#problems == 0, "\n" .. table.concat(problems, "\n"))
+
+-- On the field of a raid: its wagons, no keys for the market; afterwards the keys are back
+local here = { Id = "Caravans", In = true, Names = { "Me" }, Open = true }
+listeners.ModeState({
+	Id = here.Id,
+	In = true,
+	Names = here.Names,
+	Open = true,
+	Fight = 1,
+	Field = { Land = { X = -66, Z = 28 }, Flat = 240 },
+})
+for raider = 1, 2 do
+	listeners.WarState(
+		war,
+		70,
+		info(0, 0, {
+			Owner = 3 - raider,
+			Raider = raider,
+			Left = 120,
+			Held = raider == 1,
+			Taken = 0,
+			Saved = 0,
+			Wagons = { { Id = 1, Body = 11, Gold = 24 } },
+			Sacks = { { Id = 5, X = 0, Z = 20, Gold = 30 } },
+		})
+	)
+	step(0.3)
+	check(
+		drawn.There == 1 and #drawn.Rolling == 1 and #drawn.Sacks == 1 and drawn.Steps > 0,
+		"the wagons are not drawn"
+	)
+	check(not Fake.find("Hoarhold", W, H), "market keys in a fight")
+end
+listeners.ModeState({ Id = here.Id, In = true, Names = here.Names, Open = true, Fight = 1 })
+tell(0, 0)
+check(drawn.There == 0, "the road stays")
+key("Hoarhold")
 
 listeners.ModeState({ In = false, Names = {}, Open = false })
 check(not Fake.find("Hoarhold", W, H), "the keys stay after the war")

@@ -1,11 +1,10 @@
 --!strict
--- The caravan war on this machine (CARAVANS.md, WAR.md): its wagons and sacks, the keys that send convoys, signs on the war map,
--- and who has how much gold. Everything else of the war is the core's.
+-- The caravan war on this machine (CARAVANS.md, WAR.md): on the war map the keys that send convoys and who has how much gold, on the
+-- field of a raid its road, wagons and sacks. Everything else of the war is the core's.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Caravans = require(Shared.Sim.War.Caravans)
 local CaravansConfig = require(Shared.Config.Modes.Caravans)
 local Meshes = require(Shared.Meshes)
 local RealmConfig = require(Shared.Config.RealmConfig)
@@ -16,25 +15,21 @@ local Settings = require(script.Parent.Parent:WaitForChild("Ui").Settings)
 
 type Kit = any -- ModeController's
 
-local GOLD = Color3.fromRGB(246, 184, 62)
-local PICK_EVERY = 0.5 -- seconds between two looks at which wagons are near
+local COLORS: { Color3 } = { Color3.fromRGB(58, 122, 206), Color3.fromRGB(204, 66, 54) } -- as Blue and Red of WarConfig.Look
 
 local CaravansMode = {}
 
 local drawer: any = nil
+local drawn: any = nil -- the field it draws on
 local panel: any = nil
 local quality: any = nil -- the connection that hears of the picture quality
-local sincePick = 0
 local heardClock, heardAt = 0, 0
 
-local function me(): number
-	return (Players.LocalPlayer :: Player).UserId
-end
-
-local function mySide(kit: Kit): any
-	for _, side in kit.Info.Sides or {} do
-		if side.Id == me() then
-			return side
+local function myTeam(kit: Kit): number?
+	local me = (Players.LocalPlayer :: Player).UserId
+	for _, band in kit.Info.Bands or {} do
+		if band.Id == me then
+			return band.Team
 		end
 	end
 	return nil
@@ -44,23 +39,27 @@ local function clockNow(): number
 	return heardClock + (os.clock() - heardAt)
 end
 
-local function showKeys(kit: Kit)
-	local side = mySide(kit)
-	if side == nil then
-		panel.Set({}, "", nil, false)
-		return
+local function redraw()
+	if drawer then
+		drawer.Redraw()
 	end
-	local out = 0
-	for _, convoy in kit.Info.Convoys do
-		out += if convoy.Side == side.Id then 1 else 0
+end
+
+local function clearField()
+	if drawer then
+		drawer.Destroy()
 	end
-	local wait = side.ReadyAt - clockNow()
-	local why = if out >= CaravansConfig.Convoys
+	drawer, drawn = nil, nil
+end
+
+local function showKeys(kit: Kit, team: any)
+	local wait = team.ReadyAt - clockNow()
+	local why = if team.Out >= CaravansConfig.Convoys
 		then "Both convoys are out"
 		elseif wait > 0 then `Loading, {math.ceil(wait)} s`
 		else nil
 	local offers: { Panel.Offer } = {}
-	for _, offer in side.Offers do
+	for _, offer in team.Offers do
 		table.insert(offers, {
 			Realm = offer.Realm,
 			Name = RealmConfig.Realms[offer.Realm].Name,
@@ -74,84 +73,78 @@ local function showKeys(kit: Kit)
 	panel.Set(offers, "Send wagons for gold", why, low)
 end
 
-local function showGoal(kit: Kit)
-	local sides = table.clone(kit.Info.Sides or {})
-	table.sort(sides, function(a: any, b: any): boolean
-		return a.Gold > b.Gold
-	end)
-	local words: { string } = {}
-	local mine = 0
-	for _, side in sides do
-		local isMine = side.Id == me()
-		mine = if isMine then side.Gold else mine
-		table.insert(words, `{if isMine then "You" else side.Name} {side.Gold}`)
-	end
-	kit.Goal(`First to {CaravansConfig.Goal} gold: {table.concat(words, ", ")}`, mine / CaravansConfig.Goal)
+local function showMap(kit: Kit, mine: number)
+	local own, others = kit.Info.Teams[mine], kit.Info.Teams[3 - mine]
+	showKeys(kit, own)
+	kit.Goal(
+		`First to {CaravansConfig.Goal} gold: your side {own.Gold}, the others {others.Gold}`,
+		own.Gold / CaravansConfig.Goal
+	)
 	kit.Clock(math.max(0, CaravansConfig.Length - clockNow()))
 end
 
-local function showMarks(kit: Kit)
-	local marks = {}
-	for _, convoy in kit.Info.Convoys or {} do
-		local first = convoy.Wagons[1]
-		local at: CFrame? = if first and first.Body then kit.BodyAt(first.Body) else nil
-		if at then
-			table.insert(marks, {
-				Id = `Convoy{convoy.Id}`,
-				X = at.X,
-				Z = at.Z,
-				Icon = "Caravan",
-				Color = kit.ColorOf(convoy.Side),
-				Text = `{convoy.Gold}`,
-			})
-		end
+local function showRaid(kit: Kit, mine: number, raid: any)
+	panel.Set({}, "", nil, true)
+	if drawn ~= kit.Field then
+		clearField()
+		drawer, drawn = Wagons.new(kit.Folder, kit.Field, kit.BodyAt, COLORS[raid.Owner]), kit.Field
 	end
-	for _, sack in kit.Info.Sacks or {} do
-		table.insert(
-			marks,
-			{ Id = `Sack{sack.Id}`, X = sack.X, Z = sack.Z, Icon = "Coins", Color = GOLD, Text = `{sack.Gold}` }
+	drawer.Update(raid.Wagons, raid.Sacks)
+	local left = #raid.Wagons
+	local wagons = if left == 1 then "1 wagon" else `{left} wagons`
+	if raid.Raider == mine then
+		kit.Goal(
+			if raid.Sacks[1]
+				then `Stand by the gold on the road, alone. Robbed so far: {raid.Taken}`
+				elseif raid.Held then `They are stopped. Break the {wagons}!`
+				else `Get to the {wagons} and stop them`,
+			nil
+		)
+	else
+		kit.Goal(
+			if raid.Sacks[1]
+				then "Your gold lies on the road. Stand by it, alone, to save it"
+				elseif raid.Held then `Drive the raiders away from your {wagons}!`
+				else `Keep the raiders off your {wagons}`,
+			nil
 		)
 	end
-	kit.Marks(marks)
+	kit.Clock(raid.Left)
 end
 
 function CaravansMode.Start(kit: Kit)
-	drawer = Wagons.new(kit.Folder, kit.BodyAt, kit.ColorOf)
 	panel = Panel.new(kit.Root, function(realm: string)
 		kit.Ask("Send", realm)
 	end)
 	quality = Settings.Changed:Connect(function(name: string)
-		if name == "Level" and drawer then
-			drawer.Redraw()
+		if name == "Level" then
+			redraw()
 		end
 	end)
-	Meshes.When("WorldTrade", function()
-		if drawer then
-			drawer.Redraw()
-		end
-	end)
+	Meshes.When("WorldTrade", redraw)
 end
 
 function CaravansMode.Update(kit: Kit)
-	if kit.Info.Sides == nil then
+	local mine = myTeam(kit)
+	if mine == nil or kit.Info.Teams == nil then
 		return
 	end
 	if kit.Info.Clock ~= heardClock then
 		heardClock, heardAt = kit.Info.Clock, os.clock()
 	end
-	drawer.Update(kit.Info.Sides, kit.Info.Convoys, kit.Info.Sacks)
-	showKeys(kit)
-	showGoal(kit)
-	showMarks(kit)
+	local raid = kit.Info.Raid
+	if kit.Field and raid then
+		showRaid(kit, mine, raid)
+	elseif kit.Field == nil then
+		clearField()
+		showMap(kit, mine)
+	end
 end
 
-function CaravansMode.Step(_kit: Kit, dt: number)
-	sincePick += dt
-	if sincePick >= PICK_EVERY then
-		sincePick = 0
-		drawer.Pick()
+function CaravansMode.Step(_kit: Kit, _dt: number)
+	if drawer then
+		drawer.Step()
 	end
-	drawer.Step(dt)
 end
 
 function CaravansMode.Stop(_kit: Kit)
@@ -161,8 +154,8 @@ function CaravansMode.Stop(_kit: Kit)
 	if panel then
 		panel.Destroy()
 	end
-	drawer, panel, quality = nil, nil, nil
-	Caravans.Forget()
+	clearField()
+	panel, quality = nil, nil
 end
 
 return CaravansMode

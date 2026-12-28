@@ -145,7 +145,8 @@ Loader.Replace("src/server/World/FieldBuilder.luau", {
 -- The computer's golem without its stones: the same body in the war, led by the same mind
 local lords = 0
 Loader.Replace("src/server/War/LordGolem.luau", {
-	New = function(run, team, start, numbers)
+	New = function(run, team, place, numbers)
+		local start = place or run.Field.Starts[team]
 		lords += 1
 		local war = run.War
 		local side = WarSim.WildId(war)
@@ -159,7 +160,8 @@ Loader.Replace("src/server/War/LordGolem.luau", {
 			Radius = WarConfig.Golem.Radius,
 			Health = numbers.Health,
 		})
-		local mind, ready = Captain.New(war, side, body.Id, numbers.Mind), {}
+		WarSim.SetTroops(war, side, numbers.Troops)
+		local mind, ready = Captain.New(war, side, body.Id, numbers.Captain), {}
 		return {
 			Side = side,
 			Body = body,
@@ -171,7 +173,7 @@ Loader.Replace("src/server/War/LordGolem.luau", {
 				local dx, dz = mind.GoX - body.X, mind.GoZ - body.Z
 				local far = math.sqrt(dx * dx + dz * dz)
 				if far > 6 and not body.Down then
-					local go = math.min(1, numbers.Mind.Speed * dt / far)
+					local go = math.min(1, numbers.Captain.Speed * dt / far)
 					WarSim.MoveBody(war, body.Id, body.X + dx * go, body.Z + dz * go)
 				end
 			end,

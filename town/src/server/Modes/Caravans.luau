@@ -245,9 +245,10 @@ local function begin(run: Run, war: War, event: Caravans.Event)
 	end
 	for _, band in state.Bands do
 		if not band.IsPlayer and near[band.Id] then
-			local lord = LordGolem.New(run, band.Team, field.Starts[band.Team], COMPUTER.Golem :: any)
+			local numbers: any = table.clone(COMPUTER.Golem)
+			numbers.Troops = band.Troops
+			local lord = LordGolem.New(run, band.Team, nil, numbers)
 			run.War.Sides[lord.Side].Color = COLORS[band.Team]
-			WarSim.SetTroops(run.War, lord.Side, band.Troops)
 			raid.Lords[band.Id], raid.Fighters[band.Id] = lord, lord.Side
 		end
 	end

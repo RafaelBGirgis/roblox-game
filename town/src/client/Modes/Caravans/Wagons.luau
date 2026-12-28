@@ -1,39 +1,29 @@
 --!strict
--- The war wagons and what falls off them, drawn on this machine (CARAVANS.md): the nearest first, and no more than the mode's
--- share of parts. The core says where each wagon is; here it gets its oxen, and turns with the road and the slope.
+-- The field of a raid, drawn on this machine (CARAVANS.md): the road through its middle, the wagons with their oxen, and what falls
+-- off them. The core says where each wagon is. One drawer for one raid.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Caravans = require(Shared.Sim.War.Caravans)
+local Battlefield = require(Shared.World.Battlefield)
 local CaravansConfig = require(Shared.Config.Modes.Caravans)
-local Land = require(Shared.World.Land)
 local Models = require(Shared.Models)
-local TradeRoute = require(Shared.World.TradeRoute)
 
 local Ui = script.Parent.Parent.Parent:WaitForChild("Ui")
 local Settings = require(Ui.Settings)
 local Theme = require(Ui.Theme)
 
--- What the server says of the war (Info in server/Modes/Caravans)
-export type Convoy = {
-	Id: number,
-	Side: number,
-	Realm: string,
-	Leg: Caravans.Leg,
-	Studs: number,
-	Held: boolean,
-	Gold: number,
-	Wagons: { { Id: number, Body: number? } },
-}
-export type Sack = { Id: number, X: number, Z: number, Gold: number, From: number }
-export type Side = { Id: number, X: number, Z: number }
+-- What the server says of the raid (Info.Raid in server/Modes/Caravans)
+export type Rolling = { Id: number, Body: number?, Gold: number }
+export type Sack = { Id: number, X: number, Z: number, Gold: number }
 
 local LOOK = CaravansConfig.Look
 local SET = "WorldTrade"
 local SCALE = LOOK.Scale
 local WHEEL = 0.85 * SCALE -- radius
-local HALF = 3 * SCALE -- from a wagon's middle to where its height is measured, ahead and behind
 local HIDDEN = CFrame.new(0, -500, 0)
+local EARTH, RUT = Color3.fromRGB(150, 128, 88), Color3.fromRGB(122, 102, 70)
+local THICK = 1 -- of the road, nearly all of it under the grass
+local SOUTH = CFrame.Angles(0, math.pi, 0) -- the way they go
 local JUTE, GOLD = Color3.fromRGB(176, 142, 92), Color3.fromRGB(246, 184, 62)
 
 type Piece = { Name: string, At: Vector3, Rolls: boolean?, Walks: number?, Dyed: boolean?, Extra: boolean? }
@@ -77,10 +67,40 @@ local function newWagon(parent: Instance, color: Color3): Wagon
 	return { Folder = folder, Parts = parts, Rolled = 0, At = nil }
 end
 
-local function newSack(parent: Instance, sack: Sack): Folder
+-- Flat over the level ground, then in pieces up and down with the land
+local function newRoad(parent: Instance, field: Battlefield.Field, isLow: boolean)
+	local road = LOOK.Road
+	local function slab(x: number, from: number, to: number, wide: number, lift: number, color: Color3)
+		local a = Vector3.new(field.X + x, field.HeightAt(field.X + x, field.Z + from), field.Z + from)
+		local b = Vector3.new(field.X + x, field.HeightAt(field.X + x, field.Z + to), field.Z + to)
+		local part = Instance.new("Part")
+		part.Name = "Road"
+		part.Anchored = true
+		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+		part.Material, part.Color = Enum.Material.Ground, color
+		part.Size = Vector3.new(wide, THICK, (b - a).Magnitude + 1)
+		part.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, lift - THICK / 2, 0)
+		part.Parent = parent
+	end
+	local flat = CaravansConfig.Raid.Flat
+	slab(0, -flat, flat, road.Wide, 0.25, EARTH)
+	local out = if isLow then flat + road.Step * 2 else road.Out
+	for from = flat, out - road.Step, road.Step do
+		slab(0, from, from + road.Step, road.Wide, 0.25, EARTH)
+		slab(0, -from - road.Step, -from, road.Wide, 0.25, EARTH)
+	end
+	if not isLow then
+		for _, side in { -1, 1 } do
+			slab(side * SCALE * 1.4, -flat, flat, road.Rut, 0.32, RUT)
+		end
+	end
+end
+
+local function newSack(parent: Instance, field: Battlefield.Field, sack: Sack): Folder
 	local folder = Instance.new("Folder")
 	folder.Name = "Sack"
-	local ground = Vector3.new(sack.X, (Land.TravelAt(sack.X, sack.Z)), sack.Z)
+	local x, z = field.X + sack.X, field.Z + sack.Z
+	local ground = Vector3.new(x, field.HeightAt(x, z), z)
 	local function lump(size: Vector3, at: Vector3, color: Color3, material: Enum.Material): Part
 		local part = Instance.new("Part")
 		part.Shape = Enum.PartType.Ball
@@ -115,140 +135,76 @@ local function newSack(parent: Instance, sack: Sack): Folder
 	return folder
 end
 
-type Near = { Id: number, Far: number, Convoy: Convoy, Index: number, Body: number }
-
 local Wagons = {}
 
--- `bodyAt` and `colorOf` are the core's: where a body is drawn now, and the colour of a side.
-function Wagons.new(parent: Instance, bodyAt: (number) -> CFrame?, colorOf: (number) -> Color3)
+-- `bodyAt` is the core's: where a body is drawn now
+function Wagons.new(parent: Instance, field: Battlefield.Field, bodyAt: (number) -> CFrame?, color: Color3)
 	local drawer = {}
-	local convoys: { Convoy } = {}
-	local depots: { [number]: Side } = {}
+	local folder = Instance.new("Folder")
+	folder.Name = "Raid"
+	folder.Parent = parent
+	local road = Instance.new("Folder")
+	road.Name = "TheRoad"
+	road.Parent = folder
+	newRoad(road, field, Settings.Level() == "Low")
+	local rolling: { Rolling } = {}
 	local wagons: { [number]: Wagon } = {}
 	local sacks: { [number]: Folder } = {}
-	local wanted: { [number]: { Convoy: Convoy, Index: number, Body: number } } = {}
-
-	local function drop(id: number)
-		wagons[id].Folder:Destroy()
-		wagons[id] = nil
-	end
 
 	-- What the server says now
-	function drawer.Update(sides: { Side }, now: { Convoy }, lying: { Sack })
-		convoys = now
-		table.clear(depots)
-		for _, side in sides do
-			depots[side.Id] = side
-		end
+	function drawer.Update(now: { Rolling }, lying: { Sack })
+		rolling = now
 		local seen: { [number]: boolean } = {}
-		for index, sack in lying do
-			if index > LOOK.Sacks then
-				break
-			end
-			seen[sack.Id] = true
-			sacks[sack.Id] = sacks[sack.Id] or newSack(parent, sack)
-		end
-		for id, folder in sacks do
-			if not seen[id] then
-				folder:Destroy()
-				sacks[id] = nil
-			end
-		end
-		drawer.Pick()
-	end
-
-	-- Which wagons are near enough to be drawn
-	function drawer.Pick()
-		local camera = workspace.CurrentCamera
-		local eye = if camera then camera.CFrame.Position else Vector3.zero
-		local near: { Near } = {}
-		for _, convoy in convoys do
-			for index, wagon in convoy.Wagons do
-				local at = if wagon.Body then bodyAt(wagon.Body) else nil
-				if at and wagon.Body then
-					local far = (at.Position - eye).Magnitude
-					if far < LOOK.Within then
-						table.insert(
-							near,
-							{ Id = wagon.Id, Far = far, Convoy = convoy, Index = index, Body = wagon.Body }
-						)
-					end
-				end
-			end
-		end
-		table.sort(near, function(a: Near, b: Near): boolean
-			return a.Far < b.Far
-		end)
-		table.clear(wanted)
-		for index, one in near do
-			if index > LOOK.Wagons[Settings.Level()] then
-				break
-			end
-			wanted[one.Id] = { Convoy = one.Convoy, Index = one.Index, Body = one.Body }
+		for _, one in now do
+			seen[one.Id] = true
+			wagons[one.Id] = wagons[one.Id] or newWagon(folder, color)
 		end
 		for id in table.clone(wagons) do
-			if wanted[id] == nil then
-				drop(id)
+			if not seen[id] then
+				wagons[id].Folder:Destroy()
+				wagons[id] = nil
 			end
 		end
-		for id, one in wanted do
-			wagons[id] = wagons[id] or newWagon(parent, colorOf(one.Convoy.Side))
+		table.clear(seen)
+		for _, sack in lying do
+			seen[sack.Id] = true
+			sacks[sack.Id] = sacks[sack.Id] or newSack(folder, field, sack)
+		end
+		for id in table.clone(sacks) do
+			if not seen[id] then
+				sacks[id]:Destroy()
+				sacks[id] = nil
+			end
 		end
 	end
 
 	local parts: { BasePart } = {}
 	local frames: { CFrame } = {}
 
-	-- The way it looks: along its road, up and down with the ground
-	local function frameOf(convoy: Convoy, index: number, at: Vector3): CFrame
-		local depot = depots[convoy.Side]
-		local dx, dz = 0, -1
-		if depot then
-			local route = Caravans.Route(depot.X, depot.Z, convoy.Realm)
-			local studs = Caravans.StudsOf(convoy.Leg, convoy.Studs, index, route.Length)
-			local _, _, x, z = TradeRoute.At(route, studs)
-			local sign = if convoy.Leg == "Out" then -1 else 1
-			if x * x + z * z > 0.01 then
-				dx, dz = x * sign, z * sign
-			end
-		end
-		local ahead = Vector3.new(dx, 0, dz).Unit * HALF
-		local front, back = at + ahead, at - ahead
-		front = Vector3.new(front.X, (Land.TravelAt(front.X, front.Z)), front.Z)
-		back = Vector3.new(back.X, (Land.TravelAt(back.X, back.Z)), back.Z)
-		local middle = (front + back) / 2
-		return CFrame.lookAt(middle, middle + (front - back))
-	end
-
 	-- Every frame
-	function drawer.Step(dt: number)
+	function drawer.Step()
 		table.clear(parts)
 		table.clear(frames)
 		local clock = os.clock()
-		for id, wagon in wagons do
-			local one = wanted[id]
-			local body = if one then bodyAt(one.Body) else nil
-			if body == nil then
+		for index, one in rolling do
+			local wagon = wagons[one.Id]
+			local body = if one.Body then bodyAt(one.Body) else nil
+			if wagon == nil or body == nil then
 				continue
 			end
-			local at = body.Position
-			local goal = frameOf(one.Convoy, one.Index, at)
-			local before = wagon.Parts[1].Part.CFrame * wagon.Parts[1].Middle:Inverse()
-			-- Round a bend it turns, it does not snap
-			local frame = if wagon.At
-				then CFrame.new(goal.Position) * before.Rotation:Lerp(goal.Rotation, math.min(1, dt * 5))
-				else goal
-			local moved = if wagon.At then ((at - wagon.At) * Vector3.new(1, 0, 1)).Magnitude else 0
+			local at = Vector3.new(body.X, field.HeightAt(body.X, body.Z), body.Z)
+			local frame = CFrame.new(at) * SOUTH
+			local moved = if wagon.At then (at - wagon.At).Magnitude else 0
 			wagon.At = at
 			wagon.Rolled += moved
-			local isWalking = moved > 0.02
+			local isWalking = moved > 0.005
 			for _, part in wagon.Parts do
 				local place = frame * part.Offset
 				local walks = part.Piece.Walks
 				if part.Piece.Rolls then
 					place *= CFrame.Angles(-wagon.Rolled / WHEEL, 0, 0)
 				elseif walks and isWalking then
-					local step = clock * 7 + walks + one.Index
+					local step = clock * 5 + walks + index
 					place *= CFrame.new(0, math.abs(math.sin(step)) * 0.16, 0) * CFrame.Angles(
 						0,
 						0,
@@ -266,10 +222,16 @@ function Wagons.new(parent: Instance, bodyAt: (number) -> CFrame?, colorOf: (num
 
 	-- When the meshes come in or the picture quality changes: all of them anew
 	function drawer.Redraw()
-		for id in table.clone(wagons) do
-			drop(id)
+		road:ClearAllChildren()
+		newRoad(road, field, Settings.Level() == "Low")
+		for id, wagon in wagons do
+			wagon.Folder:Destroy()
+			wagons[id] = newWagon(folder, color)
 		end
-		drawer.Pick()
+	end
+
+	function drawer.Destroy()
+		folder:Destroy()
 	end
 
 	return drawer

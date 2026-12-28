@@ -56,13 +56,13 @@ return table.freeze({
 			Health = 700,
 			Supplies = 0,
 			Extra = 0,
-			Mind = table.freeze({
-				ThinkEvery = 3,
+			Mind = table.freeze({ ThinkEvery = 8, Dare = 1.6, Speed = 24, Rest = 0.35, Aim = 26, Pause = 10 }),
+			Captain = table.freeze({
+				ThinkEvery = 2,
 				Out = 4,
 				Wait = 3, -- the wagons don't wait
 				Dare = 0.7,
 				Speed = 24,
-				Rest = 0.3,
 				Aim = 24,
 				Pause = 8,
 				Forms = true,
@@ -91,6 +91,7 @@ return table.freeze({
 
 	-- What one sees on the field
 	Look = table.freeze({
+		Road = table.freeze({ Wide = 26, Rut = 3, Out = 330, Step = 30 }), -- Out: studs from the middle to its ends
 		Scale = 2.8, -- of the town's trade wagons, to stand beside the war's soldiers
 		Sack = 1.8,
 		SignWithin = 700, -- the word over a sack
