@@ -641,7 +641,7 @@ local function drawMap()
 			X = squad.X,
 			Z = squad.Z,
 			Color = field.ColorOf(squad.Side),
-			Look = "Squad",
+			Look = "Squad" :: "Squad" | "Body" | "Mine",
 			Chosen = chosen[id],
 		})
 		if squad.Side == player.UserId and squad.ToX and squad.ToZ and squad.Moving then
@@ -660,7 +660,7 @@ local function drawMap()
 			X = body.X,
 			Z = body.Z,
 			Color = field.ColorOf(body.Side),
-			Look = if body.Side == player.UserId then "Mine" else "Body",
+			Look = (if body.Side == player.UserId then "Mine" else "Body") :: "Squad" | "Body" | "Mine",
 			Chosen = body.Side == player.UserId,
 		})
 	end

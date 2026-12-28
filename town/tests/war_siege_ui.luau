@@ -244,9 +244,7 @@ local function page(name: string)
 				local wide = math.min(a.X + a.W, b.X + b.W) - math.max(a.X, b.X)
 				local tall = math.min(a.Y + a.H, b.Y + b.H) - math.max(a.Y, b.Y)
 				local message = a.Thing.Name == "Message" or b.Thing.Name == "Message"
-				-- WarLayout puts a mode's third key under Leave there; to be taken out with its fix
-				local known = screen[1] == "small-phone-sideways" and a.Thing.Name == "Leave"
-				if wide > 0.5 and tall > 0.5 and not message and not known then
+				if wide > 0.5 and tall > 0.5 and not message then
 					table.insert(problems, `{where}: {a.Thing.Name} covers {b.Thing.Name}`)
 				end
 			end

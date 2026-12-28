@@ -39,11 +39,19 @@ function WarMap.new(root: Frame, actions: Actions)
 		Visible = false,
 		Parent = root,
 	})
-	shade.Activated:Connect(function()
-		actions.Close()
-	end)
 	Kit.Dim(shade, 0.45)
 	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
+	shade.Activated:Connect(function(input: InputObject)
+		-- A click between two rows reaches the shade as well: only one beside the panel closes it
+		if input then
+			local at = Vector2.new(input.Position.X, input.Position.Y) - panel.AbsolutePosition
+			local size = panel.AbsoluteSize
+			if at.X >= 0 and at.Y >= 0 and at.X <= size.X and at.Y <= size.Y then
+				return
+			end
+		end
+		actions.Close()
+	end)
 	local title = Kit.Label({ Name = "Title", Heading = "Title", Text = "Map", TextSize = 24, Parent = panel })
 	local close =
 		Kit.Key({ Name = "Close", Icon = "Close", IconSize = 18, Color = Theme.Stone, Parent = panel }, actions.Close)
