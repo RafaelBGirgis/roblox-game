@@ -802,6 +802,7 @@ function TownService:GiveSpoils(player: Player, spoils: Goods): Goods
 	for good, amount in won do
 		fight.Spoils[good] = (fight.Spoils[good] or 0) + amount
 	end
+	state.Totals.Fights = (state.Totals.Fights or 0) + 1 -- whoever gets spoils has fought a whole round
 	return KingdomSim.Deposit(state, won)
 end
 

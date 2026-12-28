@@ -216,7 +216,7 @@ return table.freeze({
 	Experience = table.freeze({ Health = 0.1, Boss = 1.5, Vein = 1.5 }),
 
 	Hurt = table.freeze({
-		RestSeconds = 600,
+		RestSeconds = 300, -- a small town has nobody else to send
 		HappyMood = 0.7, -- a town happier than this
 		HappyShare = 0.6, -- needs only this share of the time
 	}),

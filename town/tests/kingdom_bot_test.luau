@@ -5,6 +5,8 @@
 return function(h)
 	local play = require("./kingdom_bot")(h)
 	local test, check = h.test, h.check
+	local KingdomRequestConfig = h.load("Config/KingdomRequestConfig")
+	local KingdomSim = h.load("Sim/KingdomSim")
 
 	local function report(name, log)
 		local r = log.Ranks
@@ -57,7 +59,16 @@ return function(h)
 		check(r.Courtiers and r.Courtiers >= 75 and r.Courtiers <= 180, `Courtiers at {r.Courtiers}`)
 		check(log.Low > 0.4, `mood fell to {log.Low}`)
 		check((log.Lost or 0) <= 3, `{log.Lost} rooms were never dug`)
-		check(log.State.Coins < 12000, `{log.State.Coins} coins with nothing to spend them on`)
+		-- Unless they save up for the Keep's next floor, which they are asked for
+		local request, savings = log.State.Request, 12000
+		if request and string.match(KingdomRequestConfig[request.Kind].Goal, "^Keep") then
+			for _, building in log.State.Buildings do
+				if building.Kind == "Keep" then
+					savings = math.max(savings, select(2, KingdomSim.RiseCost(log.State, building.Id)))
+				end
+			end
+		end
+		check(log.State.Coins < savings, `{log.State.Coins} coins with nothing to spend them on`)
 		check(log.State.MostPeople >= 500, `{log.State.MostPeople} people after three hours`)
 		check(log.State.Totals.Dug >= 400, `{log.State.Totals.Dug} cells dug`)
 	end)

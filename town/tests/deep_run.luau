@@ -520,6 +520,9 @@ DeepService:Init(services)
 DeepService:Start()
 DeepController:Init({
 	TownStore = {
+		Mine = function()
+			return town
+		end,
 		MyHost = function()
 			return body and body.Model
 		end,
@@ -718,6 +721,7 @@ goTo(CAMP.Lift.X, CAMP.Lift.Z + 8, 6, 6)
 check(screen.Near == "Lift", "the lift can be used")
 actions.Use("Lift")
 check(isOpen and screen.Lift.Deepest == 1, "it shows how far one may go")
+check(screen.Lift.Risk[3] == "Too weak.", "and that a new hero is too weak for level 3")
 wait(2)
 for _, bad in { 2, 5, 6, -1, 1.5, "1", 0 / 0 } do
 	toServer.DeepEnter(player, bad)

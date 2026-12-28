@@ -53,8 +53,8 @@ local CRUMB = 0.05 -- pieces of stone thinner than this are not worth a part
 local PILE = { 0.92, 0.7, 0.36 } -- where the blocks begin that stand for a cut cylinder, in radii from its middle
 local TOUCH = 1e-6 -- body units over the ground at which a ray has met it: one aimed at a brow only touches it
 local WIDE_LOOK = 16 -- how many places it tries for that
-local ROCK_WAY = 3 -- FindRoom in a cavern: a cell of rock on the way to a door counts as so many cells of new road
-local ROCK_ROOM = 2 -- and a cell of rock under the building itself as so many
+local ROCK_WAY = 4 -- FindRoom in a cavern: a cell of rock on the way to a door counts as so many cells of new road
+local ROCK_ROOM = 4 -- and a cell of rock under the building itself as so many
 local CAVERN_LOOK = 40 -- how many places it tries in a cavern for one that shuts nothing off
 
 -- The shape of every grid ----------------------------------------------------------------------------------------

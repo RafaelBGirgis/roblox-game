@@ -12,6 +12,7 @@ local BoardingSim = require(Shared.Sim.BoardingSim)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
+local Parties = require(Shared.Sim.Parties)
 local Remotes = require(Shared.Remotes)
 local Validate = require(Shared.Util.Validate)
 
@@ -194,9 +195,9 @@ function BoardingService:Join(golem: Golem)
 	end
 	golems[state.TownId] = golem
 	thinkAt[state.TownId] = nil
-	-- Army is part of a player's town; stone giants get one that fits theirs
+	-- Army is part of a player's town, without those who are in the mine or resting; stone giants get one that fits theirs
 	local army = if golem.Player
-		then BoardingSim.CleanArmy((state :: any).Army)
+		then BoardingSim.CleanArmy(Parties.ArmyAtHome(state))
 		else BoardingSim.RivalArmy(#state.Buildings, if players > 0 then soldiers / players else nil)
 	BoardingSim.Join(battle, state, army)
 end

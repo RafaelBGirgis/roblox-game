@@ -1,0 +1,452 @@
+-- Plays the war's screen without Roblox: the real controller, screen, map and sheets against a pretend server and picture, on
+-- phones, tablets and monitors. Checks that every key can be hit, nothing covers anything else and taps become the right orders.
+--   lune run tests/war_ui.luau            # the checks
+--   lune run tests/war_ui.luau /tmp/war   # and every page as JSON for tests/preview/ui.mjs
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local Fake = require("./ui_fake")
+
+local out = process.args[1]
+local check, node, load = Fake.check, Fake.node, Fake.load
+local Enum, Vector3, Vector2, CFrame = roblox.Enum, roblox.Vector3, roblox.Vector2, roblox.CFrame
+local ME, FOE = Fake.Me, -300
+local W, H = 375, 650
+
+local step
+local listeners, calls, brokenCamera = {}, {}, nil
+local inputBegan, tapped = Fake.signal(), Fake.signal()
+local services = Fake.services
+services.CollectionService = {
+	GetTagged = function()
+		return {}
+	end,
+}
+services.RunService = {
+	RenderStepped = {
+		Connect = function(_, fn)
+			step = fn
+		end,
+	},
+	BindToRenderStep = function(_, _, _, fn)
+		brokenCamera = fn
+	end,
+	UnbindFromRenderStep = function()
+		brokenCamera = nil
+	end,
+}
+services.UserInputService.InputBegan = inputBegan
+services.UserInputService.TouchTapInWorld = tapped
+for _, name in { "InputEnded", "InputChanged", "WindowFocusReleased", "TouchEnded" } do
+	services.UserInputService[name] = Fake.signal()
+end
+services.UserInputService.GetMouseLocation = function()
+	return Vector2.new(400, 300)
+end
+services.GuiService.GetGuiInset = function()
+	return Vector2.new(0, 0)
+end
+-- A camera that looks straight down on (0, 0) from 1,000 studs: one pixel is one stud
+local viewport = Vector2.new(800, 600)
+local camera = {
+	ViewportSize = viewport,
+	FieldOfView = 2 * math.deg(math.atan(0.3)),
+	CFrame = { LookVector = Vector3.new(0, -0.6, -0.8), Position = Vector3.new(0, 1000, 0) },
+	WorldToViewportPoint = function(_, at)
+		return Vector3.new(400 + at.X, 300 + at.Z, 1000), true
+	end,
+	ViewportPointToRay = function(_, x, y)
+		return { Origin = Vector3.new(x - 400, 1000, y - 300), Direction = Vector3.new(0, -1, 0) }
+	end,
+}
+local world = {
+	_children = {},
+	CurrentCamera = camera,
+	GetAttribute = function(_, name)
+		return name == "OpenAllPlaces"
+	end,
+	Raycast = function(_, origin)
+		return { Position = Vector3.new(origin.X, 0, origin.Z) }
+	end,
+}
+Fake.World(world)
+Fake.replaced["src/shared/Remotes.luau"] = {
+	OnClientEvent = function(name, fn)
+		listeners[name] = fn
+	end,
+	FireServer = function(...)
+		table.insert(calls, { ... })
+	end,
+}
+local field = { Marks = 0, Chosen = {}, Gone = false }
+Fake.replaced["src/client/War/WarField.luau"] = {
+	new = function()
+		local view
+		return {
+			Start = function(new)
+				view = new
+			end,
+			ColorOf = function(side)
+				return if side == ME
+					then roblox.Color3.fromRGB(80, 160, 90)
+					elseif side == FOE then roblox.Color3.fromRGB(180, 60, 60)
+					else roblox.Color3.fromRGB(150, 150, 150)
+			end,
+			MenAt = function()
+				return {}
+			end,
+			SquadAt = function(id)
+				local squad = view.Squads[id]
+				return squad and Vector3.new(squad.X, 0, squad.Z)
+			end,
+			BodyAt = function(id)
+				local body = view.Bodies[id]
+				return body and CFrame.new(body.X, 0, body.Z)
+			end,
+			Mark = function()
+				field.Marks += 1
+			end,
+			Event = function() end,
+			Update = function() end,
+			SetChosen = function(list)
+				field.Chosen = list
+			end,
+			Step = function() end,
+			Rebuild = function() end,
+			Destroy = function()
+				field.Gone = true
+			end,
+		}
+	end,
+}
+Fake.replaced["src/client/Modes/Kingdoms.luau"] = {
+	Start = function(kit)
+		kit.Goal("Hold four kingdoms, or take your rival's gemstone.", 0.5)
+		kit.Clock(1200)
+		check(kit.Free().W >= 172 and kit.Free().H >= 176, "too little room for the mode")
+	end,
+	Told = function()
+		error("a mode that breaks")
+	end,
+}
+
+local away, entered = false, false
+local Controller = load(node("src/client/Controllers/ModeController"))
+Controller:Init({
+	TownStore = {
+		Mine = function()
+			return { MostPeople = 500 }
+		end,
+		BodyOf = function() end,
+	},
+	CameraController = {
+		SetAway = function(on)
+			away = on
+		end,
+		Shake = function() end,
+	},
+	BattleController = {
+		Enter = function()
+			entered = true
+		end,
+	},
+})
+local relayouts = Fake.Relayouts
+local function layout(w, h)
+	W, H = w, h
+	for _, fn in relayouts do
+		fn(w, h, Fake.Input)
+	end
+end
+layout(W, H)
+Controller:Start()
+
+local function tap(name: string)
+	local item = Fake.find(name, W, H)
+	check(item, `no key {name}`)
+	item.Thing.Activated:Fire()
+end
+local function last()
+	return calls[#calls]
+end
+local function key(code)
+	inputBegan:Fire({ KeyCode = code, UserInputType = Enum.UserInputType.Keyboard }, false)
+end
+local function click(x, z)
+	tapped:Fire(Vector2.new(400 + x, 300 + z), false)
+end
+
+-- The sheet with the modes
+check(Controller.OpenSheet(), "no sheet")
+check(Controller.IsSheetOpen(), "the sheet is not open")
+tap("GoBattle")
+check(entered and not Controller.IsSheetOpen(), "no way to Battle Isle")
+Controller.OpenSheet()
+tap("GoKingdoms")
+check(last()[1] == "ModeGo" and last()[2] == "Kingdoms", "the war did not start")
+check(not Controller.IsOn(), "on before the server said so")
+listeners.ModeState({ Id = "Kingdoms", In = true, Names = { "Me" }, Open = true })
+check(Controller.IsOn(), "not on")
+
+local KingdomsConfig = load(node("src/shared/Config/Modes/Kingdoms"))
+local function squad(id, side, kind, x, z, men, extra)
+	local new = {
+		Id = id,
+		Side = side,
+		Kind = kind,
+		Men = men,
+		Most = 10,
+		X = x,
+		Z = z,
+		Turn = 0,
+		Do = "Defend",
+		Fighting = false,
+		Moving = false,
+	}
+	for name, value in extra or {} do
+		new[name] = value
+	end
+	return new
+end
+local function body(id, side, x, z)
+	return {
+		Id = id,
+		Side = side,
+		Kind = "Golem",
+		Name = if side == ME then "Me" else "Warlord",
+		Radius = 20,
+		Health = 700,
+		Most = 1000,
+		X = x,
+		Z = z,
+		Down = false,
+		Safe = false,
+	}
+end
+local function state(squads: number)
+	local list = {
+		squad(100, FOE, "Spears", 150, 0, 8),
+	}
+	for index = 1, squads do
+		table.insert(
+			list,
+			squad(index, ME, if index % 2 == 0 then "Archers" else "Spears", -150 + index * 12, 200, index % 10 + 1, {
+				Moving = true,
+				ToX = 0,
+				ToZ = 100,
+				Fighting = index == 3,
+			})
+		)
+	end
+	local places = {}
+	local index = 0
+	for id in KingdomsConfig.Realms or KingdomsConfig.Places or {} do
+		index += 1
+		table.insert(places, {
+			Id = id,
+			Name = id,
+			X = -300 + index * 80,
+			Z = -200,
+			Radius = 30,
+			Owner = if index == 1 then ME else 0,
+			Income = 10,
+			Share = if index == 2 then 0.4 else 0,
+		})
+	end
+	return {
+		Clock = 10,
+		Sides = {
+			{ Id = ME, Name = "Me", Team = 1, Color = "Mine", Supplies = 250, PerMinute = 60 },
+			{ Id = FOE, Name = "Warlord", Team = 2, Color = "Foe", PerMinute = 0 },
+			{ Id = 0, Name = "Nobody", Team = 0, Color = "None", PerMinute = 0 },
+		},
+		Squads = list,
+		Bodies = { body(1, ME, 0, 220), body(2, FOE, 250, 120) },
+		Places = places,
+	}
+end
+local war = state(3)
+check(#war.Places == 7, `{#war.Places} kingdoms`)
+listeners.WarState(war, 10, {})
+step(0.1)
+
+-- Orders on the ground
+click(0, 60)
+check(last()[1] == "WarOrder" and last()[2] == "Move" and #last()[3] == 3, "a tap on the ground moves everybody")
+check(math.abs(last()[4]) < 1 and math.abs(last()[5] - 60) < 1, "to the wrong place")
+click(150, 0)
+check(last()[2] == "Attack" and last()[6] == "Squad" and last()[7] == 100, "a tap on an enemy attacks")
+click(250, 120)
+check(last()[2] == "Attack" and last()[6] == "Body" and last()[7] == 2, "a tap on the enemy's golem attacks")
+click(war.Places[3].X, -200)
+check(last()[2] == "Capture" and last()[7] == war.Places[3].Id, "a tap in a ring captures")
+click(war.Places[1].X, -200)
+check(last()[2] == "Defend" and last()[7] == war.Places[1].Id, "our own ring is defended")
+tap("Squad2")
+click(0, 60)
+check(#last()[3] == 1 and last()[3][1] == 2, "only the chosen squad")
+key(Enum.KeyCode.Three)
+click(0, 60)
+check(#last()[3] == 2, "a second squad joins it")
+tap("Follow")
+check(last()[2] == "Defend" and last()[6] == "Body" and last()[7] == 1, "with me")
+tap("Hold")
+check(last()[2] == "Defend" and #last()[3] == 1 and last()[4] ~= nil, "hold where they stand")
+tap("All")
+tap("All")
+local count = #calls
+click(0, 60)
+check(#calls == count, "nobody was chosen")
+tap("All")
+
+-- The golem
+key(Enum.KeyCode.Q)
+check(last()[1] == "WarMove" and last()[2] == "Stomp", "no stomp")
+count = #calls
+key(Enum.KeyCode.Q)
+check(#calls == count, "stomped without a pause")
+key(Enum.KeyCode.E)
+check(last()[2] == "Throw" and last()[3] ~= nil, "no throw")
+
+-- Calling, the map, a line of the server and a mode that breaks
+tap("Call")
+check(Fake.find("GoSpears", W, H), "no spears to call")
+tap("GoSpears")
+check(last()[1] == "WarRecruit" and last()[2] == "Spears", "did not call")
+tap("Map")
+check(Fake.find("MapFollow", W, H), "no map")
+tap("MapFollow")
+check(last()[2] == "Defend" and last()[6] == "Body", "with me, from the map")
+count = #calls
+click(0, 60)
+check(#calls == count, "a tap through the map")
+do
+	local MapLayout = load(node("src/client/Ui/MapLayout"))
+	local map = Fake.find("Map", W, H)
+	for _, item in Fake.shown(W, H) do
+		if item.Thing.Name == "Map" and item.Thing.ClipsDescendants then
+			map = item
+		end
+	end
+	map.Thing.AbsoluteSize = Vector2.new(map.W, map.H)
+	map.Thing.AbsolutePosition = Vector2.new(map.X, map.Y)
+	local fx, fy = MapLayout.At(war.Places[3].X, war.Places[3].Z)
+	map.Thing.Activated:Fire({ Position = Vector3.new(map.X + fx * map.W, map.Y + fy * map.H, 0) })
+	check(last()[1] == "WarOrder" and last()[4] ~= nil, "a tap on the map is no order")
+end
+inputBegan:Fire({ KeyCode = Enum.KeyCode.ButtonB }, true)
+check(not Fake.find("MapFollow", W, H), "B closes the map")
+listeners.WarSay("Not enough supplies.", "Bad")
+listeners.ModeTold({})
+check(Controller.IsOn(), "a broken mode ends the war")
+
+-- Every page on every screen
+local function rects()
+	local list = {}
+	for _, item in Fake.shown(W, H) do
+		if #item.Under >= 1 and not item.Clip then
+			table.insert(list, item)
+		end
+	end
+	return list
+end
+local HUD = { "Supplies", "Goal", "Leave", "Follow", "Hold", "Call", "Map", "Squads", "Stomp", "Volley", "Message" }
+local function hud(where: string, touch: boolean)
+	local list, seen = {}, {}
+	for _, item in rects() do
+		local above = item.Under[#item.Under]
+		if above.Name == "War" and (table.find(HUD, item.Thing.Name) or string.match(item.Thing.Name, "^Mode")) then
+			table.insert(list, item)
+			seen[item.Thing.Name] = true
+			check(
+				item.X >= -0.6 and item.Y >= -0.6 and item.X + item.W <= W + 0.6 and item.Y + item.H <= H + 0.6,
+				`{where}: {item.Thing.Name} leaves the screen`
+			)
+			if item.Thing.ClassName == "TextButton" then
+				check(item.W >= 43.9 and item.H >= 43.9, `{where}: {item.Thing.Name} is only {item.W} x {item.H}`)
+			end
+		end
+	end
+	for _, name in HUD do
+		if name ~= "Message" then
+			check(seen[name], `{where}: no {name}`)
+		end
+	end
+	local Layouts = load(node("src/client/War/WarLayout"))
+	local War = Layouts.War(W, H, touch)
+	table.insert(
+		list,
+		{ Thing = { Name = "the mode's room" }, X = War.Free.X, Y = War.Free.Y, W = War.Free.W, H = War.Free.H }
+	)
+	local jump = load(node("src/client/Ui/Layout")).Hud(W, H, touch).Jump
+	if jump then
+		table.insert(list, { Thing = { Name = "the jump button" }, X = jump.X, Y = jump.Y, W = jump.W, H = jump.H })
+	end
+	for i, a in list do
+		for j = i + 1, #list do
+			local b = list[j]
+			local x = math.min(a.X + a.W, b.X + b.W) - math.max(a.X, b.X)
+			local y = math.min(a.Y + a.H, b.Y + b.H) - math.max(a.Y, b.Y)
+			local instead = a.Thing.Name == "Goal" and b.Thing.Name == "Message" and x == a.W and y == a.H
+			check(x <= 0.5 or y <= 0.5 or instead, `{where}: {a.Thing.Name} covers {b.Thing.Name} by {x} x {y}`)
+		end
+	end
+end
+listeners.WarState(state(8), 11, {})
+local problems = {}
+-- The sheets lie over the war's screen
+local function sheet(where: string)
+	local under, own = Fake.root:FindFirstChild("War"), Fake.root:FindFirstChild("Mode")
+	local was = under.Visible
+	under.Visible, own.Visible = false, false
+	local ok, problem = pcall(Fake.inspect, where, W, H)
+	under.Visible, own.Visible = was, true
+	check(ok, tostring(problem))
+end
+local function page(name: string, look: (string) -> ())
+	for _, screen in Fake.Screens do
+		Fake.Input = if string.find(screen[1], "monitor") or string.find(screen[1], "window") then "Keys" else "Touch"
+		layout(screen[2], screen[3])
+		step(0.3)
+		local ok, problem = pcall(look, `{name} on {screen[1]}`)
+		if not ok then
+			table.insert(problems, tostring(problem))
+		end
+		if out then
+			Fake.capture(`{name}-{screen[1]}`, W, H)
+		end
+	end
+end
+page("war", function(where)
+	listeners.WarSay("Hoarhold is under attack! Send somebody there.", "Bad")
+	hud(where, Fake.Input == "Touch")
+end)
+tap("Map")
+page("map", sheet)
+inputBegan:Fire({ KeyCode = Enum.KeyCode.ButtonB }, true)
+tap("Call")
+page("calls", sheet)
+
+-- It ends
+listeners.ModeState({ In = false, Names = {}, Open = false })
+check(not Controller.IsOn() and field.Gone, "the war goes on")
+listeners.WarResult({
+	Id = "Kingdoms",
+	Won = true,
+	Title = "Victory!",
+	Text = "Four kingdoms fly your banner, and the warlord has gone home to think about it.",
+	Coins = 400,
+})
+page("result", sheet)
+tap("Again")
+check(last()[1] == "ModeGo" and last()[2] == "Kingdoms", "not once more")
+Controller.OpenSheet()
+page("modes", sheet)
+check(not away and brokenCamera == nil, "the camera was not given back")
+if out then
+	fs.writeDir(out)
+	fs.writeFile(`{out}/screens.json`, serde.encode("json", Fake.Pages))
+end
+check(#problems == 0, "\n" .. table.concat(problems, "\n"))
+print(`war screen: all checks passed on {#Fake.Screens} screens`)

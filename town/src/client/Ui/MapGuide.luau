@@ -212,7 +212,8 @@ function MapGuide.Pieces(region: string, state: any, seen: Deeds, now: number, m
 
 	local first: { string } = {}
 	local step = Unlocks.OfRegion(region)
-	if step and type(state) == "table" and not Unlocks.IsOpen(state, step.Id) then
+	local shut = step ~= nil and type(state) == "table" and not Unlocks.IsOpen(state, step.Id)
+	if step and shut then
 		table.insert(first, `Under the mist until {step.People} people live on you.`)
 	end
 	if MapGuide.HasStar(state, region) then
@@ -251,7 +252,10 @@ function MapGuide.Pieces(region: string, state: any, seen: Deeds, now: number, m
 	end
 
 	for _, deed in MapGuide.DeedsOf(region) do
-		table.insert(pieces, `Deed, {deed.Name}: {MapGuide.DeedText(deed, seen, now, moment)}`)
+		table.insert(
+			pieces,
+			`Deed, {deed.Name}: {if shut then deed.Hint else MapGuide.DeedText(deed, seen, now, moment)}`
+		)
 	end
 
 	if hamlet and stage < HamletRules.TopStage then
