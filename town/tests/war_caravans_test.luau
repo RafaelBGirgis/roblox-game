@@ -1,324 +1,255 @@
 --!nonstrict
--- The caravan war (CARAVANS.md): convoys, being stopped and broken, sacks, the golem beside its wagons, the end, and whole wars
--- between the computer's captain and a pretend player. The fighting here is a simple stand-in for WarSim's.
+-- The caravan war (CARAVANS.md): convoys and golems on the war map, being caught, the raid on its field, and whole wars between the
+-- computer's captain and a pretend player. How a raid ends is a simple stand-in here for WarSim's fighting.
 return function(h)
 	local test, check, expect = h.test, h.check, h.expect
 	local Config = h.load("Config/Modes/Caravans")
 	local Caravans = h.load("Sim/War/Caravans")
+	local Raid = h.load("Sim/War/CaravansRaid")
+	local ANN, TOLL = 7, -5
 
 	local STEP = 0.2
-	local function war()
+	local function war(isFoePlayer)
 		local state = Caravans.New()
-		Caravans.Join(state, 1, "Ann", 0, 0, Config.Markets)
-		Caravans.Join(state, 2, "Bob", -300, 40, Config.Markets)
+		Caravans.Join(state, ANN, "Ann", 1, true)
+		Caravans.Join(state, TOLL, "Toll", 2, isFoePlayer == true)
 		return state
 	end
-	local function run(state, seconds, units)
+	local function run(state, seconds)
 		local all = {}
 		for _ = 1, math.ceil(seconds / STEP) do
-			local events = Caravans.Step(state, units or {}, STEP)
-			table.move(events, 1, #events, #all + 1, all)
+			for _, event in Caravans.Step(state, STEP) do
+				table.insert(all, event)
+				if event.Kind == "Caught" then
+					return all, event
+				end
+			end
 		end
-		return all
+		return all, nil
 	end
-	local function count(events, kind)
-		local number = 0
+	local function has(events, kind)
 		for _, event in events do
-			number += if event.Kind == kind then 1 else 0
+			if event.Kind == kind then
+				return event
+			end
 		end
-		return number
+		return nil
 	end
-	local function unit(side, x, z, golem)
-		return { Id = side, Side = side, X = x, Z = z, Golem = golem }
-	end
-	local function send(state, side, realm)
-		local convoy, why = Caravans.Send(state, side, realm or "Harrowmead")
+	local function send(state, team, realm)
+		local convoy, why = Caravans.Send(state, team, realm)
 		check(convoy ~= nil, why)
 		return convoy
 	end
 
 	test("a convoy that nobody stops brings its gold home when it said it would", function()
-		for _, realm in Config.Markets do
-			local state = war()
-			local side = Caravans.Side(state, 1)
-			send(state, 1, realm)
-			local seconds = Caravans.Seconds(side, realm)
-			run(state, seconds - 2)
-			expect(side.Gold).toBe(0)
-			local events = run(state, 4)
-			expect(count(events, "Home")).toBe(1)
-			expect(side.Gold).toBe(Caravans.Worth(side, realm) * Config.Wagons)
-			expect(#state.Convoys).toBe(0)
+		for id = 1, 2 do
+			for _, realm in Config.Depots[id].Markets do
+				local state = war()
+				local team = state.Teams[id]
+				send(state, id, realm)
+				-- Away from the road, so that nobody hurries it
+				for _, band in state.Bands do
+					band.X, band.Z = 5000, 5000
+					band.Goal.X, band.Goal.Z = 5000, 5000
+					band.LookAt = math.huge
+				end
+				local seconds = Caravans.Seconds(team, realm)
+				run(state, seconds - 1.5)
+				expect(team.Gold).toBe(0)
+				check(has(run(state, 3), "Home"), `{realm}: not home`)
+				expect(team.Gold).toBe(Caravans.Worth(team, realm) * Config.Wagons)
+			end
 		end
 	end)
 
-	test("a convoy waits behind a stopped one of its own side", function()
+	test("two convoys at once, only to one's own markets, with a pause between", function()
 		local state = war()
-		local first = send(state, 1)
-		run(state, Config.LoadSeconds + 0.5)
-		local second = send(state, 1)
-		local x, z = Caravans.PlaceOf(state, first, 1)
-		run(state, 20, { unit(2, x, z) })
-		local length = Config.Wagons * Config.Gap
-		check(second.Studs - first.Studs >= length - 0.01, `{second.Studs - first.Studs} studs between them`)
-		check(second.Studs - first.Studs <= length + Config.Pace, "it stopped long before")
-		run(state, 6)
-		check(second.Studs - first.Studs >= length - 0.01, "it ran into the first one on the way")
+		send(state, 1, "Harrowmead")
+		expect((Caravans.Send(state, 1, "Harrowmead"))).toBe(nil)
+		run(state, Config.LoadSeconds + 0.4)
+		expect((Caravans.Send(state, 1, "Nowhere"))).toBe(nil)
+		send(state, 1, "Thornhallow")
+		run(state, Config.LoadSeconds + 0.4)
+		expect((Caravans.Send(state, 1, "Harrowmead"))).toBe(nil)
 	end)
 
-	test("the long way pays more a second, but not much more", function()
-		local side = Caravans.Side(war(), 1)
-		local last = 0
-		for _, realm in Config.Markets do
-			local rate = Caravans.Worth(side, realm) * Config.Wagons / Caravans.Seconds(side, realm)
-			check(rate > last and rate < 2, `{realm}: {rate} gold a second`)
-			last = rate
-		end
+	test("a golem goes where it is told, along the roads", function()
+		local state = war()
+		local band = Caravans.Band(state, ANN)
+		Caravans.Order(state, ANN, nil, -300, 140)
+		run(state, 12)
+		check(math.abs(band.X + 300) < 5 and math.abs(band.Z - 140) < 5, `{band.X}, {band.Z}`)
 	end)
 
-	test("only so many convoys, one after the other, and only to known markets", function()
+	test("a player who goes after a convoy catches it, and the map waits", function()
 		local state = war()
-		send(state, 1)
-		check(Caravans.Send(state, 1, "Harrowmead") == nil, "no time to load")
-		run(state, Config.LoadSeconds + 1)
-		send(state, 1)
-		run(state, Config.LoadSeconds + 1)
-		check(Caravans.Send(state, 1, "Harrowmead") == nil, "too many")
-		check(Caravans.Send(state, 2, "Rustgate") == nil, "no market of this war")
-		check(Caravans.Send(state, 9, "Harrowmead") == nil, "a stranger")
-	end)
-
-	test("a foe beside the wagons stops them until it is gone; a friend does not", function()
-		local state = war()
-		local convoy = send(state, 1)
-		run(state, 5)
-		local x, z = Caravans.PlaceOf(state, convoy, 1)
+		local convoy = send(state, 2, "Harrowmead")
+		Caravans.Order(state, ANN, convoy.Id, 0, 0)
+		local _, caught = run(state, 40)
+		check(caught, "never caught")
+		expect(caught.Convoy).toBe(convoy.Id)
+		check(table.find(caught.Attackers, ANN), "without the raider")
 		local studs = convoy.Studs
-		local events = run(state, 4, { unit(2, x, z) })
-		expect(count(events, "Held")).toBe(1)
-		expect(convoy.Studs).toBe(studs)
-		run(state, 4)
-		check(convoy.Studs < studs, "it stands there for ever")
-		x, z = Caravans.PlaceOf(state, convoy, 1)
-		studs = convoy.Studs
-		events = run(state, 1, { unit(1, x, z) })
-		expect(count(events, "Held")).toBe(0)
-		check(convoy.Studs < studs, "stopped by a friend")
+		Caravans.Settle(state, convoy.Id, 1, {
+			Broken = { convoy.Wagons[1].Id },
+			Taken = 40,
+			Saved = 0,
+			Troops = { [ANN] = { Spears = 1 } },
+		})
+		expect(#convoy.Wagons).toBe(2)
+		expect(state.Teams[1].Raided).toBe(40)
+		expect(Caravans.CountTroops(Caravans.Band(state, ANN).Troops)).toBe(1)
+		local _, again = run(state, 3)
+		expect(again).toBe(nil)
+		check(convoy.Studs ~= studs, "the wagons don't roll on")
+		run(state, Config.Muster * 2 + 1)
+		expect(Caravans.CountTroops(Caravans.Band(state, ANN).Troops)).toBe(3)
+	end)
+
+	test("a raid far from every player gives time to come; who comes fights, who doesn't loses one wagon", function()
+		for _, comes in { false, true } do
+			local state = war()
+			local convoy = send(state, 1, "Thornhallow")
+			run(state, 20)
+			local x, z = Caravans.PlaceOf(state, convoy)
+			local toll, ann = Caravans.Band(state, TOLL), Caravans.Band(state, ANN)
+			toll.X, toll.Z = x, z
+			Caravans.Order(state, TOLL, convoy.Id, x, z)
+			ann.X, ann.Z = x + 350, z
+			ann.Goal = { Do = "Go", X = x + 350, Z = z }
+			check(has(run(state, 1), "Raided"), "nobody was told")
+			if comes then
+				Caravans.Order(state, ANN, convoy.Id, x, z)
+			end
+			local events, caught = run(state, Config.RaidSeconds + 1)
+			if comes then
+				check(caught and table.find(caught.Defenders, ANN), "came too late")
+			else
+				check(has(events, "Robbed"), "nothing happened")
+				expect(#convoy.Wagons).toBe(Config.Wagons - 1)
+				check(state.Teams[2].Raided > 0, "for nothing")
+			end
+		end
+	end)
+
+	test("who leaves is off the map, and the wagons stay", function()
+		local state = war()
+		send(state, 1, "Harrowmead")
+		Caravans.Leave(state, ANN)
+		expect(Caravans.CountPlayers(state, 1)).toBe(0)
+		check(has(run(state, 60), "Home"), "no wagons")
+	end)
+
+	-- The raid
+	local function raid()
+		return Raid.New(2, 1, { { Id = 1, Gold = 30 }, { Id = 2, Gold = 30 }, { Id = 3, Gold = 30 } })
+	end
+	local function fight(state, seconds, units, isBeaten)
+		local all = {}
+		for _ = 1, math.ceil(seconds / STEP) do
+			for _, event in Raid.Step(state, units or {}, isBeaten == true, STEP) do
+				table.insert(all, event)
+			end
+		end
+		return all
+	end
+	local FAR = { { Team = 1, X = 150, Z = 0 } }
+
+	test("wagons that nobody stops get through, all of them, before the time is over", function()
+		local state = raid()
+		fight(state, Config.Raid.Seconds - 1, FAR)
+		check(state.Over and #state.Broken == 0 and #state.Wagons == 0, `{#state.Wagons} are left`)
+	end)
+
+	test("a foe beside the first wagon stops the row, and they don't roll into each other", function()
+		local state = raid()
+		local events = fight(state, 30, { { Team = 1, X = 10, Z = Config.Raid.First } })
+		check(has(events, "Held"), "not stopped")
+		check(state.Wagons[1].Z < Config.Raid.First + 1, "the first rolls on")
+		for index = 2, 3 do
+			check(state.Wagons[index - 1].Z - state.Wagons[index].Z >= Config.Raid.Apart - 0.01, "too near")
+		end
+		local own = raid()
+		fight(own, 5, { { Team = 2, X = 10, Z = Config.Raid.First } })
+		check(own.Wagons[1].Z > Config.Raid.First + 15, "stopped by its own guards")
 	end)
 
 	test("a broken wagon leaves a sack for who stands there alone", function()
-		local state = war()
-		local convoy = send(state, 1)
-		run(state, 6)
-		local x, z = Caravans.PlaceOf(state, convoy, 1)
-		local x2, z2 = Caravans.PlaceOf(state, convoy, 2)
-		local events = Caravans.Break(state, convoy.Wagons[1].Id, 2)
-		expect(count(events, "Broken")).toBe(1)
-		expect(#Caravans.Break(state, 999, 2)).toBe(0)
-		expect(#convoy.Wagons).toBe(Config.Wagons - 1)
-		expect(#state.Sacks).toBe(1)
-		local nx, nz = Caravans.PlaceOf(state, convoy, 1)
-		check(math.abs(nx - x2) + math.abs(nz - z2) < 0.01, "the next wagon jumped")
-		local gold = state.Sacks[1].Gold
-		run(state, 3, { unit(1, x, z), unit(2, x, z) })
-		expect(#state.Sacks).toBe(1)
-		run(state, 3, { unit(2, x, z) })
-		expect(#state.Sacks).toBe(0)
-		expect(Caravans.Side(state, 2).Gold).toBe(gold)
-		expect(Caravans.Side(state, 2).Raided).toBe(gold)
-		expect(Caravans.Side(state, 1).Lost).toBe(1)
-	end)
-
-	test("the last wagon that breaks ends the convoy, wherever on its way it is", function()
-		for _, seconds in { 0.4, 6, 24, 34, 50 } do
-			local state = war()
-			local convoy = send(state, 1)
-			run(state, seconds)
-			for _ = 1, Config.Wagons do
-				check(#convoy.Wagons > 0, `it is home after {seconds} s already`)
-				Caravans.Break(state, convoy.Wagons[1].Id, 2)
-				run(state, 0.4)
-			end
-			expect(#state.Convoys).toBe(0)
-			for _, sack in state.Sacks do
-				check(sack.X == sack.X and math.abs(sack.X) < 2000, "a sack nowhere")
-			end
+		for team, name in { "Taken", "Saved" } do
+			local state = raid()
+			local z = state.Wagons[1].Z
+			Raid.Break(state, 1)
+			fight(state, 5, { { Team = 1, X = 0, Z = z }, { Team = 2, X = 5, Z = z } })
+			expect(state.Taken + state.Saved).toBe(0)
+			fight(state, 2, { { Team = team, X = 0, Z = z } })
+			expect(state[name]).toBe(30)
 		end
 	end)
 
-	test("one's own sack can be saved, and an old one is gone", function()
+	test("beaten raiders get nothing more, and the raid is over", function()
+		local state = raid()
+		Raid.Break(state, 1)
+		fight(state, 0.2, {}, true)
+		check(state.Over, "goes on")
+		expect(state.Saved).toBe(30)
+		expect(state.Taken).toBe(0)
+	end)
+
+	-- Whole wars. `skill`: share of the wagons a player breaks when raiding, and saves when defending
+	local function wholeWar(leads, skill)
 		local state = war()
-		local convoy = send(state, 1)
-		run(state, 6)
-		local x, z = Caravans.PlaceOf(state, convoy, 1)
-		Caravans.Break(state, convoy.Wagons[1].Id, 2)
-		local gold = state.Sacks[1].Gold
-		run(state, 3, { unit(1, x, z) })
-		expect(Caravans.Side(state, 1).Gold).toBe(gold)
-		expect(Caravans.Side(state, 1).Raided).toBe(0)
-		Caravans.Break(state, convoy.Wagons[1].Id, 2)
-		run(state, Config.Sack.Stay + 1)
-		expect(#state.Sacks).toBe(0)
-	end)
-
-	test("wagons are worth more on the way home", function()
-		local state = war()
-		local convoy = send(state, 1)
-		local out = Caravans.Load(convoy, convoy.Wagons[1])
-		run(state, Caravans.Seconds(Caravans.Side(state, 1), "Harrowmead") / 2 + Config.MarketSeconds)
-		expect(convoy.Leg).toBe("Home")
-		check(Caravans.Load(convoy, convoy.Wagons[1]) > out * 2, "nothing gained")
-	end)
-
-	test("beside their golem wagons are quicker", function()
-		local function after(golem)
-			local state = war()
-			local convoy = send(state, 1)
-			for _ = 1, 40 do
-				local x, z = Caravans.PlaceOf(state, convoy, 1)
-				Caravans.Step(state, if golem then { unit(1, x, z, true) } else {}, STEP)
-			end
-			return convoy.Studs
-		end
-		check(after(true) < after(false), "no quicker")
-	end)
-
-	test("a war ends at its goal, or with its time, and then nothing happens any more", function()
-		local state = war()
-		Caravans.Side(state, 1).Gold = Config.Goal
-		local events = run(state, 1)
-		expect(count(events, "Over")).toBe(1)
-		expect(state.Winner).toBe(1)
-		check(Caravans.Send(state, 1, "Harrowmead") == nil, "sent after the end")
-		state = war()
-		events = run(state, Config.Length + 1)
-		expect(count(events, "Over")).toBe(1)
-		expect(state.Winner).toBeNil()
-	end)
-
-	test("who leaves takes the wagons along", function()
-		local state = war()
-		send(state, 1)
-		send(state, 2)
-		Caravans.Leave(state, 1)
-		expect(#state.Convoys).toBe(1)
-		run(state, 10)
-		expect(#state.Sides).toBe(1)
-	end)
-
-	test("squads can cut a convoy off", function()
-		local state = war()
-		local convoy = send(state, 1, "Hoarhold")
-		local x, z, seconds = Caravans.CutOff(state, convoy, 200, 0, 14)
-		check(seconds < Config.LookAhead, "never")
-		run(state, seconds)
-		local wx, wz = Caravans.PlaceOf(state, convoy, 1)
-		check(math.sqrt((wx - x) ^ 2 + (wz - z) ^ 2) < Config.Pace * 1.5, "it is somewhere else by then")
-	end)
-
-	-- Three squads a side that walk 14 studs a second and strike for 18 a second, as long as they live. `plays`: the player's are
-	-- led as well as the computer's; otherwise the player only sends wagons.
-	local function wholeWar(plays)
-		local state = Caravans.New()
-		local me = Caravans.Join(state, 1, "Ann", 0, 0, Config.Markets)
-		local foe = Caravans.JoinComputer(state, -20)
-		local squads, wagons = {}, {}
-		for index = 1, 6 do
-			local home = if index <= 3 then me else foe
-			squads[index] =
-				{ Id = index, Side = home.Id, X = home.X, Z = home.Z, Health = 200, Back = 0, Goal = home, Home = home }
-		end
+		local raids, defended, seconds = 0, 0, 0
 		local think = 0
-		local function near(a, b)
-			return math.sqrt((a.X - b.X) ^ 2 + (a.Z - b.Z) ^ 2)
-		end
 		while not state.Over do
 			if state.Clock >= think then
-				think = state.Clock + Config.Think
-				for _, side in { me, foe } do
-					local list = {}
-					for _, squad in squads do
-						if squad.Side == side.Id and squad.Health > 0 then
-							table.insert(list, squad)
-						end
-					end
-					if side == foe or plays then
-						for _, wish in Caravans.Think(state, side.Id, list, 14) do
-							squads[wish.Squad].Goal = wish
-						end
-					else
-						Caravans.Send(state, side.Id, "Harrowmead")
-					end
+				think = state.Clock + Config.Computer.Think
+				Caravans.Think(state, TOLL)
+				if leads then
+					Caravans.Think(state, ANN)
+				else
+					Caravans.Send(state, 1, "Hoarhold")
 				end
 			end
-			local living, places = {}, {}
-			for _, convoy in state.Convoys do
-				for index, wagon in convoy.Wagons do
-					local x, z = Caravans.PlaceOf(state, convoy, index)
-					wagons[wagon.Id] = wagons[wagon.Id] or Config.Wagon.Health
-					if convoy.Leg ~= "Market" then
-						table.insert(places, { Id = wagon.Id, Side = convoy.Side, X = x, Z = z })
+			for _, event in Caravans.Step(state, STEP) do
+				if event.Kind == "Caught" then
+					local convoy = Caravans.Convoy(state, event.Convoy)
+					local isMine = convoy.Team == 1
+					raids += if isMine then 0 else 1
+					defended += if isMine then 1 else 0
+					seconds += 100
+					local share = if isMine then 1 - skill else skill
+					local broken, taken = {}, 0
+					for index = 1, math.floor(#convoy.Wagons * share + 0.5) do
+						table.insert(broken, convoy.Wagons[index].Id)
+						taken += Caravans.Load(convoy, convoy.Wagons[index])
 					end
+					local troops = {}
+					for _, id in { ANN, TOLL } do
+						local band = Caravans.Band(state, id)
+						troops[id] = { Spears = math.max(0, (band.Troops.Spears or 0) - 1), Archers = 1, Climbers = 1 }
+					end
+					Caravans.Settle(state, convoy.Id, if isMine then 2 else 1, {
+						Broken = broken,
+						Taken = taken,
+						Saved = 0,
+						Troops = troops,
+					})
 				end
 			end
-			for _, squad in squads do
-				if squad.Health <= 0 then
-					squad.Back -= STEP
-					if squad.Back <= 0 then
-						squad.X, squad.Z, squad.Health, squad.Goal = squad.Home.X, squad.Home.Z, 200, squad.Home
-					end
-					continue
-				end
-				local far = near(squad, squad.Goal)
-				if far > 1 then
-					local step = math.min(far, 14 * STEP)
-					squad.X, squad.Z =
-						squad.X + (squad.Goal.X - squad.X) / far * step, squad.Z + (squad.Goal.Z - squad.Z) / far * step
-				end
-				local struck = false
-				for _, other in squads do
-					if not struck and other.Side ~= squad.Side and other.Health > 0 and near(other, squad) < 16 then
-						other.Health -= 18 * STEP
-						struck = true
-					end
-				end
-				for _, wagon in places do
-					if wagon.Side ~= squad.Side and near(wagon, squad) < Config.Wagon.Reach then
-						squad.Health -= Config.Wagon.Damage / Config.Wagon.Every * STEP
-						if not struck then
-							struck = true
-							wagons[wagon.Id] -= 18 * STEP
-							if wagons[wagon.Id] <= 0 then
-								Caravans.Break(state, wagon.Id, squad.Side)
-							end
-						end
-					end
-				end
-				if squad.Health <= 0 then
-					squad.Back = 20
-				end
-				table.insert(living, squad)
-			end
-			Caravans.Step(state, living, STEP)
 		end
-		return state, me, foe
-	end
-	local function told(state, me, foe)
-		return `{math.floor(state.Clock)} s, {me.Gold} gold ({me.Raided} raided) to {foe.Gold} ({foe.Raided} raided), wagons lost {me.Lost} and {foe.Lost}`
+		local one, two = state.Teams[1], state.Teams[2]
+		print(
+			`    leads {leads}, skill {skill}: {math.floor(state.Clock)} s on the map and {raids} raids, {defended} defences; {one.Gold} gold ({one.Raided} raided) to {two.Gold} ({two.Raided} raided), wagons lost {one.Lost} and {two.Lost}`
+		)
+		return state, raids, defended
 	end
 
-	test("whole wars: somebody wins, and both are raided", function()
-		local state, me, foe = wholeWar(true)
-		print("    both led: " .. told(state, me, foe))
-		check(state.Winner ~= nil, "nobody won")
-		check(state.Clock > 180, `over after {state.Clock} s`)
-		check(me.Lost > 0 and foe.Lost > 0, "nobody was raided")
-	end)
-
-	test("who only sends wagons is raided and loses", function()
-		local state, me, foe = wholeWar(false)
-		print("    player only sends: " .. told(state, me, foe))
-		check(foe.Raided > 0, "the computer never raids")
-		check(state.Winner == foe.Id, "no need to play")
+	test("whole wars: who leads the golem well wins, who only sends wagons loses", function()
+		local good, raids = wholeWar(true, 0.7)
+		expect(good.Winner).toBe(1)
+		check(raids >= 2 and raids <= 9, `{raids} raids`)
+		wholeWar(true, 0.4)
+		local idle = wholeWar(false, 0.4)
+		expect(idle.Winner).toBe(2)
 	end)
 end
