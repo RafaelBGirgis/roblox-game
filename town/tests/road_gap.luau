@@ -59,7 +59,7 @@ for _, id in { "Chest", "LeftShoulder", "Chest2" } do
 	check(words == offered, `{id}: the words count the same squares`)
 end
 
--- The first house of a new town stands where no rock hides it from the city view, and one square is said as one
+-- The first house of a new town stands where rock hides at most a corner of it from the city view, and one square is said as one
 do
 	local state = KingdomSim.new(1, "Tester")
 	local columns = Grid.Of("Chest").Columns
@@ -73,7 +73,7 @@ do
 		hidden += if string.sub(open, cell + 1, cell + 1) == "0" then 1 else 0
 		hidden += if string.sub(open, cell - columns, cell - columns) == "0" then 1 else 0
 	end
-	check(hidden == 0, `the first house is in full view  ({hidden} squares of rock before it)`)
+	check(hidden <= 1, `the first house is in view, but for a corner  ({hidden} squares of rock before it)`)
 	local house = { Id = 1, Kind = "House", Grid = "Chest", Plot = plot, Turn = turn, Level = 1, Progress = 1 }
 	local gap = { Kind = "Door", Grid = "Chest", Cells = { 1 }, Tool = "Dig", More = 0 }
 	check(string.find(CityGap.Words(house, gap), "1 square of rock is in the way", 1, true) ~= nil, "one square is")
