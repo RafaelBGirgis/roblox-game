@@ -39,7 +39,9 @@ function WarMap.new(root: Frame, actions: Actions)
 		Visible = false,
 		Parent = root,
 	})
-	shade.Activated:Connect(actions.Close)
+	shade.Activated:Connect(function()
+		actions.Close()
+	end)
 	Kit.Dim(shade, 0.45)
 	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({ Name = "Title", Heading = "Title", Text = "Map", TextSize = 24, Parent = panel })
@@ -124,11 +126,10 @@ function WarMap.new(root: Frame, actions: Actions)
 	local lines: { Frame } = {}
 	local size = { W = 1, H = 1 }
 
-	local function sweep(all: { [string]: any }, seen: { [string]: boolean })
+	local function sweep<T>(all: { [string]: T }, seen: { [string]: boolean }, rootOf: (one: T) -> Instance)
 		for key, one in all do
 			if not seen[key] then
-				local thing: Instance = one.Root or one
-				thing:Destroy()
+				rootOf(one):Destroy()
 				all[key] = nil
 			end
 		end
@@ -177,7 +178,9 @@ function WarMap.new(root: Frame, actions: Actions)
 			now.Back.BackgroundColor3 = sign.Color
 			now.Text.Text = if sign.Share and sign.Share > 0 then `{math.floor(sign.Share * 100)}%` else sign.Text or ""
 		end
-		sweep(signs, seen)
+		sweep(signs, seen, function(one: MadeSign): Instance
+			return one.Root
+		end)
 	end
 
 	function view.SetDots(list: { Dot })
@@ -219,7 +222,9 @@ function WarMap.new(root: Frame, actions: Actions)
 				edge.Thickness = if dot.Chosen then 2.5 else 1.5
 			end
 		end
-		sweep(dots, seen)
+		sweep(dots, seen, function(one: Frame): Instance
+			return one
+		end)
 	end
 
 	-- Where the squads are going
