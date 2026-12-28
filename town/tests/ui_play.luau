@@ -676,6 +676,71 @@ local function playGap()
 	key("Backspace")
 end
 
+-- With a mouse, the place that is offered for a thing in hand: the way to the key on the panel doesn't carry it off, and a
+-- click on it builds it right there
+local function playOffer()
+	local deck = "LeftShoulder"
+	local function start()
+		local server = States.New()
+		server.Goods.Wood = 200
+		fire("TownState", server)
+		key("Backspace")
+		if City.IsOpen() then
+			City.Toggle()
+		end
+		frames(60)
+		City.GoOutside()
+		frames(60)
+		press("KingdomBuild", "^/Tools/Place$")
+		frames(5)
+		press("KingdomBuild", "/House$")
+		frames(60)
+		return server, (Grid.FindRoom(server, deck, "House"))
+	end
+	local function move(point, over)
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, point), over == true)
+		frames(2)
+	end
+	local function built()
+		local call = calls[#calls]
+		return if call.Name == "Build" then call[3] else call.Name
+	end
+	local server, plot = start()
+	local panel = City.Layout().Panel
+	local onPanel = Vector2.new(panel.X + panel.W / 2, panel.Y + panel.H / 2)
+	local from = pixel(deck, plot)
+	-- Over the land it follows the mouse
+	for step = 1, 8 do
+		move(from:Lerp(onPanel, step / 8))
+	end
+	move(onPanel, true)
+	press("KingdomBuild", "^/Panel/Hold/Place$")
+	frames(5)
+	same(built(), plot, "the key on the panel builds at the offered place")
+
+	-- A click beside its middle, but on it: there, with its road
+	server, plot = start()
+	local column, row = Grid.At(deck, plot)
+	local function click(point)
+		move(point)
+		local button = event(Enum.UserInputType.MouseButton1, point)
+		input.InputBegan:Fire(button, false)
+		frames(1)
+		button.UserInputState = Enum.UserInputState.End
+		input.InputEnded:Fire(button, false)
+		frames(5)
+	end
+	click(pixel(deck, Grid.Cell(deck, column + 1, row)))
+	same(built(), plot, "a click on the offered thing builds it where it is shown")
+
+	-- And elsewhere it goes where the mouse is
+	server, plot = start()
+	local away = Grid.Cell(deck, column, if row > 12 then row - 8 else row + 8)
+	click(pixel(deck, away))
+	check(built() ~= plot, "it follows the mouse to another place")
+	key("Backspace")
+end
+
 -- Every cave beyond the chest opens with its way in on the screen: the skull's is at the very bottom of its rock, and
 -- its way on to the crown at the very top must not pull the view to the middle.
 local function playEntrances()
@@ -3049,6 +3114,7 @@ local function play()
 		same(calls[#calls].Name, "Paint", "rock is dug first")
 		same(calls[#calls][3], "Dig", "with the pick")
 	end
+	playOffer()
 	playUndo()
 	playGap()
 	playEntrances()

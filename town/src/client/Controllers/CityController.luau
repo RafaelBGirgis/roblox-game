@@ -282,6 +282,11 @@ Act.see = {
 	RowKey = false, -- drawn with a held key
 	Row = {} :: { CityPlans.Spot },
 	Moving = nil :: number?, -- the building in hand, by id
+	-- With a mouse: the place offered for the thing in hand, if it isn't Grid.FindRoom's; whether the thing stands on the offer now,
+	-- away from the mouse; and how the player had turned it before
+	Pin = nil :: { Kind: string, Grid: GridId, Plot: number, Turn: number, Turned: boolean }?,
+	Offered = false,
+	Hand = { Turn = 0, Turned = false },
 	Lifted = nil :: { From: State, State: State }?, -- the kingdom without it
 	Reach = nil :: string?, -- "Reaches 8 homes, 5 of them new."
 	Services = nil :: { CityCheck.Service }?,
@@ -786,6 +791,89 @@ local function showHold(state: State, kind: string)
 	view.SetHold(info)
 end
 
+-- The mouse and the offered place. A thing in hand follows the mouse over the land. It goes back to the place that is offered when
+-- the mouse points at that place, or goes over the panel: its key builds there, not wherever the way to the key led.
+
+function Act.pin(plot: number, face: number, byHand: boolean)
+	local see = Act.see
+	if held and Screen.Input() == "Keys" then
+		if not see.Offered then
+			see.Hand = { Turn = turn, Turned = turned }
+		end
+		see.Pin = { Kind = held, Grid = grid, Plot = plot, Turn = face, Turned = byHand }
+		see.Offered = true
+	end
+end
+
+function Act.pinned(): { Plot: number, Turn: number, Turned: boolean }?
+	local pin = Act.see.Pin
+	return if pin and pin.Kind == held and pin.Grid == grid then pin else nil
+end
+
+-- Whether a point on the screen is on a thing that stands, or would stand, there: on its ground or, on open land, its walls.
+function Act.isOn(point: Vector2, kind: string, plot: number, face: number): boolean
+	local cell = cellUnder(point)
+	if cell and table.find(Grid.Footprint(grid, kind, plot, face), cell) then
+		return true
+	elseif isCave(grid) then
+		return false
+	end
+	-- Seen from low down the pointer is on its walls while the ground there is behind it
+	local from, along = Act.rayAt(point)
+	return from ~= nil and Act.sight.Meets(grid, kind, plot, face, from, along) ~= nil
+end
+
+function Act.overPanel(point: Vector2): boolean
+	local at = if layout then layout.Panel else nil
+	return at ~= nil and point.X >= at.X and point.X <= at.X + at.W and point.Y >= at.Y and point.Y <= at.Y + at.H
+end
+
+-- Puts the thing in hand on the offered place; false when there is none.
+function Act.toOffer(): boolean
+	local see, state, kind = Act.see, future(), held
+	if state == nil or kind == nil or see.Moving or see.RowFrom then
+		return false
+	elseif see.Offered then
+		return true
+	end
+	local pin = Act.pinned()
+	if pin == nil and ownSpot(state, kind) == nil then
+		return false
+	end
+	see.Hand = { Turn = turn, Turned = turned }
+	see.Offered = true
+	if pin then
+		cursor, turn, turned = pin.Plot, pin.Turn, pin.Turned
+	else
+		cursor, turn, turned = nil, 0, false
+	end
+	range = nil
+	showHold(state, kind)
+	return true
+end
+
+-- The mouse is at this point with a thing in hand.
+function Act.lead(point: Vector2, pointAt: (point: Vector2) -> ())
+	local see, state, kind = Act.see, future(), held
+	if state == nil or kind == nil then
+		return
+	elseif Act.overPanel(point) then
+		Act.toOffer()
+		return
+	elseif see.Moving == nil and (see.Offered or not turned) then
+		local spot: any = Act.pinned() or ownSpot(state, kind)
+		if spot and Act.isOn(point, kind, spot.Plot, spot.Turn) and Act.toOffer() then
+			return
+		end
+	end
+	if see.Offered and cellUnder(point) then
+		see.Offered = false
+		turn, turned = see.Hand.Turn, see.Hand.Turned
+		cursor = nil -- so that it is drawn anew
+	end
+	pointAt(point)
+end
+
 -- Signs over buildings that need the player. Few of them, so the list is made once and only its places change.
 local function gatherMarks(state: State)
 	table.clear(marked)
@@ -1169,6 +1257,7 @@ local function build(found: Verdict)
 	end
 	-- The next one shows on a free spot, not on the one that was just built
 	settled, hover, cursor = hover, nil, nil
+	Act.see.Pin, Act.see.Offered = nil, false
 	-- Homes and small things come in rows; of the others one is usually what was wanted
 	local state = future()
 	local again = CityConfig[kind].Group == "Homes" or CityConfig[kind].Group == "Small"
@@ -1188,6 +1277,7 @@ function Act.digOut(found: Verdict, cells: { number }, state: State)
 	else
 		digging = { Kind = held :: string, Grid = grid, Plot = found.Spot.Plot }
 		cursor = found.Spot.Plot
+		Act.pin(found.Spot.Plot, 0, false)
 		play("Dig")
 		Feel.Buzz("Place")
 		if reason then
@@ -1228,6 +1318,7 @@ function Act.makeRoom(what: string, kind: string, id: GridId, plot: number, face
 		refuse(reason or "That can't be done here.")
 	else
 		if held then
+			Act.pin(plot, face, true)
 			cursor, turn, turned = plot, face, true -- as the room is dug, or it may not fit afterwards
 		end
 		play("Dig")
@@ -1278,6 +1369,7 @@ function Act.joinRoad(): boolean
 	local count, reason = strokes.Carve(grid, cells, "Road", state)
 	lastStroke = os.clock()
 	-- It stays where it is and as it is turned
+	Act.pin(spot.Plot, spot.Turn, true)
 	cursor, turn, turned = spot.Plot, spot.Turn, true
 	forget()
 	if count < #cells then
@@ -1304,6 +1396,10 @@ function Act.turnHeld()
 		-- It turns where it stands, also when nobody pointed there
 		cursor = cursor or (if found then found.Spot.Plot else nil)
 		turned = true
+		Act.see.Offered = false
+		if hover == nil and cursor then
+			Act.pin(cursor, turn, true) -- turned with the key on the panel: it stays while the mouse is there
+		end
 		play("Pick")
 		Feel.Buzz("Tap")
 		forget()
@@ -1317,6 +1413,7 @@ local function hold(kind: string?)
 	Act.check.Drop()
 	local see = Act.see
 	see.Moving, see.Rowing, see.Reach, see.Services, see.Lit = nil, false, nil, nil, {}
+	see.Pin, see.Offered = nil, false
 	if kind then
 		see.Plan, see.List, see.Check, see.Tiles = nil, false, false, false
 	end
@@ -1531,6 +1628,7 @@ function Plan.laid(built: number, planned: number, reason: string?)
 			toast(text, "Info")
 		end
 		settled, hover, cursor = hover, nil, nil
+		Act.see.Pin, Act.see.Offered = nil, false
 	end
 	forget()
 	local state = future()
@@ -3192,7 +3290,7 @@ function Act.moveView(time: number, dt: number)
 		end
 	elseif hover and Screen.Input() == "Keys" then
 		if held then
-			pointAt(hover)
+			Act.lead(hover, pointAt)
 		elseif tool ~= "Place" then
 			local on = pointOn(hover, false)
 			local cell = if on then CityMath.CellAt(grid, on) else nil
@@ -4074,13 +4172,15 @@ function Act.pointerMoved(input: InputObject, processed: boolean)
 		hover = if processed then nil else layoutPoint(input)
 		if not processed then
 			if held then
-				pointAt(layoutPoint(input))
+				Act.lead(layoutPoint(input), pointAt)
 			elseif tool ~= "Place" then
 				local at2 = pointOn(layoutPoint(input), false)
 				cursor = if at2 then CityMath.CellAt(grid, at2) else nil
 			end
 		elseif not held then
 			cursor = nil
+		elseif Act.overPanel(layoutPoint(input)) then
+			Act.toOffer()
 		end
 	end
 end
@@ -4116,18 +4216,7 @@ function Act.pointerUp(input: InputObject)
 			-- The first tap brings it there, one on the thing itself sets it down
 			local before = judge()
 			local cell = cellUnder(at.Point)
-			local onIt = false
-			if cell and before and not at.Moved then
-				for _, part in Grid.Footprint(grid, held, before.Spot.Plot, before.Spot.Turn) do
-					onIt = onIt or part == cell
-				end
-			end
-			if before and not onIt and not at.Moved and not isCave(grid) then
-				-- Seen from low down the finger is on its walls while the ground there is behind it
-				local from, along = Act.rayAt(at.Point)
-				local spot = before.Spot
-				onIt = from ~= nil and Act.sight.Meets(grid, held, spot.Plot, spot.Turn, from, along) ~= nil
-			end
+			local onIt = before ~= nil and not at.Moved and Act.isOn(at.Point, held, before.Spot.Plot, before.Spot.Turn)
 			if onIt then
 				place()
 			elseif cell then
@@ -4137,9 +4226,20 @@ function Act.pointerUp(input: InputObject)
 				refresh()
 			end
 		else
-			pointAt(at.Point)
+			if Act.overPanel(at.Point) then
+				return
+			end
+			-- What is seen under the mouse is what is built, also where only the sky is behind its walls
+			local before = judge()
+			if before and not at.Moved and Act.isOn(at.Point, held, before.Spot.Plot, before.Spot.Turn) then
+				place()
+				return
+			end
+			Act.lead(at.Point, pointAt)
 			if cellUnder(at.Point) then
 				place()
+			elseif not at.Moved then
+				refuse("Click on the ground where it should stand.")
 			end
 		end
 		return
