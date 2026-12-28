@@ -265,7 +265,7 @@ local function bank(session: Session, now: number)
 	session.BankAt = now + RULES.BankSeconds
 	session.StateAt = 0
 	local town = services.TownService
-	local ok, fitted = pcall(town.Deposit, town, session.Player, table.clone(miner.Bag))
+	local ok, fitted = pcall(town.Deposit, town, session.Player, table.clone(miner.Bag), true)
 	if not ok then
 		warn(`[DeepService] banking for {session.Player.Name}: {fitted}`)
 		return
@@ -350,7 +350,7 @@ local function go(session: Session, number: number)
 		session.BankAt = 0
 	else
 		local level = levelOf(number)
-		local entry = level.Map.Entry
+		local entry = DeepSim.EntrySpot(level)
 		DeepSim.Enter(level, miner, entry)
 		put(session, entry.X, entry.Z, lookFrom(level.Map, entry.X, entry.Z))
 		services.TownService:CountDeep(session.Player, { Deepest = math.min(number, LAST) })

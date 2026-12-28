@@ -167,4 +167,54 @@ return function(h)
 		expect(second.Friends).toEqual({ ["1"] = 11, ["2"] = 11 })
 		expect(#server.Warnings).toBe(0)
 	end)
+
+	h.test("two heroes at one lift stand apart, on open ground in its light", function()
+		local DeepSim = h.load("Sim/DeepSim")
+		for number = 1, 5 do
+			for day = 1, 12 do
+				local map = DeepMap.Make(number, day)
+				local level = { Map = map, Miners = {} }
+				local first = DeepSim.EntrySpot(level)
+				expect(first).toEqual(map.Entry)
+				level.Miners[1] = { X = first.X, Z = first.Z }
+				local second = DeepSim.EntrySpot(level)
+				local apart = math.sqrt((second.X - first.X) ^ 2 + (second.Z - first.Z) ^ 2)
+				check(apart >= DeepConfig.Rules.Arrive.Apart, `level {number}, day {day}: only {apart} studs`)
+				check(DeepMap.IsOpen(map, second.X, second.Z), `level {number}, day {day}: in the rock`)
+				check(DeepSim.LiftAt(map, second.X, second.Z), `level {number}, day {day}: outside the light`)
+			end
+		end
+	end)
+
+	h.test("the bag of the mine never holds a part of a piece", function()
+		local KingdomSim = h.load("Sim/KingdomSim")
+		local state = KingdomSim.new(1, "Full")
+		state.Goods.Stone = state.Limits.Stone - 2.4
+		expect(KingdomSim.Deposit(state, { Stone = 9 }, true).Stone).toBe(2)
+		expect(KingdomSim.Deposit(state, { Stone = 7 }, true).Stone).toBe(0)
+		expect(KingdomSim.Deposit(state, { Stone = 7 }).Stone).toBeNear(0.4, 1e-6)
+	end)
+
+	h.test("the winner hears what the stores had room for", function()
+		local text = h.load("Sim/BattleSim").SpoilsText
+		local won = { Wood = 55, Ore = 25 }
+		expect(text(won, { Wood = 55, Ore = 25 })).toBe("55 wood and 25 ore to take home!")
+		expect(text({ Wood = 15, Ore = 0 }, { Wood = 15 })).toBe("15 wood to take home!")
+		check(string.find(text(won, { Wood = 3.6 }), "^3 wood to take home! Your stores"))
+		check(string.find(text(won, {}), "full", 1, true))
+	end)
+
+	h.test("a golem gets up where no other stands", function()
+		local WakingSpots = h.load("WakingSpots")
+		local others = {}
+		for index = 1, 8 do
+			local x, z = WakingSpots.Pick(9, 0, 14, others)
+			for _, other in others do
+				local apart = math.sqrt((other.X - x) ^ 2 + (other.Z - z) ^ 2)
+				check(apart >= WakingSpots.Apart(14, 14), `golem {index}: only {apart} studs`)
+			end
+			table.insert(others, { X = x, Z = z, Scale = 14 })
+		end
+		expect((WakingSpots.Pick(9, 0, 14, others))).toBe(9)
+	end)
 end

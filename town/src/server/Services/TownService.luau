@@ -793,16 +793,16 @@ end
 
 -- Puts what a fighter has won (resource -> amount) into the stores of the town itself, right away. Clients see it when
 -- the fight ends. Does nothing for a player who is not fighting.
-function TownService:GiveSpoils(player: Player, spoils: Goods)
+function TownService:GiveSpoils(player: Player, spoils: Goods): Goods
 	local fight, state = fights[player], towns[player]
 	if fight == nil or state == nil then
-		return
+		return {}
 	end
 	local won = cleaned(spoils)
 	for good, amount in won do
 		fight.Spoils[good] = (fight.Spoils[good] or 0) + amount
 	end
-	KingdomSim.Deposit(state, won)
+	return KingdomSim.Deposit(state, won)
 end
 
 -- Brings the town itself back, with KeepDamageShare of the fight's damage. Does nothing for a player who is not fighting.
@@ -823,13 +823,13 @@ end
 
 -- For the Deep ------------------------------------------------------------------------------------------------
 
--- Puts goods into the player's stores, also during a fight. Returns what fitted.
-function TownService:Deposit(player: Player, goods: Goods): Goods
+-- Puts goods into the player's stores, also during a fight. Returns what fitted. `whole`: no parts of a piece.
+function TownService:Deposit(player: Player, goods: Goods, whole: boolean?): Goods
 	local state = towns[player]
 	if state == nil then
 		return {}
 	end
-	local fitted = KingdomSim.Deposit(state, cleaned(goods))
+	local fitted = KingdomSim.Deposit(state, cleaned(goods), whole)
 	if fights[player] == nil then
 		services.StateService:Touch(state.TownId)
 	end

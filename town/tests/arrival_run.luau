@@ -72,5 +72,16 @@ for id, place in Destinations.Places do
 		moved += if sees(TravelService.Spot(id, scale, {})) then 0 else 1
 	end
 end
+-- Where golems get up in the Waking Meadow when the ring is taken
+local WorldConfig = Loader.Require("src/shared/Config/WorldConfig.luau")
+local moss = WorldConfig.OldMoss.Position
+local meadow = ArrivalView.List(world.Root, zero, TravelConfig.SceneryReach * 14)
+for index, place in WorldConfig.WakingSpots do
+	local at = Vector3.new(place[1], Land.HeightAt(place[1], place[2]) + TravelConfig.Lift, place[2])
+	local look = Vector3.new(moss.X - at.X, 0, moss.Z - at.Z).Unit
+	check(ArrivalView.HasRoom(meadow, Land.HeightAt, at, look, 14), `waking spot {index}: an arm in something`)
+	check(ArrivalView.IsClear(meadow, Land.HeightAt, at, look, moss, 14), `waking spot {index}: the camera is blocked`)
+	check(at.Y > WorldConfig.WaterLevel + TravelConfig.DryAbove, `waking spot {index} is wet`)
+end
 check(moved > 20, `only {moved} spots are bad without a look at the scenery: is it all there?`)
 print(`Arrival: {checks} checks passed, 0 failed; {count} golems, {moved} spots changed for the view`)

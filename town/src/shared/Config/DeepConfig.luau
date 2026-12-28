@@ -58,6 +58,7 @@ local Rules = {
 	Dash = { Speed = 130, Cooldown = 1.6, SafeSeconds = 0.45 },
 	HelpShare = 0.1, -- of a vein or mob, to get its loot
 
+	Arrive = { Aside = 20, Apart = 16, Places = 6 }, -- heroes who come while others stand on the lift: beside it, in its light
 	LiftRadius = 34, -- light that no mob enters
 	UseRadius = 26, -- to stand at the anvil, the chest or the lift
 	VeinBackSeconds = { 100, 170 },

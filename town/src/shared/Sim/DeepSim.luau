@@ -526,6 +526,31 @@ function DeepSim.NewLevel(number: number, day: number, seed: number?): Level
 	return level
 end
 
+-- Where a hero steps out at the lift: on it, or beside it if somebody still stands there.
+function DeepSim.EntrySpot(level: Level): DeepMap.Spot
+	local map, rule = level.Map, RULES.Arrive
+	local entry = map.Entry
+	local function isFree(x: number, z: number): boolean
+		for _, other in level.Miners do
+			if (other.X - x) ^ 2 + (other.Z - z) ^ 2 < rule.Apart ^ 2 then
+				return false
+			end
+		end
+		return true
+	end
+	if isFree(entry.X, entry.Z) then
+		return entry
+	end
+	for index = 0, rule.Places - 1 do
+		local angle = index / rule.Places * math.pi * 2
+		local x, z = entry.X + math.cos(angle) * rule.Aside, entry.Z + math.sin(angle) * rule.Aside
+		if DeepMap.Clear(map, entry.X, entry.Z, x, z) and isFree(x, z) then
+			return { X = x, Z = z }
+		end
+	end
+	return entry
+end
+
 function DeepSim.Enter(level: Level, miner: Miner, spot: DeepMap.Spot)
 	miner.X, miner.Z = spot.X, spot.Z
 	miner.Safe = true

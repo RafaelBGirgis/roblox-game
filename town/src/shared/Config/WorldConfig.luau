@@ -48,6 +48,17 @@ local WorldConfig = {
 	-- to 1.5 on hills, where it rounds slopes off. So World/Ground fills it this much lower.
 	TerrainLift = 2,
 	SpawnPosition = Vector3.new(0, 4, 0),
+	-- Where a golem gets up when others stand in the waking ring: x, z, the nearest first. Room for a grown one's arms, and
+	-- Old Moss in sight; tests/arrival_run looks at them.
+	WakingSpots = {
+		{ 78, 4 },
+		{ 0, -76 },
+		{ 0, 150 },
+		{ -70, 150 },
+		{ 130, 115 },
+		{ -140, 125 },
+		{ -175, -50 },
+	},
 
 	Meadow = { Center = Vector3.new(0, 0, 0), Radius = 170 },
 	-- A rain cloud drifts in a slow circle in the Weeping Fen, at the end nearest to the meadow. It rains under it only.

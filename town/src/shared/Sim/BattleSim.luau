@@ -630,6 +630,24 @@ function BattleSim.FreeKind(kinds: { string }, taken: { string }, roll: number):
 	return free[math.clamp(math.floor(roll * #free) + 1, 1, #free)]
 end
 
+-- What a fighter hears about the spoils: `won` is what they earned and `fitted` what their stores had room for.
+function BattleSim.SpoilsText(won: { [string]: number }, fitted: { [string]: number }): string
+	local parts: { string } = {}
+	local isAll = true
+	for _, good in { "Wood", "Ore" } do
+		local amount = math.floor((fitted[good] or 0) + 1e-6)
+		if amount > 0 then
+			table.insert(parts, `{amount} {string.lower(good)}`)
+		end
+		isAll = isAll and amount >= (won[good] or 0)
+	end
+	if #parts == 0 then
+		return "Your stores are full, so there is no room for the spoils."
+	end
+	local text = `{table.concat(parts, " and ")} to take home!`
+	return if isAll then text else `{text} Your stores have no room for the rest.`
+end
+
 -- 0 for the smallest town, 1 for the biggest.
 function BattleSim.Level(buildings: number): number
 	local rivals = RULES.Rivals
