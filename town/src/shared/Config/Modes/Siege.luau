@@ -41,6 +41,8 @@ local Siege = {
 	DownFor = 2.2, -- lies on the ground after a blow or a fall
 	SafeFor = 1.6, -- and cannot be hit right after getting up
 	HighFall = 1.4, -- units: a fall from higher up costs a heart
+	ChangeWithin = 25, -- seconds in which a player may still become the colossus when others are there
+	Camp = 185, -- studs from Home, before its face: where they begin
 	SiegerScale = 6, -- size every sieger's golem is held at
 	SiegerPace = 34, -- studs a second, of a computer player on foot
 	GrabWithin = 34, -- studs from a foot or a fist to take hold
@@ -48,6 +50,7 @@ local Siege = {
 	ShoutEvery = 9,
 
 	-- Climbing
+	Cling = 0.85, -- units of a sieger between the stone and the middle of his body
 	Climb = 0.23, -- units a second
 	Grip = 100,
 	GripMoving = 6.5, -- lost a second
@@ -71,6 +74,8 @@ local Siege = {
 		RestUntil = 88, -- grip, on a ledge
 		LeaveAt = 30, -- grip at which he goes back to a ledge
 		Stand = 74, -- studs from the colossus, while drawing its fists
+		Names = table.freeze({ "Orm", "Hedda", "Till" }),
+		Kinds = table.freeze({ "Clay", "Ember", "Fieldstone" }), -- of GolemConfig.Kinds
 		MindSquads = 0.5, -- how much the colossus minds soldiers beside a golem
 	}),
 
@@ -81,9 +86,31 @@ local Siege = {
 		{ Id = "RopeSouth", Name = "South rope", X = 0, Z = 96 },
 		{ Id = "RopeWest", Name = "West rope", X = -96, Z = 0 },
 	}),
+	AllySquads = table.freeze({ "Spears", "Spears" }), -- soldiers without a player, while a player is the colossus
 	RopeRadius = 20,
 	RopeSeconds = 7,
 
+	-- What one sees
+	Colors = table.freeze({
+		Stone = Color3.fromRGB(255, 190, 70), -- a stone that can be broken now
+		Shut = Color3.fromRGB(120, 96, 70),
+		Broken = Color3.fromRGB(52, 48, 46),
+		Warn = Color3.fromRGB(235, 64, 40), -- where a fist or a foot comes down
+		Aim = Color3.fromRGB(250, 203, 98), -- of a player who is the colossus
+		Rope = Color3.fromRGB(150, 112, 70),
+		Eyes = Color3.fromRGB(255, 214, 90),
+		Angry = Color3.fromRGB(255, 70, 40),
+	}),
+	Camera = table.freeze({
+		Intro = 5, -- seconds of looking up at it
+		Climb = 74, -- studs away from a climber
+		KingBack = 330, -- behind the colossus, for whoever plays it
+		KingUp = 300,
+		Field = 62, -- degrees
+	}),
+	AimSpeed = 95, -- studs a second, of the ring that a player's fist is aimed with
+
+	EndAfter = 7, -- seconds to watch it fall
 	Coins = table.freeze({ Won = 250, Lost = 60 }),
 
 	Stones = table.freeze({

@@ -116,14 +116,12 @@ local function fall(share: number): number -- slow, then faster and faster, like
 end
 
 -- A part between two joints: `top` and `low` where its own ends are, `right` roughly its right side
-local function between(from: Vector3, to: Vector3, up: number, down: number, right: Vector3): CFrame
+local function between(from: Vector3, to: Vector3, up: number, right: Vector3): CFrame
 	local axis = (from - to).Unit
 	local back = right:Cross(axis)
 	back = if back.Magnitude > 1e-3 then back.Unit else V(0, 0, 1)
 	local side = axis:Cross(back)
 	local middle = from - axis * up
-	-- `down` is where the other joint is under the middle; a limb that is stretched keeps its size
-	local _ = down
 	return CFrame.fromMatrix(middle, side, axis, back)
 end
 
@@ -169,6 +167,26 @@ function Colossus.Rest(): Posture
 			Right = { At = Vector3.zero, Share = 0 },
 		},
 	}
+end
+
+-- Clinging to a wall before it. `phase` goes up as it climbs; `held` 0 .. 1 presses close; `blow` 0 .. 1 of a hammer's swing
+function Colossus.Cling(phase: number, held: number, blow: number?): Posture
+	local posture = Colossus.Rest()
+	local reach = math.sin(phase)
+	posture.Loose = 1
+	posture.Lean = 0.06 + 0.12 * held
+	posture.Swing.Left = 2.1 + 0.45 * reach * (1 - held)
+	posture.Swing.Right = 2.1 - 0.45 * reach * (1 - held)
+	posture.Bend.Left, posture.Bend.Right = 0.35 + 0.4 * held, 0.35 + 0.4 * held
+	posture.Out.Left, posture.Out.Right = 0.12, 0.12
+	posture.Roll = 0.06 * reach * (1 - held)
+	posture.Nod = -0.2 + 0.5 * held
+	if blow then
+		posture.Swing.Right = 2.9 - 1.7 * blow
+		posture.Bend.Right = 0.9 - 0.6 * blow
+		posture.Twist = 0.35 * (blow - 0.5)
+	end
+	return posture
 end
 
 -- How long a move takes from its beginning to its end, and until it lands
@@ -457,8 +475,8 @@ function Colossus.Frames(posture: Posture, ground: ((x: number, z: number) -> nu
 		local forward = -hips.LookVector:Cross(Vector3.yAxis):Cross(Vector3.yAxis)
 		forward = if posture.Loose > 0.5 then hips.LookVector else forward
 		local knee, reached = bent(hip, ankle, THIGH, SHIN, forward + V(sign * 0.12, 0, 0))
-		frames[side .. "UpperLeg"] = between(hip, knee, joints.RightHip.C1.Y, 0, right)
-		frames[side .. "LowerLeg"] = between(knee, reached, joints.RightKnee.C1.Y, 0, right)
+		frames[side .. "UpperLeg"] = between(hip, knee, joints.RightHip.C1.Y, right)
+		frames[side .. "LowerLeg"] = between(knee, reached, joints.RightKnee.C1.Y, right)
 		-- The sole lies flat, but for a foot whose shin does (kneeling) or that hangs
 		local shin = (knee - reached).Unit
 		local flat = CFrame.fromMatrix(Vector3.zero, right, right:Cross(hips.LookVector).Unit)
@@ -484,10 +502,10 @@ function Colossus.Frames(posture: Posture, ground: ((x: number, z: number) -> nu
 			elbow, fist = bent(shoulder, goal, UPPER, LOWER + FIST, free * (1 - hand.Share) + way * hand.Share)
 		end
 		local side0 = chest.RightVector
-		frames[side .. "UpperArm"] = between(shoulder, elbow, joints.RightShoulder.C1.Y, 0, side0)
-		frames[side .. "LowerArm"] = between(elbow, fist, joints.RightElbow.C1.Y, 0, side0)
+		frames[side .. "UpperArm"] = between(shoulder, elbow, joints.RightShoulder.C1.Y, side0)
+		frames[side .. "LowerArm"] = between(elbow, fist, joints.RightElbow.C1.Y, side0)
 		local wrist = elbow + (fist - elbow).Unit * LOWER
-		frames[side .. "Hand"] = between(wrist, fist, joints.RightWrist.C1.Y, 0, side0)
+		frames[side .. "Hand"] = between(wrist, fist, joints.RightWrist.C1.Y, side0)
 	end
 	return frames
 end

@@ -37,6 +37,7 @@ export type Sieger = {
 	Grip: number,
 	Hearts: number,
 	Held: boolean, -- holds on tight
+	Hammering: boolean, -- goes on hitting as long as he can
 	Swung: number, -- his last blow with the hammer
 	Shouted: number,
 	Damage: number, -- done to the stones, for the result
@@ -83,6 +84,7 @@ export type Siege = {
 local NONE: { Event } = table.freeze({}) :: any
 local SCALE = CONFIG.Scale
 local STEP = 0.1
+local OTHER: { [Side]: Side } = { Left = "Right", Right = "Left" }
 
 -- The ways at each node: { other end, way }
 local AROUND: { [string]: { { To: string, Way: number } } } = {}
@@ -140,6 +142,7 @@ function SiegeSim.AddSieger(siege: Siege, id: number, name: string, bot: boolean
 		Grip = CONFIG.Grip,
 		Hearts = CONFIG.Hearts,
 		Held = false,
+		Hammering = false,
 		Swung = -10,
 		Shouted = -100,
 		Damage = 0,
@@ -279,6 +282,12 @@ end
 
 SiegeSim.HoldAt = holdAt
 
+-- Where siegers begin, and come back to: out of reach, side by side
+function SiegeSim.Camp(id: number): (number, number)
+	local turn = (id % 5 - 2) * 0.16
+	return CONFIG.Home.X + math.sin(turn) * CONFIG.Camp, CONFIG.Home.Z - math.cos(turn) * CONFIG.Camp
+end
+
 -- What a sieger can do ------------------------------------------------------------------------------------------
 
 -- Where his golem walked to; only counts while it walks
@@ -353,7 +362,7 @@ local function fall(siege: Siege, sieger: Sieger, hit: boolean)
 		local side = if node.Side == "Left" then -1 elseif node.Side == "Right" then 1 else 0
 		sieger.X, sieger.Z = SiegeSim.ToWorld(siege.Giant, side * 0.9, 1.7)
 	end
-	sieger.Spot, sieger.Toward, sieger.Held = nil, nil, false
+	sieger.Spot, sieger.Toward, sieger.Held, sieger.Hammering = nil, nil, false, false
 	sieger.Grip = CONFIG.Grip
 	if hit or high > CONFIG.HighFall then
 		sieger.Hearts -= 1
@@ -363,6 +372,7 @@ local function fall(siege: Siege, sieger: Sieger, hit: boolean)
 		sieger.State = "Out"
 		sieger.Until = siege.Clock + CONFIG.OutFor
 		say(siege, { Kind = "Out", Sieger = sieger.Id, X = sieger.X, Z = sieger.Z })
+		sieger.X, sieger.Z = SiegeSim.Camp(sieger.Id)
 	else
 		sieger.State = "Down"
 		sieger.Until = siege.Clock + CONFIG.DownFor
@@ -434,6 +444,14 @@ function SiegeSim.Hammer(siege: Siege, id: number): boolean
 	return true
 end
 
+-- Goes on hammering until told otherwise
+function SiegeSim.KeepHammering(siege: Siege, id: number, on: boolean)
+	local sieger = siege.Siegers[id]
+	if sieger and sieger.State == "Climb" then
+		sieger.Hammering = on
+	end
+end
+
 -- Calls the colossus to himself
 function SiegeSim.Shout(siege: Siege, id: number): boolean
 	local sieger = siege.Siegers[id]
@@ -459,17 +477,21 @@ local function begin(siege: Siege, act: Act): boolean
 	return true
 end
 
+local function hangs(giant: Giant, side: Side): boolean
+	return giant.Limp[side] ~= nil
+end
+
 -- A fist on a point of the ground, or on the nearest one it reaches. The arm on that side, or the other if that one hangs.
 function SiegeSim.Slam(siege: Siege, x: number, z: number): boolean
 	local giant = siege.Giant
-	if not SiegeSim.Free(siege) or (giant.Limp.Left and giant.Limp.Right) then
+	if not SiegeSim.Free(siege) or (hangs(giant, "Left") and hangs(giant, "Right")) then
 		return false
 	end
 	local bx, bz = SiegeSim.ToBody(giant, x, z)
 	local angle = math.clamp(math.atan2(-bx, -bz), -Colossus.SlamAside, Colossus.SlamAside)
 	local side: Side = if angle > 0 then "Left" else "Right"
-	if giant.Limp[side] then
-		side = if side == "Left" then "Right" else "Left"
+	if hangs(giant, side) then
+		side = OTHER[side]
 		-- Across its body it gets less far around
 		angle = math.clamp(angle, -0.45, 0.45)
 	end
@@ -515,13 +537,16 @@ function SiegeSim.SwatHand(siege: Siege, spot: Spot): Side?
 	end
 	local other: Side = if node.Side == "Left" then "Right" else "Left"
 	if node.Height > 2 and node.Side then
-		return if limp[other] then nil else other -- no hand gets to its own arm
+		-- No hand gets to its own arm
+		local hurt: number? = limp[other]
+		return if hurt == nil then other else nil
 	end
 	local own: Side = node.Side or "Right"
-	if limp[own] == nil then
+	local ownHurt: number?, otherHurt: number? = limp[own], limp[other]
+	if ownHurt == nil then
 		return own
 	end
-	return if limp[other] == nil then other else nil
+	return if otherHurt == nil then other else nil
 end
 
 function SiegeSim.Swat(siege: Siege, id: number): boolean
@@ -686,7 +711,75 @@ local function stepSieger(siege: Siege, sieger: Sieger, dt: number)
 	end
 	if sieger.Grip <= 0 then
 		fall(siege, sieger, false)
+	elseif sieger.Hammering and sieger.Toward == nil and not sieger.Held then
+		SiegeSim.Hammer(siege, sieger.Id)
 	end
+end
+
+-- For the clients, five times a second: plain numbers and strings, and no empty places in lists
+export type Shown = {
+	Id: number,
+	Name: string,
+	Bot: boolean,
+	X: number,
+	Z: number,
+	State: string,
+	Way: number?,
+	Share: number?,
+	Toward: string?,
+	Grip: number,
+	Hearts: number,
+	Held: boolean,
+	Hammering: boolean,
+	Swung: number,
+	Shouted: number,
+}
+export type Packed = {
+	Clock: number,
+	Giant: Giant,
+	Siegers: { Shown },
+	Falls: number,
+	Ropes: number,
+	Order: string,
+	Over: string?,
+	Stuck: string?,
+}
+
+function SiegeSim.Pack(siege: Siege): Packed
+	local list: { Shown } = {}
+	for _, sieger in siege.Siegers do
+		local spot = sieger.Spot
+		table.insert(list, {
+			Id = sieger.Id,
+			Name = sieger.Name,
+			Bot = sieger.Bot,
+			X = sieger.X,
+			Z = sieger.Z,
+			State = sieger.State,
+			Way = if spot then spot.Way else nil,
+			Share = if spot then spot.Share else nil,
+			Toward = sieger.Toward,
+			Grip = sieger.Grip,
+			Hearts = sieger.Hearts,
+			Held = sieger.Held,
+			Hammering = sieger.Hammering or siege.Clock - sieger.Swung < CONFIG.HammerEvery,
+			Swung = sieger.Swung,
+			Shouted = sieger.Shouted,
+		})
+	end
+	table.sort(list, function(a: Shown, b: Shown)
+		return a.Id > b.Id
+	end)
+	return {
+		Clock = siege.Clock,
+		Giant = siege.Giant,
+		Siegers = list,
+		Falls = siege.Falls,
+		Ropes = SiegeSim.HeldRopes(siege),
+		Order = siege.Order,
+		Over = siege.Over,
+		Stuck = SiegeSim.Stuck(siege),
+	}
 end
 
 -- `think` is called before every small step: SiegeMind and SiegeCrew play in it

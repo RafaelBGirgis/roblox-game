@@ -1,0 +1,466 @@
+--!strict
+-- The golem siege (WAR.md) on the client: keys, camera and the words at the top. Field draws, Panel is the small screen.
+--
+-- A sieger on the ground walks as always. On the body the same stick or keys climb: it goes to the place that lies that way on
+-- the screen. A player who is the colossus moves a ring over the ground with them, and his fist comes down there.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CONFIG = require(Shared.Config.Modes.Siege)
+local Colossus = require(Shared.Colossus)
+local SiegeSim = require(Shared.Sim.War.SiegeSim)
+local WAYS = require(Shared.Config.Modes.SiegeRoutes)
+
+local Client = script.Parent.Parent
+local Theme = require(Client:WaitForChild("Ui").Theme)
+local CameraController = require(Client:WaitForChild("Controllers").CameraController) :: any
+local SoundController = require(Client.Controllers.SoundController) :: any
+local Field = require(script.Field)
+local Panel = require(script.Panel)
+local Surface = require(script.Surface)
+
+type Kit = any -- ModeController's
+type Mine = {
+	Field: Field.Field,
+	Panel: Panel.Panel,
+	Since: number,
+	Keys: string, -- which keys are shown now
+	Sent: string?, -- the node last asked for
+	SentAt: number,
+	View: CFrame?, -- the camera, for smoothness
+	Mode: "Intro" | "Climb" | "King" | nil, -- whose camera is on
+	Aim: Vector3?,
+	AimMoved: number,
+	Faced: number,
+	Order: string,
+}
+
+local ORDERS = { "Auto", "Climb", "Draw" }
+local ORDER_TEXT = { Auto = "Crew: free", Climb = "Crew: climb", Draw = "Crew: draw" }
+
+local me = (Players.LocalPlayer :: Player).UserId
+local runs: { [any]: Mine } = {}
+
+local Siege = {}
+
+local function shownOf(state: SiegeSim.Packed?, id: number): SiegeSim.Shown?
+	for _, one in if state then state.Siegers else {} do
+		if one.Id == id then
+			return one
+		end
+	end
+	return nil
+end
+
+-- Which way the player pushes, as on the screen: right and up
+local function push(): Vector2
+	local character = (Players.LocalPlayer :: Player).Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local camera = workspace.CurrentCamera
+	if humanoid == nil or camera == nil then
+		return Vector2.zero
+	end
+	local move = humanoid.MoveDirection
+	local look = camera.CFrame.LookVector
+	local ahead = Vector3.new(look.X, 0, look.Z)
+	if move.Magnitude < 0.2 or ahead.Magnitude < 0.01 then
+		return Vector2.zero
+	end
+	return Vector2.new(move:Dot(camera.CFrame.RightVector), move:Dot(ahead.Unit))
+end
+
+-- Climbing ----------------------------------------------------------------------------------------------------------
+
+-- The place that lies the way the player pushes
+local function wayTo(mine: Mine, one: SiegeSim.Shown, pushed: Vector2): (string?, number?)
+	local frames, camera = mine.Field.Frames, workspace.CurrentCamera
+	if frames == nil or camera == nil or one.Way == nil or one.Share == nil then
+		return nil, nil
+	end
+	local best, least, bestWay = nil :: string?, 0.35, nil :: number?
+	local spot: SiegeSim.Spot = { Way = one.Way, Share = one.Share }
+	local function try(way: number, to: string)
+		local ends = WAYS[way].To == to
+		local from = if way == spot.Way then spot.Share elseif ends then 0 else 1
+		local here = Surface.At(frames :: any, way, from, CONFIG.Scale)
+		local there = Surface.At(
+			frames :: any,
+			way,
+			if ends then math.min(1, from + 0.45) else math.max(0, from - 0.45),
+			CONFIG.Scale
+		)
+		local line = there - here
+		local flat = Vector2.new(line:Dot(camera.CFrame.RightVector), line:Dot(camera.CFrame.UpVector))
+		if flat.Magnitude < 0.5 then
+			return
+		end
+		local fits = flat.Unit:Dot(pushed.Unit)
+		if fits > least then
+			best, least, bestWay = to, fits, way
+		end
+	end
+	local node = SiegeSim.NodeAt(spot)
+	if node then
+		for _, next in SiegeSim.Around[node] do
+			try(next.Way, next.To)
+		end
+	else
+		try(spot.Way, WAYS[spot.Way].From)
+		try(spot.Way, WAYS[spot.Way].To)
+	end
+	return best, bestWay
+end
+
+local function climb(kit: Kit, mine: Mine, one: SiegeSim.Shown)
+	local pushed = push()
+	local now = os.clock()
+	local to, way = nil :: string?, nil :: number?
+	if pushed.Magnitude > 0.2 then
+		to, way = wayTo(mine, one, pushed)
+	end
+	if to == nil and one.Toward == nil then
+		mine.Sent = nil
+		return
+	end
+	-- Once for every change; again if the server has not taken it up
+	if to ~= mine.Sent or (to ~= one.Toward and now - mine.SentAt > 0.5) then
+		if now - mine.SentAt < 0.22 then
+			return
+		end
+		mine.Sent, mine.SentAt = to, now
+		mine.Field.Mine = { Toward = to, Way = way, Until = now + 0.45 }
+		kit.Ask("Go", to or "")
+	end
+end
+
+-- The words at the top ----------------------------------------------------------------------------------------------
+
+local function goal(kit: Kit, state: SiegeSim.Packed, one: SiegeSim.Shown?)
+	local stones = state.Giant.Stones
+	local left, whole, count = 0, 0, 0
+	for id, stone in CONFIG.Stones do
+		left += stones[id]
+		whole += stone.Health
+		count += if stones[id] <= 0 then 1 else 0
+	end
+	local act = state.Giant.Act
+	local text
+	if state.Over == "Won" then
+		text = "It falls!"
+	elseif state.Over then
+		text = "It walks away."
+	elseif one == nil then
+		text = "Shake them off and strike with your fists"
+	elseif act and act.Move == "Shake" and one.State == "Climb" then
+		text = "It shakes itself. Hold tight!"
+	elseif
+		act
+		and act.Move == "Swat"
+		and act.Spot
+		and not act.Landed
+		and one.Way
+		and one.Share
+		and SiegeSim.Between(act.Spot, { Way = one.Way, Share = one.Share }) < CONFIG.SwatReach
+	then
+		text = "Its hand comes for you. Climb away!"
+	elseif one.State == "Climb" then
+		local node = if one.Way and one.Share then SiegeSim.NodeAt({ Way = one.Way, Share = one.Share }) else nil
+		local place = if node then CONFIG.Nodes[node] else nil
+		if place and place.Stone and stones[place.Stone] > 0 and (count >= CONFIG.Stones[place.Stone].After) then
+			text = "Hammer the glowing stone!"
+		elseif one.Grip < 30 then
+			text = "Your grip is going. Rest on a ledge."
+		elseif count >= 4 then
+			text = "Climb to the crown on its head"
+		else
+			text = "Climb to a glowing stone"
+		end
+	elseif one.State == "Ground" then
+		text = if state.Stuck
+			then "Its fist is stuck. Climb up the arm!"
+			elseif count >= 4 then "The crown is open. Get up there!"
+			else "Climb a leg, or shout to draw its fists"
+	else
+		text = "Get up again..."
+	end
+	kit.Goal(text, 1 - left / whole)
+	kit.Clock(math.max(0, CONFIG.Seconds - state.Clock))
+end
+
+-- Keys ----------------------------------------------------------------------------------------------------------------
+
+local function setKeys(kit: Kit, mine: Mine, state: SiegeSim.Packed, one: SiegeSim.Shown?)
+	local list: { any } = {}
+	local early = state.Clock < CONFIG.ChangeWithin
+	if state.Over then
+		list = {}
+	elseif one == nil then
+		list = {
+			{ Id = "Slam", Text = "Fist", Icon = "Hand", Color = Theme.Persimmon },
+			{ Id = "Stomp", Text = "Stomp", Icon = "OldBoot", Color = Theme.Honey },
+			{ Id = "Shake", Text = "Shake", Icon = "Golem", Color = Theme.Berry },
+			if early
+				then { Id = "Sieger", Text = "Be a climber", Icon = "Undo", Color = Theme.Stone }
+				else { Id = "Swat", Text = "Swat", Icon = "Hand", Color = Theme.Plum },
+		}
+	elseif one.State == "Climb" then
+		list = {
+			{
+				Id = "Hammer",
+				Text = if one.Hammering then "Stop" else "Hammer",
+				Icon = "Hammer",
+				Color = if one.Hammering then Theme.Leaf else Theme.Persimmon,
+			},
+			{
+				Id = "Hold",
+				Text = if one.Held then "Let loose" else "Hold tight",
+				Icon = "Hand",
+				Color = if one.Held then Theme.Leaf else Theme.Sky,
+			},
+			{ Id = "LetGo", Text = "Jump down", Icon = "Stairs", Color = Theme.Stone },
+		}
+	else
+		local near = SiegeSim.CanGrab({ Giant = state.Giant, Clock = state.Clock } :: any, one :: any) ~= nil
+		local ready = state.Clock - one.Shouted >= CONFIG.ShoutEvery
+		list = {
+			{ Id = "Grab", Text = "Climb", Icon = "Up", Color = if near then Theme.Persimmon else Theme.Idle },
+			{ Id = "Shout", Text = "Shout", Icon = "Music", Color = if ready then Theme.Honey else Theme.Idle },
+			{ Id = "Order", Text = (ORDER_TEXT :: any)[state.Order], Icon = "People", Color = Theme.Sky },
+		}
+		if early then
+			table.insert(list, { Id = "King", Text = "Be the giant", Icon = "Golem", Color = Theme.Plum })
+		end
+	end
+	local key = ""
+	for _, item in list do
+		key ..= `{item.Id}/{item.Text}/{item.Color}|`
+	end
+	if key == mine.Keys then
+		return
+	end
+	mine.Keys = key
+	kit.Keys(list, function(id: string)
+		local now = mine.Field.State
+		local self = shownOf(now, me)
+		if id == "Hammer" then
+			kit.Ask("Hammer", if self and self.Hammering then 0 else 1)
+		elseif id == "Hold" then
+			kit.Ask("Hold", if self and self.Held then 0 else 1)
+		elseif id == "Order" then
+			local at = table.find(ORDERS, if now then now.Order else "Auto") or 1
+			kit.Ask("Order", ORDERS[at % #ORDERS + 1])
+		elseif id == "King" or id == "Sieger" then
+			kit.Ask("Be", id)
+		elseif id == "Slam" or id == "Stomp" then
+			local aim = mine.Aim
+			if aim then
+				kit.Ask(id, aim.X, aim.Z)
+			end
+		elseif id == "Swat" then
+			-- Whoever its hands get to, the highest first
+			local best: SiegeSim.Shown? = nil
+			local high = -1
+			for _, other in if now then now.Siegers else {} do
+				if other.State == "Climb" and other.Way and other.Share and now then
+					local spot = { Way = other.Way, Share = other.Share }
+					local height = SiegeSim.Height(spot)
+					if height > high and SiegeSim.SwatHand({ Giant = now.Giant } :: any, spot) then
+						best, high = other, height
+					end
+				end
+			end
+			if best then
+				kit.Ask("Swat", best.Id)
+			end
+		else
+			kit.Ask(id)
+		end
+	end, true)
+end
+
+-- Cameras -------------------------------------------------------------------------------------------------------------
+
+local function smooth(mine: Mine, goalFrame: CFrame, dt: number, speed: number): CFrame
+	local view = mine.View
+	local new = if view then view:Lerp(goalFrame, 1 - math.exp(-dt * speed)) else goalFrame
+	mine.View = new
+	return new
+end
+
+local function introCamera(mine: Mine, dt: number): CFrame?
+	local frames = mine.Field.Frames
+	local camera = workspace.CurrentCamera
+	if frames == nil or camera == nil then
+		return nil
+	end
+	local age = math.clamp((os.clock() - mine.Since) / CONFIG.Camera.Intro, 0, 1)
+	local x, z = SiegeSim.Camp(0)
+	local from = Vector3.new(x + 40, frames.LeftFoot.Position.Y + 26, z)
+	local feet, head = frames.LowerTorso.Position, frames.Head.Position
+	local at = feet:Lerp(head, age * age * (3 - 2 * age))
+	return smooth(mine, CFrame.lookAt(from, at), dt, 6)
+end
+
+local function climbCamera(mine: Mine, dt: number): CFrame?
+	local frame, frames = mine.Field.FrameOf(me), mine.Field.Frames
+	if frame == nil or frames == nil then
+		return mine.View
+	end
+	-- From behind the climber, a little above, and towards the outside so that the next holds are seen
+	local back = -frame.LookVector
+	local flat = Vector3.new(back.X, 0, back.Z)
+	flat = if flat.Magnitude > 0.1 then flat.Unit else -frames.UpperTorso.LookVector
+	local far = CONFIG.Camera.Climb
+	local from = frame.Position + flat * far + Vector3.new(0, far * 0.32, 0)
+	return smooth(mine, CFrame.lookAt(from, frame.Position + Vector3.new(0, 8, 0)), dt, 4)
+end
+
+local function kingCamera(mine: Mine, dt: number): CFrame?
+	local frames = mine.Field.Frames
+	if frames == nil then
+		return nil
+	end
+	local look = frames.LowerTorso.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z).Unit
+	local middle = Vector3.new(frames.LowerTorso.Position.X, frames.LeftFoot.Position.Y, frames.LowerTorso.Position.Z)
+	local from = middle - flat * CONFIG.Camera.KingBack + Vector3.new(0, CONFIG.Camera.KingUp, 0)
+	return smooth(mine, CFrame.lookAt(from, middle + flat * 45 + Vector3.new(0, 60, 0)), dt, 3)
+end
+
+local function setCamera(kit: Kit, mine: Mine, one: SiegeSim.Shown?)
+	local mode: any = nil
+	if os.clock() - mine.Since < CONFIG.Camera.Intro then
+		mode = "Intro"
+	elseif one == nil then
+		mode = "King"
+	elseif one.State == "Climb" then
+		mode = "Climb"
+	end
+	if mode == mine.Mode then
+		return
+	end
+	mine.Mode, mine.View = mode, nil
+	if mode == nil then
+		kit.Camera(nil)
+	else
+		local camera = workspace.CurrentCamera
+		mine.View = if mode ~= "Intro" and camera then camera.CFrame else nil
+		local fn = if mode == "Intro" then introCamera elseif mode == "Climb" then climbCamera else kingCamera
+		kit.Camera(function(dt: number): CFrame?
+			return fn(mine, dt)
+		end)
+	end
+end
+
+-- The colossus' ring: pushed with the stick, or on the nearest sieger when left alone
+local function aim(kit: Kit, mine: Mine, state: SiegeSim.Packed, dt: number)
+	local giant = state.Giant
+	local pushed, now = push(), os.clock()
+	local at = mine.Aim or Vector3.new(giant.X - math.sin(giant.Turn) * 80, 0, giant.Z - math.cos(giant.Turn) * 80)
+	local camera = workspace.CurrentCamera
+	if pushed.Magnitude > 0.2 and camera then
+		local look = camera.CFrame.LookVector
+		local ahead = Vector3.new(look.X, 0, look.Z).Unit
+		at += (camera.CFrame.RightVector * pushed.X + ahead * pushed.Y) * CONFIG.AimSpeed * dt
+		mine.AimMoved = now
+	elseif now - mine.AimMoved > 1.5 then
+		local best, least = nil :: Vector3?, 260
+		for _, one in state.Siegers do
+			local spot = Vector3.new(one.X, 0, one.Z)
+			local away = (spot - Vector3.new(giant.X, 0, giant.Z)).Magnitude
+			if one.State == "Ground" and away < least then
+				best, least = spot, away
+			end
+		end
+		at = if best then at:Lerp(best, math.min(1, dt * 3)) else at
+	end
+	local out = at - Vector3.new(giant.X, 0, giant.Z)
+	local most = CONFIG.Scale * Colossus.ReachMost + CONFIG.Leash
+	if out.Magnitude > most then
+		at = Vector3.new(giant.X, 0, giant.Z) + out.Unit * most
+	end
+	mine.Aim, mine.Field.Aim = at, at
+	if now - mine.Faced > 0.6 and giant.Act == nil then
+		mine.Faced = now
+		kit.Ask("Face", at.X, at.Z)
+	end
+end
+
+-- The mode --------------------------------------------------------------------------------------------------------------
+
+function Siege.Start(kit: Kit)
+	local field = Field.new(kit.Folder, function(sound: string, loud: number?)
+		SoundController.Play(sound, loud)
+	end, function(strength: number)
+		CameraController.Shake(strength)
+	end)
+	runs[kit] = {
+		Field = field,
+		Panel = Panel.new(kit.Root),
+		Since = os.clock(),
+		Keys = "",
+		SentAt = 0,
+		AimMoved = 0,
+		Faced = 0,
+		Order = "Auto",
+	}
+end
+
+function Siege.Update(kit: Kit)
+	local mine = runs[kit]
+	local held: { [string]: boolean } = {}
+	local war = kit.War
+	for id, place in if war then war.Places else {} do
+		held[id] = place.Owner ~= 0
+	end
+	mine.Field.Ropes(held)
+	local free = kit.Free()
+	mine.Panel.Place(free.X, free.Y, free.W, free.H)
+end
+
+function Siege.Told(kit: Kit, payload: any)
+	local mine = runs[kit]
+	if mine == nil or type(payload) ~= "table" or payload.State == nil then
+		return
+	end
+	local state: SiegeSim.Packed = payload.State
+	mine.Field.Read(state)
+	mine.Field.Events(payload.Events)
+	local one = shownOf(state, me)
+	mine.Panel.Show(state, one)
+	goal(kit, state, one)
+	setKeys(kit, mine, state, one)
+end
+
+function Siege.Step(kit: Kit, dt: number)
+	local mine = runs[kit]
+	local state = mine.Field.State
+	if state == nil then
+		return
+	end
+	mine.Field.Step(dt)
+	local one = shownOf(state, me)
+	setCamera(kit, mine, one)
+	if one and one.State == "Climb" and state.Over == nil then
+		climb(kit, mine, one)
+	elseif one == nil and state.Over == nil then
+		aim(kit, mine, state, dt)
+	end
+	if one then
+		mine.Aim, mine.Field.Aim = nil, nil
+	end
+end
+
+function Siege.Stop(kit: Kit)
+	local mine = runs[kit]
+	runs[kit] = nil
+	if mine then
+		kit.Camera(nil)
+		kit.Keys({}, function() end)
+		mine.Panel.Destroy()
+		mine.Field.Destroy()
+	end
+end
+
+return Siege
