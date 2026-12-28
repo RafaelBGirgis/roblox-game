@@ -44,7 +44,8 @@ return table.freeze({
 		Name = "The Tollmaster",
 		Think = 1.5, -- between two looks
 		RaidFrom = 35, -- seconds into the war: first the player learns to send wagons
-		Least = 4, -- squads: with fewer it goes home to muster
+		Troops = table.freeze({ Spears = 2, Archers = 1, Climbers = 1 }) :: { [string]: number }, -- fewer than a player: guards help it
+		Least = 3, -- squads: with fewer it goes home to muster
 		LookAhead = 40, -- seconds of road in which it looks for a place to cut wagons off
 		-- Its golem in a raid: server/War/LordGolem. Its soldiers are the band's Troops
 		Golem = table.freeze({
@@ -84,7 +85,7 @@ return table.freeze({
 		-- Of each wagon, a body of WarSim with a few guards
 		Wagon = table.freeze({ Health = 600, Radius = 9, Damage = 8, Reach = 30, Every = 1.5 }),
 		-- What falls off a broken wagon lies on the road for whoever stands there alone
-		Sack = table.freeze({ Reach = 18, Seconds = 1.5, Stay = 40 }),
+		Sack = table.freeze({ Reach = 26, Seconds = 1.5, Stay = 40 }),
 	}),
 
 	Coins = table.freeze({ PerGold = 0.25, Won = 100 }), -- for the town, when the war is over

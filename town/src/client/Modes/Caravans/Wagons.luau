@@ -21,10 +21,10 @@ local SET = "WorldTrade"
 local SCALE = LOOK.Scale
 local WHEEL = 0.85 * SCALE -- radius
 local HIDDEN = CFrame.new(0, -500, 0)
-local EARTH, RUT = Color3.fromRGB(150, 128, 88), Color3.fromRGB(122, 102, 70)
+local EARTH, RUT = Color3.fromRGB(226, 200, 150), Color3.fromRGB(186, 160, 116)
 local THICK = 1 -- of the road, nearly all of it under the grass
 local SOUTH = CFrame.Angles(0, math.pi, 0) -- the way they go
-local JUTE, GOLD = Color3.fromRGB(176, 142, 92), Color3.fromRGB(246, 184, 62)
+local JUTE, GOLD = Color3.fromRGB(224, 190, 132), Color3.fromRGB(246, 184, 62)
 
 type Piece = { Name: string, At: Vector3, Rolls: boolean?, Walks: number?, Dyed: boolean?, Extra: boolean? }
 -- At: right, up, ahead (minus) of the wagon's middle
@@ -111,7 +111,7 @@ local function newSack(parent: Instance, field: Battlefield.Field, sack: Sack): 
 		part.Parent = folder
 		return part
 	end
-	lump(Vector3.one * 4.4, Vector3.new(0, 1.6, 0), JUTE, Enum.Material.Fabric)
+	lump(Vector3.one * 4.4, Vector3.new(0, 1.6, 0), JUTE, Enum.Material.SmoothPlastic)
 	local coins = lump(Vector3.one * 2.4, Vector3.new(0, 3.6, 0), GOLD, Enum.Material.Metal)
 	-- What it is worth, to be seen from the golem's height
 	local gui = Instance.new("BillboardGui")

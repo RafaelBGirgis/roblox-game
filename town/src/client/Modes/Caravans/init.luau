@@ -96,8 +96,8 @@ local function showRaid(kit: Kit, mine: number, raid: any)
 		kit.Goal(
 			if raid.Sacks[1]
 				then `Stand by the gold on the road, alone. Robbed so far: {raid.Taken}`
-				elseif raid.Held then `They are stopped. Break the {wagons}!`
-				else `Get to the {wagons} and stop them`,
+				elseif raid.Held then `Stopped. Break the {wagons}!`
+				else `Get to the {wagons} and stop {if left == 1 then "it" else "them"}`,
 			nil
 		)
 	else

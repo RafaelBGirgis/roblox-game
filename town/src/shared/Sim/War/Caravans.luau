@@ -130,6 +130,10 @@ function Caravans.CountPlayers(state: State, team: number): number
 	return count
 end
 
+local function fullTroops(isPlayer: boolean): { [string]: number }
+	return if isPlayer then CaravansConfig.Troops else CaravansConfig.Computer.Troops
+end
+
 function Caravans.Join(state: State, id: number, name: string, team: number, isPlayer: boolean): Band
 	local depot = state.Teams[team]
 	local band: Band = {
@@ -142,7 +146,7 @@ function Caravans.Join(state: State, id: number, name: string, team: number, isP
 		Goal = { Do = "Go", X = depot.X, Z = depot.Z },
 		Way = {},
 		LookAt = 0,
-		Troops = table.clone(CaravansConfig.Troops),
+		Troops = table.clone(fullTroops(isPlayer)),
 		MusterAt = 0,
 		RestUntil = 0,
 	}
@@ -361,13 +365,14 @@ end
 Caravans.CountTroops = countTroops
 
 local function muster(state: State, band: Band)
-	if countTroops(band.Troops) >= countTroops(CaravansConfig.Troops) then
+	local full = fullTroops(band.IsPlayer)
+	if countTroops(band.Troops) >= countTroops(full) then
 		band.MusterAt = state.Clock + CaravansConfig.Muster
 	elseif state.Clock >= band.MusterAt then
 		band.MusterAt = state.Clock + CaravansConfig.Muster
 		-- The kind that is missing most; by name where two are level, or it would differ from run to run
 		local best: string?, least = nil, 0
-		for kind, many in CaravansConfig.Troops do
+		for kind, many in full do
 			local missing = many - (band.Troops[kind] or 0)
 			if missing > least or (missing == least and best and kind < best) then
 				best, least = kind, missing
