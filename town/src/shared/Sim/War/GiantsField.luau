@@ -1,65 +1,60 @@
 --!strict
--- The giants wake (WAR.md): where the players stand when he gets up. Pure: only the shape of the land.
+-- The giants wake (WAR.md): who stands where on the battlefield when he gets up. Pure.
 local Shared = script.Parent.Parent.Parent
 local GiantsConfig = require(Shared.Config.Modes.Giants)
-local HamletConfig = require(Shared.Config.HamletConfig)
-local Land = require(Shared.World.Land)
-local RealmConfig = require(Shared.Config.RealmConfig)
-local WorldConfig = require(Shared.Config.WorldConfig)
 
-local START = GiantsConfig.Start
-local TRIES = 110
+-- What this mode needs of World/Battlefield
+export type Field = {
+	X: number,
+	Z: number,
+	HeightAt: (x: number, z: number) -> number,
+	Castle: { X: number, Z: number, Radius: number, GateX: number, GateZ: number }?,
+}
+
+local FIELD, START = GiantsConfig.Field, GiantsConfig.Start
 
 local GiantsField = {}
 
-local function isClear(x: number, z: number): boolean
-	for _, realm in RealmConfig.Realms do
-		if (realm.X - x) ^ 2 + (realm.Z - z) ^ 2 < START.Clear.Realm ^ 2 then
-			return false
-		end
-	end
-	for _, hamlet in HamletConfig.Hamlets do
-		if (hamlet.X - x) ^ 2 + (hamlet.Z - z) ^ 2 < START.Clear.Hamlet ^ 2 then
-			return false
-		end
-	end
-	return Land.HeightAt(x, z) > WorldConfig.WaterLevel + 1 and Land.SlopeAt(x, z) <= START.Slope
+function GiantsField.WakeOf(field: Field): (number, number)
+	return field.X + FIELD.WakeX, field.Z + FIELD.WakeZ
 end
 
--- The ground for player number `index` (1 is the first): x, z. `isBlocked` says no to a place for reasons of its own.
-function GiantsField.StartOf(
-	id: string,
-	index: number,
-	isBlocked: ((x: number, z: number) -> boolean)?
-): (number, number)
-	local giant = GiantsConfig.Giants[id]
-	local wake, first = giant.Wake, giant.Path[1].Way[1]
-	local ahead = math.atan2(first[2] - wake[2], first[1] - wake[1])
-	local step = START.Step / START.Away
-	local taken: { { number } } = {}
-	for try = 0, TRIES - 1 do
-		-- Straight ahead first, then to both sides by turns; once round, and further away the next time
-		local round = math.floor(try * step / (2 * math.pi))
-		local aside = math.ceil(try / 2) * step * (if try % 2 == 0 then 1 else -1)
-		local away = START.Away + round * START.Apart
-		local x, z = wake[1] + math.cos(ahead + aside) * away, wake[2] + math.sin(ahead + aside) * away
-		if isClear(x, z) and not (isBlocked and isBlocked(x, z)) then
-			local isApart = true
-			for _, other in taken do
-				if (other[1] - x) ^ 2 + (other[2] - z) ^ 2 < START.Apart ^ 2 then
-					isApart = false
+local function isNear(x: number, z: number, toX: number, toZ: number, radius: number): boolean
+	return (x - toX) ^ 2 + (z - toZ) ^ 2 < radius * radius
+end
+
+-- The ground for one more player, where `others` ({ x, z }) stand already: x, z
+function GiantsField.StartOf(field: Field, others: { { number } }): (number, number)
+	local wakeX, wakeZ = GiantsField.WakeOf(field)
+	local castle = field.Castle
+	local ahead = if castle then math.atan2(castle.Z - wakeZ, castle.X - wakeX) else 0
+	local reach = FIELD.Flat - START.Edge
+	-- Straight ahead of him first, then to both sides by turns, and behind that the next row
+	for row = 0, 5 do
+		local away = START.Away + row * START.Apart
+		local step = START.Step / away
+		for try = 0, math.floor(math.pi / step) do
+			local aside = math.ceil(try / 2) * step * (if try % 2 == 0 then 1 else -1)
+			local x, z = wakeX + math.cos(ahead + aside) * away, wakeZ + math.sin(ahead + aside) * away
+			if not isNear(x, z, field.X, field.Z, reach) then
+				continue
+			end
+			if castle and isNear(x, z, castle.X, castle.Z, castle.Radius + START.Apart / 2) then
+				continue
+			end
+			local isFree = true
+			for _, other in others do
+				if isNear(x, z, other[1], other[2], START.Apart) then
+					isFree = false
 					break
 				end
 			end
-			if isApart then
-				table.insert(taken, { x, z })
-				if #taken == index then
-					return x, z
-				end
+			if isFree then
+				return x, z
 			end
 		end
 	end
-	return wake[1] + math.cos(ahead) * START.Away, wake[2] + math.sin(ahead) * START.Away
+	return wakeX + math.cos(ahead) * START.Away, wakeZ + math.sin(ahead) * START.Away
 end
 
 return table.freeze(GiantsField)

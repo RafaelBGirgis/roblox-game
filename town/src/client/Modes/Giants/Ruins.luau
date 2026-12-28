@@ -1,15 +1,13 @@
 --!strict
--- Walls of a kingdom that fall, on this player's own screen: towers, gates and walls sink and lean, and smoke stands over them.
--- At the end everything is where it was.
+-- The castle on the battlefield when it falls, on this player's own screen: towers, gates and walls sink and lean, and smoke
+-- stands over them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GiantsConfig = require(Shared.Config.Modes.Giants)
-local Land = require(Shared.World.Land)
-local RealmConfig = require(Shared.Config.RealmConfig)
 
 export type Ruins = {
-	Fall: (realm: string) -> boolean, -- whether it is new
+	Fall: (at: Vector3) -> boolean, -- the castle's middle; whether it is new
 	Step: (now: number) -> (),
 	Destroy: () -> (),
 }
@@ -18,6 +16,7 @@ type Piece = { Part: BasePart, From: CFrame, To: CFrame, Began: number, Done: bo
 local SINK = GiantsConfig.Show.Sink
 local FALLS = { "Tower", "TowerRoof", "Gatehouse", "Wall", "Palisade", "Banner", "Keep" } -- names begin with one of these
 local LOOK_EVERY = 1 -- parts come and go with streaming
+local FIELD, CASTLE = "Battlefield", "Castle" -- where the core puts its stones: workspace.Battlefield.Castle
 
 local Ruins = {}
 
@@ -31,50 +30,43 @@ local function doesFall(name: string): boolean
 end
 
 function Ruins.new(parent: Instance): Ruins
-	local fallen: { [string]: number } = {} -- since when; -1: not yet begun
+	local fallen: number? = nil -- since when
 	local pieces: { [BasePart]: Piece } = {}
 	local lookedAt = -math.huge
 
-	local function look(now: number)
-		local island = workspace:FindFirstChild("Island")
-		local realms = island and island:FindFirstChild("Realms")
-		if realms == nil then
-			return
-		end
-		for id, began in fallen do
-			local folder = realms:FindFirstChild(id)
-			for _, part in if folder then folder:GetChildren() else {} do
-				if not part:IsA("BasePart") or pieces[part] or not doesFall(part.Name) then
-					continue
-				end
-				local from = part.CFrame
-				-- By its own place, so that it falls the same way for everybody
-				local dice = Random.new(math.floor(from.X * 7 + from.Z * 13))
-				local down = part.Size.Y * SINK.Share * dice:NextNumber(0.8, 1.2)
-				local tilt = math.rad(SINK.Tilt)
-				pieces[part] = {
-					Part = part,
-					From = from,
-					To = CFrame.new(from.Position - Vector3.new(0, down, 0))
-						* CFrame.Angles(dice:NextNumber(-tilt, tilt), 0, dice:NextNumber(-tilt, tilt))
-						* from.Rotation,
-					Began = began + dice:NextNumber(0, 0.7),
-					Done = false,
-				}
+	local function look(now: number, began: number)
+		local field = workspace:FindFirstChild(FIELD)
+		local castle = field and field:FindFirstChild(CASTLE)
+		for _, part in if castle then castle:GetDescendants() else {} do
+			if not part:IsA("BasePart") or pieces[part] or not doesFall(part.Name) then
+				continue
 			end
+			local from = part.CFrame
+			-- By its own place, so that it falls the same way for everybody
+			local dice = Random.new(math.floor(from.X * 7 + from.Z * 13))
+			local down = part.Size.Y * SINK.Share * dice:NextNumber(0.8, 1.2)
+			local tilt = math.rad(SINK.Tilt)
+			pieces[part] = {
+				Part = part,
+				From = from,
+				To = CFrame.new(from.Position - Vector3.new(0, down, 0))
+					* CFrame.Angles(dice:NextNumber(-tilt, tilt), 0, dice:NextNumber(-tilt, tilt))
+					* from.Rotation,
+				Began = began + dice:NextNumber(0, 0.7),
+				Done = false,
+			}
 		end
 		lookedAt = now
 	end
 
-	local function smoke(id: string)
-		local realm = RealmConfig.Realms[id]
+	local function smoke(at: Vector3)
 		local part = Instance.new("Part")
 		part.Name = "Smoke"
 		part.Size = Vector3.new(60, 2, 60)
 		part.Transparency = 1
 		part.Anchored = true
 		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
-		part.CFrame = CFrame.new(realm.X, Land.TravelAt(realm.X, realm.Z) + 6, realm.Z)
+		part.CFrame = CFrame.new(at + Vector3.new(0, 6, 0))
 		local plume = Instance.new("ParticleEmitter")
 		plume.Texture = "rbxasset://textures/particles/smoke_main.dds"
 		plume.Color = ColorSequence.new(Color3.fromRGB(132, 122, 108))
@@ -92,19 +84,19 @@ function Ruins.new(parent: Instance): Ruins
 	end
 
 	return {
-		Fall = function(realm: string): boolean
-			if fallen[realm] then
+		Fall = function(at: Vector3): boolean
+			if fallen then
 				return false
 			end
-			fallen[realm] = os.clock()
+			fallen = os.clock()
 			lookedAt = -math.huge
-			smoke(realm)
+			smoke(at)
 			return true
 		end,
 		Step = function(_now: number)
 			local now = os.clock()
-			if next(fallen) and now - lookedAt > LOOK_EVERY then
-				look(now)
+			if fallen and now - lookedAt > LOOK_EVERY then
+				look(now, fallen)
 			end
 			for part, piece in pieces do
 				if piece.Done then
@@ -120,7 +112,7 @@ function Ruins.new(parent: Instance): Ruins
 				part.CFrame = piece.From
 			end
 			table.clear(pieces)
-			table.clear(fallen)
+			fallen = nil
 		end,
 	}
 end

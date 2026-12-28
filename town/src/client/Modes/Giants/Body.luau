@@ -1,18 +1,18 @@
 --!strict
 -- The giant who walks in his sleep, as this player sees him: a Colossus that follows the body the war core moves, and does what
--- GiantsSim.View says. While he is up, the place where he lies is empty.
+-- GiantsSim.View says. He sits asleep on the battlefield until he wakes.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Colossus = require(Shared.Colossus)
 local GiantsConfig = require(Shared.Config.Modes.Giants)
-local Land = require(Shared.World.Land)
+local GiantsField = require(Shared.Sim.War.GiantsField)
 local Rig = require(script.Parent.Parent.Parent:WaitForChild("Colossus"):WaitForChild("Rig"))
 
 export type Body = {
 	Giant: GiantsConfig.Giant,
 	Ground: Vector3, -- under his middle
-	Up: boolean, -- he is drawn, and his bed is empty
+	Up: boolean, -- he has begun to get up
 	Step: (view: any, at: Vector3?, now: number, dt: number) -> string?, -- "Left" or "Right": this foot comes down now
 	Fade: (mine: Vector3?) -> (), -- see-through while he stands between the camera and this golem
 	Foot: (side: string) -> Vector3,
@@ -23,35 +23,6 @@ local SHOW = GiantsConfig.Show
 local V = Vector3.new
 
 local Body = {}
-
--- His pieces in the overworld
-local function bedOf(giant: GiantsConfig.Giant): { Instance }
-	local island = workspace:FindFirstChild("Island")
-	local region = island and island:FindFirstChild(giant.Region)
-	local landmark = region and region:FindFirstChild(giant.Landmark, true)
-	if landmark == nil then
-		return {}
-	elseif giant.Only == nil then
-		return { landmark }
-	end
-	-- Others lie beside him: the nearest of each piece
-	local found: { Instance } = {}
-	for _, name in giant.Only :: { string } do
-		local best: BasePart?, least = nil, math.huge
-		for _, part in landmark:GetDescendants() do
-			if part:IsA("BasePart") and part.Name == name then
-				local far = (part.Position - V(giant.Wake[1], part.Position.Y, giant.Wake[2])).Magnitude
-				if far < least then
-					best, least = part, far
-				end
-			end
-		end
-		if best then
-			table.insert(found, best)
-		end
-	end
-	return found
-end
 
 -- What falls off him as he walks: snow, water, sparks or dust
 local function wear(rig: Rig.Rig, giant: GiantsConfig.Giant)
@@ -75,10 +46,10 @@ local function wear(rig: Rig.Rig, giant: GiantsConfig.Giant)
 	falls.Parent = rig.Parts.UpperTorso
 end
 
-function Body.new(parent: Instance, id: string): Body
+function Body.new(parent: Instance, id: string, field: GiantsField.Field): Body
+	local wakeX, wakeZ = GiantsField.WakeOf(field)
 	local giant = GiantsConfig.Giants[id]
 	local scale = giant.Scale
-	local bed: { { Thing: Instance, Parent: Instance? } } = {}
 	local rig: Rig.Rig? = nil
 	local place: Vector3? = nil
 	local turn: number? = nil
@@ -102,16 +73,16 @@ function Body.new(parent: Instance, id: string): Body
 	end
 
 	local function height(x: number, z: number): number
-		return (Land.TravelAt(x, z))
+		return field.HeightAt(x, z)
 	end
 
 	body = {
 		Giant = giant,
-		Ground = V(giant.Wake[1], height(giant.Wake[1], giant.Wake[2]), giant.Wake[2]),
+		Ground = V(wakeX, height(wakeX, wakeZ), wakeZ),
 		Up = false,
 		Step = function(view: any, at: Vector3?, now: number, dt: number): string?
 			local since = now - view.Since
-			local goal = at or place or V(giant.Wake[1], 0, giant.Wake[2])
+			local goal = at or place or V(wakeX, 0, wakeZ)
 			local before = place or goal
 			local moved = V(goal.X - before.X, 0, goal.Z - before.Z).Magnitude / scale
 			place = goal
@@ -146,19 +117,12 @@ function Body.new(parent: Instance, id: string): Body
 			kneel += math.clamp(kneels - kneel, -change, change)
 			nod += ((if view.Phase == "Kneel" then 0.25 else 0.12) - nod) * share
 
-			if view.Phase == "Wake" and since < GiantsConfig.RiseAfter then
-				return nil -- still what everybody knows as a hill
-			end
+			body.Up = body.Up or view.Phase ~= "Wake" or since >= GiantsConfig.RiseAfter
 			local shown = rig
 			if shown == nil then
 				local fresh = Rig.new(parent, giant.Kind, scale, giant.Order * 13)
 				wear(fresh, giant)
 				rig, shown = fresh, fresh
-				for _, thing in bedOf(giant) do
-					table.insert(bed, { Thing = thing, Parent = thing.Parent })
-					thing.Parent = nil
-				end
-				body.Up = true
 			end
 			local drawn = shown :: Rig.Rig
 
@@ -239,14 +203,6 @@ function Body.new(parent: Instance, id: string): Body
 			return V(at.X, height(at.X, at.Z), at.Z)
 		end,
 		Destroy = function()
-			for _, piece in bed do
-				if piece.Parent then
-					pcall(function()
-						piece.Thing.Parent = piece.Parent
-					end)
-				end
-			end
-			table.clear(bed)
 			if rig then
 				rig.Destroy()
 				rig = nil
