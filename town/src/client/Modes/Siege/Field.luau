@@ -8,7 +8,6 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CONFIG = require(Shared.Config.Modes.Siege)
 local Colossus = require(Shared.Colossus)
-local Land = require(Shared.World.Land)
 local SiegeSim = require(Shared.Sim.War.SiegeSim)
 local WAYS = require(Shared.Config.Modes.SiegeRoutes)
 
@@ -27,6 +26,7 @@ local HOLDERS = { RopeNorth = "RightHand", RopeEast = "LowerTorso", RopeSouth = 
 
 local SIDES: { [string]: number } = { Left = 1, Right = -1 }
 
+type Ground = (x: number, z: number) -> number -- height of the battlefield
 type Sign = { Gui: BillboardGui, Grip: Kit.Bar, Hearts: TextLabel }
 type Climber = {
 	Rig: Rig.Rig?, -- of a computer player
@@ -60,7 +60,6 @@ export type Field = {
 	Destroy: () -> (),
 }
 
-local SIEGER_ROCK = CONFIG.SiegerScale + 3 -- golems greater than this can hide the picture
 local AXES = { "X", "Y", "Z" }
 
 local Field = {}
@@ -85,9 +84,9 @@ local function disc(name: string, color: Color3, parent: Instance): Part
 	return part
 end
 
-local function lay(part: Part, x: number, z: number, radius: number, height: number)
+local function lay(ground: Ground, part: Part, x: number, z: number, radius: number, height: number)
 	part.Size = Vector3.new(1.4, radius * 2, radius * 2)
-	part.CFrame = CFrame.new(x, Land.TravelAt(x, z) + height, z) * CFrame.Angles(0, 0, math.pi / 2)
+	part.CFrame = CFrame.new(x, ground(x, z) + height, z) * CFrame.Angles(0, 0, math.pi / 2)
 end
 
 local function newSign(parent: Instance, name: string, mine: boolean): Sign
@@ -128,12 +127,17 @@ local function moveTo(from: number, to: number, share: number): number
 	return from + (to - from) * share
 end
 
-function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), shake: (strength: number) -> ()): Field
+function Field.new(
+	ground: Ground,
+	folder: Folder,
+	play: (sound: string, loud: number?) -> (),
+	shake: (strength: number) -> ()
+): Field
 	local me = (Players.LocalPlayer :: Player).UserId
 	local rig = Rig.new(folder, CONFIG.Kind, SCALE, 11)
 	local climbers: { [number]: Climber } = {}
 	local shown = { X = CONFIG.Home.X, Z = CONFIG.Home.Z, Turn = 0, Walked = 0, Pace = 0, Look = 0, Y = 0 }
-	shown.Y = Land.TravelAt(shown.X, shown.Z)
+	shown.Y = ground(shown.X, shown.Z)
 	local field: Field = {} :: any
 	field.Clock = 0
 	field.Mine = { Until = 0 }
@@ -162,7 +166,7 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 		stake.Material = Enum.Material.Wood
 		stake.Size = Vector3.new(16, 3.4, 3.4)
 		local lean = CFrame.lookAt(Vector3.zero, Vector3.new(rope.X, 0, rope.Z)) * CFrame.Angles(math.rad(-20), 0, 0)
-		stake.CFrame = CFrame.new(x, Land.TravelAt(x, z) + 6, z) * lean * CFrame.Angles(0, 0, math.pi / 2)
+		stake.CFrame = CFrame.new(x, ground(x, z) + 6, z) * lean * CFrame.Angles(0, 0, math.pi / 2)
 		local low, high = Instance.new("Attachment"), Instance.new("Attachment")
 		low.Position = Vector3.new(6, 0, 0)
 		low.Parent = stake
@@ -232,7 +236,7 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 		shown.Turn += turn * share
 		shown.Walked = moveTo(shown.Walked, giant.Walked, share)
 		shown.Pace = moveTo(shown.Pace, giant.Pace, math.min(1, dt * 4))
-		shown.Y = moveTo(shown.Y, Land.TravelAt(shown.X, shown.Z), math.min(1, dt * 3))
+		shown.Y = moveTo(shown.Y, ground(shown.X, shown.Z), math.min(1, dt * 3))
 		local where: any = { X = shown.X, Z = shown.Z, Turn = shown.Turn }
 
 		local look = 0
@@ -272,8 +276,8 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 			doing = { Move = act.Move, Side = act.Side :: any, At = at, Hold = act.Hold }
 		end
 		local posture = Colossus.Posture(base, doing, if act then field.Clock - act.Began else 0)
-		local ground = CFrame.new(shown.X, shown.Y, shown.Z) * CFrame.Angles(0, shown.Turn, 0)
-		local frames = Colossus.Place(Colossus.Frames(posture), ground, SCALE)
+		local foot = CFrame.new(shown.X, shown.Y, shown.Z) * CFrame.Angles(0, shown.Turn, 0)
+		local frames = Colossus.Place(Colossus.Frames(posture), foot, SCALE)
 		field.Frames = frames
 		rig.Set(frames)
 
@@ -313,8 +317,8 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 			else 0
 		if act and before and radius > 0 and act.X and act.Z then
 			local near = math.clamp((field.Clock - act.Began) / Colossus.LandsAt(act.Move), 0.02, 1)
-			lay(edge, act.X, act.Z, radius, 0.6)
-			lay(fill, act.X, act.Z, radius * near, 1)
+			lay(ground, edge, act.X, act.Z, radius, 0.6)
+			lay(ground, fill, act.X, act.Z, radius * near, 1)
 			edge.Transparency, fill.Transparency = 0.72, 0.45
 		else
 			edge.Transparency, fill.Transparency = 1, 1
@@ -327,7 +331,7 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 		end
 		local ring = field.Aim
 		if ring then
-			lay(aim, ring.X, ring.Z, CONFIG.SlamRadius, 0.8)
+			lay(ground, aim, ring.X, ring.Z, CONFIG.SlamRadius, 0.8)
 			aim.Transparency = 0.68
 		else
 			aim.Transparency = 1
@@ -407,9 +411,9 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 					Time = field.Clock + one.Id,
 					Fallen = climber.Fallen,
 				}
-				local ground = CFrame.new(climber.X, Land.TravelAt(climber.X, climber.Z), climber.Z)
+				local foot = CFrame.new(climber.X, ground(climber.X, climber.Z), climber.Z)
 					* CFrame.Angles(0, climber.Turn, 0)
-				own.Set(Colossus.Place(Colossus.Frames(Colossus.Posture(base, nil, 0)), ground, size))
+				own.Set(Colossus.Place(Colossus.Frames(Colossus.Posture(base, nil, 0)), foot, size))
 			end
 		else
 			local player = Players:GetPlayerByUserId(one.Id)
@@ -510,23 +514,6 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 		return if climber then climber.Frame else nil
 	end
 
-	-- Old Moss and other great golems nearby
-	local others: { Model } = {}
-	local looked = -math.huge
-	local function great(): { Model }
-		if os.clock() - looked > 2 then
-			looked = os.clock()
-			table.clear(others)
-			for _, model in workspace:GetChildren() do
-				local size = model:GetAttribute("BodyScale")
-				if model:IsA("Model") and type(size) == "number" and size > SIEGER_ROCK then
-					table.insert(others, model)
-				end
-			end
-		end
-		return others
-	end
-
 	-- The rock can't be asked with rays (it is only a picture), so its limbs count as boxes, a bit smaller than they look
 	field.Clear = function(from: Vector3, way: Vector3, far: number): number
 		local limbs: { BasePart } = {}
@@ -540,9 +527,6 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 			end
 		end
 		add(rig.Parts.UpperTorso.Parent)
-		for _, model in great() do
-			add(model)
-		end
 		local free: number = far
 		for _, limb in limbs do
 			local start = limb.CFrame:PointToObjectSpace(from)
@@ -582,7 +566,7 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 	field.Events = function(events: { any })
 		for _, event in events do
 			local x, z = event.X, event.Z
-			local spot = if x and z then Vector3.new(x, Land.TravelAt(x, z) + 1, z) else nil
+			local spot = if x and z then Vector3.new(x, ground(x, z) + 1, z) else nil
 			if event.Kind == "Act" then
 				if event.Move == "Shake" or event.Move == "Roar" then
 					play("DeepWakes", 1)

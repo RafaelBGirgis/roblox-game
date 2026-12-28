@@ -32,6 +32,14 @@ local Players = { PlayerAdded = signal(), PlayerRemoving = signal() }
 function Players.GetPlayers()
 	return table.clone(everybody)
 end
+function Players.GetPlayerByUserId(_, id)
+	for _, player in everybody do
+		if player.UserId == id then
+			return player
+		end
+	end
+	return nil
+end
 local heartbeat, tried = signal(), signal()
 local attributes = {}
 environment.workspace = {
@@ -108,6 +116,17 @@ local function last(name, player)
 	return nil
 end
 
+local fields = 0
+Loader.Replace("src/server/World/FieldBuilder.luau", {
+	Build = function()
+		fields += 1
+		return {
+			Destroy = function()
+				fields -= 1
+			end,
+		}
+	end,
+})
 Loader.Replace("src/shared/Meshes.luau", { Want = function() end })
 local WarSim = Loader.Require("src/shared/Sim/WarSim.luau")
 local ModeService = Loader.Require("src/server/Services/ModeService.luau")
@@ -205,8 +224,14 @@ end
 handlers.ModeGo(ann, "Siege")
 local run = ModeService:Now()
 check(run ~= nil, "no siege: " .. tostring(warned[1]))
-check(bodies[ann].Scale == CONFIG.SiegerScale, "every sieger has one size")
-pass(0.6)
+check(bodies[ann].Scale == CONFIG.SiegerScale, `size {bodies[ann].Scale}: {warned[1]}`)
+check(fields == 1 and math.abs(part(ann).Position.X - CONFIG.Home.X) < CONFIG.Flat, "on a battlefield of its own")
+local begun = part(ann).Position
+check(
+	math.abs(math.sqrt((begun.X - CONFIG.Home.X) ^ 2 + (begun.Z - CONFIG.Home.Z) ^ 2) - CONFIG.Camp) < 1,
+	"at the camp"
+)
+pass(12)
 check(#told(ann).State.Siegers == 3, "computer players fill the empty places")
 check(shown(ann).State == "Ground" and WarSim.CountSquads(run.War, 1) == 3, "a sieger with soldiers")
 
@@ -300,6 +325,7 @@ for _ = 1, 60 do
 end
 check(ModeService:Now() == nil, "a siege ends")
 check(last("WarResult", ben) ~= nil and bodies[ben].Scale == nil and not part(ben).Anchored, "with a result, and home")
+check(fields == 0, "the battlefield is gone")
 check(#warned == 0, tostring(warned[1]))
 
 -- The places on the stone go along with the body, and no pose has a hole in it

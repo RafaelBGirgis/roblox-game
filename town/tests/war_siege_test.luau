@@ -195,7 +195,8 @@ return function(h)
 			local siege = Sim.New(dice(seed))
 			local crew = {}
 			for id = 1, 3 do
-				Sim.AddSieger(siege, -id, "Bot", true, -60 + 40 * id, 190)
+				local x, z = Sim.Camp(-id)
+				Sim.AddSieger(siege, -id, "Bot", true, x, z)
 			end
 			while siege.Over == nil do
 				Sim.Step(siege, 0.2, function(on, dt)

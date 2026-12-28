@@ -476,7 +476,7 @@ end
 -- The mode --------------------------------------------------------------------------------------------------------------
 
 function Siege.Start(kit: Kit)
-	local field = Field.new(kit.Folder, function(sound: string, loud: number?)
+	local field = Field.new(kit.Field.HeightAt, kit.Folder, function(sound: string, loud: number?)
 		SoundController.Play(sound, loud)
 	end, function(strength: number)
 		CameraController.Shake(strength)
