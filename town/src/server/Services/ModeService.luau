@@ -86,7 +86,7 @@ local function notify(player: Player, text: string, tone: Tone)
 end
 
 -- Runs a function of the mode. An error ends the run.
-local function call(what: string, fn: ((...any) -> ())?, ...: any): boolean
+local function call(what: string, fn: any, ...: any): boolean
 	if fn == nil then
 		return true
 	end

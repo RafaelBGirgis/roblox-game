@@ -330,12 +330,12 @@ local function groundTarget(x: number, z: number, reach: number, squadsToo: bool
 			return { Kind = "Place", X = place.X, Z = place.Z, Id = id }
 		end
 	end
-	return best
+	return best :: any
 end
 
 -- What is under a point of the screen, from the corner of the window
 local function screenTarget(at: Vector2): Target?
-	local current, camera = run, workspace.CurrentCamera
+	local current, camera = run, workspace.CurrentCamera :: Camera?
 	if current == nil or camera == nil then
 		return nil
 	end
@@ -403,7 +403,7 @@ end
 
 -- A rock flies at the enemy nearest to where the player looks
 local function throwAt(body: WarView.Body): (number?, number?)
-	local current, camera = run, workspace.CurrentCamera
+	local current, camera = run, workspace.CurrentCamera :: Camera?
 	if current == nil or camera == nil then
 		return nil, nil
 	end
@@ -669,7 +669,7 @@ local function setCamera(fn: ((dt: number) -> CFrame?)?)
 		controllers.CameraController.SetAway(fn ~= nil)
 		if fn then
 			RunService:BindToRenderStep(CAMERA_STEP, Enum.RenderPriority.Camera.Value + 5, function(dt: number)
-				local camera = workspace.CurrentCamera
+				local camera: Camera? = workspace.CurrentCamera
 				local frame = fn(dt)
 				if camera and frame then
 					camera.CameraType = Enum.CameraType.Scriptable
@@ -678,7 +678,7 @@ local function setCamera(fn: ((dt: number) -> CFrame?)?)
 			end)
 		else
 			RunService:UnbindFromRenderStep(CAMERA_STEP)
-			local camera = workspace.CurrentCamera
+			local camera: Camera? = workspace.CurrentCamera
 			if camera then
 				camera.CameraType = Enum.CameraType.Custom
 			end
@@ -734,7 +734,7 @@ local function start(id: string)
 		controllers.TownStore.BodyOf,
 		controllers.CameraController.Shake,
 		function(name: string, at: Vector3)
-			local camera = workspace.CurrentCamera
+			local camera: Camera? = workspace.CurrentCamera
 			local far = if camera then (camera.CFrame.Position - at).Magnitude else 0
 			if sounds and far < 600 then
 				sounds.Play(name, 1 - far / 700)
@@ -754,7 +754,8 @@ local function start(id: string)
 		Me = player.UserId,
 		Goal = screen.SetGoal,
 		Clock = function(seconds: number?)
-			new.ClockEnd = if seconds then os.clock() + seconds else nil
+			local over: number? = if seconds then os.clock() + seconds else nil
+			new.ClockEnd = over
 			screen.SetClock(seconds)
 		end,
 		Say = say,
@@ -784,7 +785,7 @@ local function start(id: string)
 		Ready = {},
 		Camera = nil,
 		Broken = false,
-	}
+	} :: any
 	run = new
 	table.clear(chosen)
 	table.clear(known)
@@ -807,7 +808,7 @@ local function onNow(state: any)
 		current = nil
 	end
 	if state.In and state.Id and current == nil then
-		start(state.Id)
+		start(state.Id :: string)
 	end
 	if sheets.Open() == "Modes" then
 		showModes()
@@ -949,7 +950,7 @@ local KEYS: { [string]: () -> () } = {
 	Zero = chooseAll,
 	ButtonL1 = chooseAll,
 	ButtonR2 = function()
-		local camera = workspace.CurrentCamera
+		local camera: Camera? = workspace.CurrentCamera
 		if camera then
 			tapWorld(camera.ViewportSize / 2)
 		end

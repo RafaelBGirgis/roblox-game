@@ -12,7 +12,8 @@ local WarLayout = require(War.WarLayout)
 local WarScreen = require(War.WarScreen)
 
 -- X and Z in the world
-export type Dot = { Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
+export type Dot =
+	{ Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
 export type Sign = { Key: string, X: number, Z: number, Color: Color3, Icon: string, Text: string?, Share: number? }
 export type Line = { AX: number, AZ: number, BX: number, BZ: number, Color: Color3 }
 export type Actions = {
@@ -39,7 +40,9 @@ function WarMap.new(root: Frame, actions: Actions)
 		Visible = false,
 		Parent = root,
 	})
-	shade.Activated:Connect(actions.Close)
+	shade.Activated:Connect(function()
+		actions.Close()
+	end)
 	Kit.Dim(shade, 0.45)
 	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({ Name = "Title", Heading = "Title", Text = "Map", TextSize = 24, Parent = panel })

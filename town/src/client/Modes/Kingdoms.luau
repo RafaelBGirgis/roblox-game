@@ -7,12 +7,13 @@ local RealmsGoal = require(script.Parent.Parent:WaitForChild("War").RealmsGoal)
 
 return {
 	Update = function(kit: any)
-		local info, me = kit.Info, kit.War.Sides[kit.Me]
-		if me == nil or info.Held == nil then
+		local info: any, me: any = kit.Info, kit.War.Sides[kit.Me]
+		local held: any = info.Held
+		if me == nil or held == nil then
 			return
 		end
 		kit.Clock(info.Left)
-		local ours, theirs = info.Held[me.Team], info.Held[3 - me.Team]
+		local ours, theirs = (held :: any)[me.Team], (held :: any)[3 - me.Team]
 		if RealmsGoal.Gem(kit) then
 			return
 		elseif info.Ahead == me.Team then

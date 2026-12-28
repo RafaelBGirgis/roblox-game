@@ -32,7 +32,7 @@ end
 function Mode.Start(run: any)
 	lord, since, joined, grown = nil, nil, 0, 0
 	-- He comes first, so that his kingdoms are his from the start
-	local new = LordGolem.New(run, HIS, Field.Starts[HIS], Config.Lord)
+	local new = LordGolem.New(run, HIS, Field.Starts[HIS] :: any, Config.Lord :: any)
 	lord = new
 	local owners: { [string]: number } = {}
 	for _, id in Config.Holds do

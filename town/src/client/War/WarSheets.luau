@@ -45,7 +45,9 @@ function WarSheets.new(root: Frame, actions: Actions)
 		Visible = false,
 		Parent = root,
 	})
-	shade.Activated:Connect(actions.Close)
+	shade.Activated:Connect(function()
+		actions.Close()
+	end)
 	Kit.Dim(shade, 0.45)
 	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({

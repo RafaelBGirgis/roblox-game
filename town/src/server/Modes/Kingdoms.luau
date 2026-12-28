@@ -47,7 +47,7 @@ local function fill(run: any)
 	if team ~= match.LordTeam then
 		dropLord()
 		if team then
-			match.Lord = LordGolem.New(run, team, Config.Starts[team], Config.Lord)
+			match.Lord = LordGolem.New(run, team, Config.Starts[team] :: any, Config.Lord :: any)
 			match.LordTeam = team
 		end
 	end

@@ -358,7 +358,7 @@ function WarField.new(
 	-- The nearest squads get their men first
 	local function pick()
 		local level = Settings.Level()
-		local left, each = LOOK.Figures[level], LOOK.PerSquad[level]
+		local left: number, each: number = (LOOK.Figures :: any)[level], (LOOK.PerSquad :: any)[level]
 		local at = eye()
 		local list: { Group } = {}
 		for _, group in groups do
