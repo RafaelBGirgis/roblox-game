@@ -14,6 +14,7 @@ export type Kind = {
 	Class: string?, -- "Spears" | "Archers" | "Climbers": what beats it, and what it beats
 	Order: number,
 	Realm: string?, -- only from this kingdom, while one holds it
+	Heart: boolean?, -- false: they never run (creatures, stone)
 	Look: string, -- "Spears" | "Archers" | "Climbers" | "Shield" | "Hammer": what the men carry; "Mode": the mode draws them
 }
 
@@ -200,6 +201,21 @@ return table.freeze({
 	MarchDamage = 0.5,
 	-- Not hurt for RestAfter, near their golem or a place of their side: men come back
 	Rest = table.freeze({ After = 7, Within = 90, PerSecond = 0.035 }), -- share of the full squad
+
+	-- On a battlefield (WAR.md): how they stand. Speed on the march, Hand: what their own blows are worth; then the share of harm they
+	-- take from arrows, by hand, and from a golem's stomps and rocks
+	Forms = table.freeze({
+		Line = table.freeze({ Speed = 1, Hand = 1, Arrows = 1, Hands = 1, Blows = 1, Gap = 1 }),
+		Wall = table.freeze({ Speed = 0.6, Hand = 0.9, Arrows = 0.5, Hands = 0.8, Blows = 1.35, Gap = 0.72 }),
+		Loose = table.freeze({ Speed = 1.1, Hand = 0.8, Arrows = 0.65, Hands = 1.15, Blows = 0.45, Gap = 1.65 }),
+	}) :: { [string]: { Speed: number, Hand: number, Arrows: number, Hands: number, Blows: number, Gap: number } },
+	-- Squads side by side, one row behind the other, and before their golem in rows of Escort. Whoever strikes further than Reach
+	-- shoots, and stands behind. Harm: a battle takes longer than a skirmish
+	Line = table.freeze({ Wide = 34, Deep = 26, Reach = 30, Before = 34, Escort = 4, OutEvery = 1.4, Harm = 0.42 }),
+	-- Heart: lost with every man, and when the golem falls; it comes back when nobody hurts them
+	Heart = table.freeze({ PerLoss = 1.45, GolemDown = 0.5, After = 5, PerSecond = 0.02, Near = 0.06 }),
+	-- Who waits inside a player's golem when a mode says nothing else
+	Troops = table.freeze({ Spears = 4, Archers = 3, Climbers = 3 }) :: { [string]: number },
 
 	-- Taking a place
 	Hold = table.freeze({
