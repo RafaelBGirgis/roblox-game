@@ -13,7 +13,7 @@ return table.freeze({
 		Buildings = 60,
 		Scale = 8,
 		Squads = table.freeze({}) :: { string },
-		Health = 1800,
+		Health = 800,
 		Supplies = 0,
 		Extra = 0,
 		Mind = table.freeze({ ThinkEvery = 8, Dare = 1.6, Speed = 20, Rest = 0.35, Aim = 20, Pause = 10 }),

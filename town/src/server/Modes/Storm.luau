@@ -1,6 +1,7 @@
 --!strict
 -- The battle for Harrowmead (WAR.md, "Battlefields"): the players' soldiers march out of their golems, break the gate and beat the
--- warlord who holds the castle. Whoever has nobody left on the field, and nobody who can come out, has lost.
+-- warlord who holds the castle. Whoever has neither a
+-- golem on its feet nor soldiers on the field has lost.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -78,9 +79,16 @@ function Mode.Step(run: any, dt: number, _: { WarSim.Event })
 	run.Info.Left = math.ceil(Config.Seconds - run.Clock)
 	local winner = Battle.Winner(war)
 	if winner == OURS then
-		finish(run, true, `Harrowmead is yours. {run.Info.Ours} of your soldiers are still standing.`)
+		local left: number = run.Info.Ours
+		finish(
+			run,
+			true,
+			if left > 0
+				then `Harrowmead is yours. {left} of your soldiers are still standing.`
+				else "Harrowmead is yours. Your golem stood alone at the end."
+		)
 	elseif winner then
-		finish(run, false, "Your soldiers are beaten, and nobody else can come out of your golem.")
+		finish(run, false, "Your golem has fallen, and your soldiers are beaten.")
 	elseif run.Clock > Config.Seconds then
 		finish(run, false, "Night falls, and the castle has held.")
 	end

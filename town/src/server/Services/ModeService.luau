@@ -702,8 +702,9 @@ local function moveGolems(run: Run)
 		run.Built.BreakGate()
 	end
 	-- Whoever moves a golem, a player or a mode, it takes heart again when it is left alone
+	-- But not in a battle where whoever falls has fallen: that has to come to an end
 	for _, body in war.Bodies do
-		if body.Kind == "Golem" and not body.Down and war.Clock - body.HurtAt >= GOLEM.HealAfter then
+		if run.Rise and body.Kind == "Golem" and not body.Down and war.Clock - body.HurtAt >= GOLEM.HealAfter then
 			body.Health = math.min(body.Most, body.Health + GOLEM.HealPerSecond * WarConfig.StepSeconds)
 		end
 	end

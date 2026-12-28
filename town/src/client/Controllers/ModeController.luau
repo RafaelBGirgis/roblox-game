@@ -75,7 +75,7 @@ local MOVES: { [string]: { Radius: number, Cooldown: number, Range: number } } =
 local FORMS: { [string]: { Name: string, Next: string, Say: string } } = {
 	Line = { Name = "In line", Next = "Wall", Say = "In line!" },
 	Wall = { Name = "Close", Next = "Loose", Say = "Close ranks! Arrows hurt less, but they are slow." },
-	Loose = { Name = "Spread", Next = "Line", Say = "Spread out! Rocks and stomps hurt less." },
+	Loose = { Name = "Wide", Next = "Line", Say = "Spread out! Rocks and stomps hurt less." },
 }
 local FINGER = 40 -- pixels round a squad or a golem that are still about it
 local FAR = 6000
