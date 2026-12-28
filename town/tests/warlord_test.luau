@@ -13,6 +13,18 @@ return function(h)
 	local DT = WarConfig.StepSeconds
 	local MOVES = WarConfig.Golem.Moves
 
+	local function with(mind, health)
+		local numbers = table.clone(Config.Lord)
+		numbers.Mind, numbers.Health = table.clone(Config.Lord.Mind), health or Config.Lord.Health
+		for key, value in mind do
+			numbers.Mind[key] = value
+		end
+		return numbers
+	end
+	-- Somebody who knows what they are doing, and somebody who plays for the first time
+	local KEEN = with({ ThinkEvery = 3, Dare = 1.15, Speed = 30, Pause = 6.5 }, 1100)
+	local NOVICE = with({ ThinkEvery = 15, Dare = 1.3, Speed = 30, Pause = 14 }, 1100)
+
 	local function new(seed)
 		return WarSim.New(function()
 			seed = (seed * 48271) % 2147483647
@@ -137,7 +149,7 @@ return function(h)
 	test("matches between equals are won by both sides, in time", function()
 		local won = { [0] = 0, 0, 0 }
 		for seed = 1, 6 do
-			local result = match(seed * 77, Config.Lord, Config.Lord)
+			local result = match(seed * 77, KEEN, KEEN)
 			won[result.Won] += 1
 			print(
 				`  {result.How} {result.Won} at {math.floor(result.At)} s: {result.Taken} taken, {result.Downs} golems down, {result.Most} squads {result.A or ""} {result.B or ""}`
@@ -146,6 +158,15 @@ return function(h)
 			check(result.At > 200, "over too soon")
 		end
 		check(won[1] > 0 and won[2] > 0, `the start decides: {won[1]} to {won[2]}`)
+	end)
+
+	test("a beginner beats the warlord more often than not, but not always", function()
+		local won = 0
+		for seed = 1, 8 do
+			won += if match(seed * 131, NOVICE, Config.Lord).Won == 1 then 1 else 0
+		end
+		print(`  {won} of 8`)
+		check(won >= 4 and won <= 7, `{won} of 8`)
 	end)
 
 	-- Rival warlord, against somebody who plays like the warlord of the other war, or does nothing at all
@@ -157,7 +178,7 @@ return function(h)
 			owners[id] = lord.Side
 		end
 		Realms.Lay(war, owners)
-		local player, own = side(war, 1, Config.Starts[1], Config.Lord)
+		local player, own = side(war, 1, Config.Starts[1], KEEN)
 		-- A player goes for the golem himself
 		local state, his, since, downs = {}, {}, nil, 0
 		while war.Clock < 15 * 60 do

@@ -39,10 +39,11 @@ return table.freeze({
 		Buildings = 60,
 		Scale = 11,
 		Squads = table.freeze({ "Spears", "Archers", "Climbers" }),
-		Health = 1100,
+		Health = 900,
 		Supplies = 60,
 		Extra = 0, -- supplies a minute on top of what everybody gets
-		Mind = table.freeze({ ThinkEvery = 3, Dare = 1.15, Speed = 30, Rest = 0.35, Aim = 26, Pause = 6.5 }) :: Warlord.Numbers,
+		-- Slow and careful enough that somebody who plays for the first time beats him more often than not
+		Mind = table.freeze({ ThinkEvery = 8, Dare = 1.6, Speed = 24, Rest = 0.35, Aim = 26, Pause = 10 }) :: Warlord.Numbers,
 	}),
 
 	Coins = table.freeze({ Won = 300, Lost = 80, PerKingdom = 30 }),
