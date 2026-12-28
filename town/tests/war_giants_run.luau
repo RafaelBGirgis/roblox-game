@@ -13,6 +13,14 @@ local function check(value, text)
 	end
 end
 
+-- Lune 0.10 does not have this one
+local frames = environment.CFrame
+environment.CFrame = setmetatable({
+	lookAlong = function(at, way)
+		return frames.lookAt(at, at + way)
+	end,
+}, { __index = frames })
+
 -- Pretend instances: parents and children, and whatever else is set
 local BASE = {}
 function BASE:IsA(name)
