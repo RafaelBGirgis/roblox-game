@@ -82,6 +82,29 @@ for index, place in WorldConfig.WakingSpots do
 	check(ArrivalView.HasRoom(meadow, Land.HeightAt, at, look, 14), `waking spot {index}: an arm in something`)
 	check(ArrivalView.IsClear(meadow, Land.HeightAt, at, look, moss, 14), `waking spot {index}: the camera is blocked`)
 	check(at.Y > WorldConfig.WaterLevel + TravelConfig.DryAbove, `waking spot {index} is wet`)
+	-- HasRoom looks at stretched arms only: legs, and arms that hang down. Low things may touch his feet
+	local side = Vector3.new(-look.Z, 0, look.X)
+	for _, limb in { { Out = 0.7, Top = 1.9, Room = 0.75 }, { Out = 2.2, Top = 3.6, Room = 0.7 } } do
+		for _, hand in { -1, 1 } do
+			local foot = at + side * hand * limb.Out * 14
+			local from, to = foot + Vector3.new(0, 0.95 * 14, 0), foot + Vector3.new(0, limb.Top * 14, 0)
+			for _, box in meadow do
+				check(
+					not ArrivalView.Hits(box, from, to, limb.Room * 14),
+					`waking spot {index}: something is in his limbs`
+				)
+			end
+		end
+	end
+	for _, deed in Loader.Require("src/shared/Config/Deeds/Home.luau") do
+		local step = deed.Steps[1]
+		local far = math.sqrt((step.X - at.X) ^ 2 + (step.Z - at.Z) ^ 2)
+		check(far > step.Radius + 15, `waking spot {index} lies on {deed.Name}`)
+	end
+	for id, site in Destinations.Places do
+		local far = math.sqrt((site.Position.X - at.X) ^ 2 + (site.Position.Z - at.Z) ^ 2)
+		check(far > site.Radius + 15, `waking spot {index} lies on {id}`)
+	end
 end
 check(moved > 20, `only {moved} spots are bad without a look at the scenery: is it all there?`)
 print(`Arrival: {checks} checks passed, 0 failed; {count} golems, {moved} spots changed for the view`)
