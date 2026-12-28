@@ -113,7 +113,7 @@ Controller:Init({
 		end,
 		BodyOf = function() end,
 	},
-	CameraController = { SetAway = function() end, Shake = function() end },
+	CameraController = { SetAway = function() end, Shake = function() end, SetFight = function() end },
 })
 local function layout(w, h)
 	W, H = w, h
@@ -176,6 +176,10 @@ local war = {
 }
 local function tell(ready: number, mine: number)
 	listeners.WarState(war, 60, info(ready, mine, nil))
+	listeners.WarBoard({
+		Band1 = { X = 27, Z = 89, Icon = "Golem", Color = "Blue", Name = "Me", Men = 7 },
+		Convoy90 = { X = -400, Z = 150, Icon = "Caravan", Color = "Red", Name = "95 gold", Men = 3 },
+	})
 	step(0.3)
 end
 
