@@ -3357,6 +3357,47 @@ do
 				end
 				check(said or kind == "House", `{where}: the bar says what the place of a {kind} is like`)
 			end
+			-- Three prices, with all of it there and with none: on one line, inside the panel, clear of the words beside it
+			local poor = table.clone(kingdom)
+			poor.Goods = {}
+			for _, kind in { "OreMine", "Barracks", "Keep" } do
+				for _, town in { kingdom, poor } do
+					view.SetHold({
+						Card = Feed.Card(town, kind, "LeftShoulder", nil),
+						Status = "Tap where it goes, then build.",
+						Good = true,
+						CanTurn = true,
+						CanPlace = true,
+						Place = "Build here",
+						Keys = not touch,
+					})
+					state("in hand, three prices", 0.55)
+					local top, words, numbers = nil, nil, 0
+					for _, entry in Stub.Rects(root, w, h) do
+						if string.find(entry.Path, "^/Panel/Hold/Status$") then
+							words = entry
+						end
+					end
+					for _, entry in Stub.Rects(root, w, h) do
+						local object = entry.Object
+						if
+							object:IsA("TextLabel")
+							and string.find(entry.Path, "^/Panel/Hold/About/")
+							and string.find(object.Text, "^[%d%.,k/ ]+$")
+						then
+							numbers += 1
+							top = top or entry.Y
+							check(entry.Y == top, `{where}: the price of a {kind} is one line`)
+							inside(`{where}: the price of a {kind}`, entry.Path, entry, w, h)
+							check(
+								words == nil or not Layout.Overlap(entry, words),
+								`{where}: the price of a {kind} lies on the words`
+							)
+						end
+					end
+					check(numbers >= 3, `{where}: the price of a {kind} is told: {numbers}`)
+				end
+			end
 			view.SetMode("Paint")
 			for _, tool in Words.Tools(kingdom, "LeftShoulder") do
 				view.SetTools(Words.Tools(kingdom, "LeftShoulder"), tool, true, true)

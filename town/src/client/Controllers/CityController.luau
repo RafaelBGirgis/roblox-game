@@ -3551,10 +3551,10 @@ function Act.follow(state: State)
 		return
 	elseif followed == request.Id then
 		-- A way into a district goes on by itself: the tunnel is through, now a road
-		local step = Act.see.Step
-		local goal = if step and isOpen and not (pointer or holding or inspecting or held) then goalNow() else nil
+		local shown = Act.see.Step
+		local goal = if shown and isOpen and not (pointer or holding or inspecting or held) then goalNow() else nil
 		local hud = controllers.HudController
-		if step and goal and goal.Step ~= step and not (hud and hud.IsSheetOpen()) then
+		if shown and goal and goal.Step ~= shown and not (hud and hud.IsSheetOpen()) then
 			Act.see.Step = nil
 			if goal.Step and goal.Grid and goal.Tool and (tool == "Dig" or tool == "Road" or tool == "Place") then
 				takeUp(goal)
