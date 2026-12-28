@@ -1,0 +1,245 @@
+--!strict
+-- The numbers of the war (WAR.md) that every mode shares: kinds of squads, how they fight and march, and what a golem does.
+-- Studs and seconds. The rules are in Sim/WarSim.
+export type Kind = {
+	Name: string,
+	Text: string,
+	Men: number, -- in a full squad
+	Health: number, -- of one man
+	Damage: number, -- of one man in a second
+	Reach: number,
+	Speed: number, -- studs a second
+	Siege: number, -- share of the damage that a body feels
+	Cost: number, -- supplies
+	Class: string?, -- "Spears" | "Archers" | "Climbers": what beats it, and what it beats
+	Order: number,
+	Realm: string?, -- only from this kingdom, while one holds it
+	Look: string, -- "Spears" | "Archers" | "Climbers" | "Shield" | "Hammer": what the men carry; "Mode": the mode draws them
+}
+
+local Kinds: { [string]: Kind } = {
+	Spears = {
+		Name = "Spears",
+		Text = "Sturdy. Good against climbers.",
+		Men = 12,
+		Health = 11,
+		Damage = 0.62,
+		Reach = 12,
+		Speed = 24,
+		Siege = 0.6,
+		Cost = 40,
+		Class = "Spears",
+		Order = 1,
+		Look = "Spears",
+	},
+	Archers = {
+		Name = "Archers",
+		Text = "Shoot from afar. Good against spears.",
+		Men = 10,
+		Health = 8,
+		Damage = 0.6,
+		Reach = 62,
+		Speed = 25,
+		Siege = 0.45,
+		Cost = 45,
+		Class = "Archers",
+		Order = 2,
+		Look = "Archers",
+	},
+	Climbers = {
+		Name = "Climbers",
+		Text = "Quick, and good against archers and golems.",
+		Men = 10,
+		Health = 9,
+		Damage = 0.6,
+		Reach = 12,
+		Speed = 34,
+		Siege = 1.1,
+		Cost = 45,
+		Class = "Climbers",
+		Order = 3,
+		Look = "Climbers",
+	},
+	-- One for each kingdom
+	Reapers = {
+		Name = "Reapers",
+		Text = "Farmhands of Harrowmead. Many, and cheap.",
+		Men = 16,
+		Health = 9,
+		Damage = 0.55,
+		Reach = 12,
+		Speed = 25,
+		Siege = 0.5,
+		Cost = 35,
+		Class = "Spears",
+		Order = 4,
+		Realm = "Harrowmead",
+		Look = "Spears",
+	},
+	Reedrunners = {
+		Name = "Reed runners",
+		Text = "The fastest there are, from Sallowmere.",
+		Men = 10,
+		Health = 9,
+		Damage = 0.62,
+		Reach = 12,
+		Speed = 44,
+		Siege = 0.7,
+		Cost = 45,
+		Class = "Climbers",
+		Order = 5,
+		Realm = "Sallowmere",
+		Look = "Climbers",
+	},
+	Shieldwall = {
+		Name = "Shield wall",
+		Text = "Miners of Hoarhold. Slow, and hard to move.",
+		Men = 12,
+		Health = 19,
+		Damage = 0.5,
+		Reach = 12,
+		Speed = 18,
+		Siege = 0.5,
+		Cost = 60,
+		Class = "Spears",
+		Order = 6,
+		Realm = "Hoarhold",
+		Look = "Shield",
+	},
+	Slingers = {
+		Name = "Slingers",
+		Text = "Shepherds of Larkmoor. Light on their feet.",
+		Men = 12,
+		Health = 7,
+		Damage = 0.55,
+		Reach = 52,
+		Speed = 32,
+		Siege = 0.5,
+		Cost = 45,
+		Class = "Archers",
+		Order = 7,
+		Realm = "Larkmoor",
+		Look = "Archers",
+	},
+	Longbows = {
+		Name = "Longbows",
+		Text = "Foresters of Thornhallow. They shoot furthest.",
+		Men = 9,
+		Health = 8,
+		Damage = 0.75,
+		Reach = 92,
+		Speed = 22,
+		Siege = 0.45,
+		Cost = 60,
+		Class = "Archers",
+		Order = 8,
+		Realm = "Thornhallow",
+		Look = "Archers",
+	},
+	Hammers = {
+		Name = "Hammers",
+		Text = "Smiths of Rustgate. They bring golems down.",
+		Men = 9,
+		Health = 14,
+		Damage = 0.75,
+		Reach = 12,
+		Speed = 21,
+		Siege = 2,
+		Cost = 60,
+		Class = "Spears",
+		Order = 9,
+		Realm = "Rustgate",
+		Look = "Hammer",
+	},
+	Harpooners = {
+		Name = "Harpooners",
+		Text = "Sailors of Saltmere. Their ropes bite into stone.",
+		Men = 9,
+		Health = 9,
+		Damage = 0.7,
+		Reach = 40,
+		Speed = 25,
+		Siege = 1.5,
+		Cost = 60,
+		Class = "Climbers",
+		Order = 10,
+		Realm = "Saltmere",
+		Look = "Hammer",
+	},
+}
+for _, kind in Kinds do
+	table.freeze(kind)
+end
+
+return table.freeze({
+	Kinds = table.freeze(Kinds),
+	Trained = table.freeze({ "Spears", "Archers", "Climbers" }), -- everybody can call these
+	-- Attacker's class → the class it is good against, and what that is worth both ways
+	Beats = table.freeze({ Spears = "Climbers", Climbers = "Archers", Archers = "Spears" }) :: { [string]: string },
+	Good = 1.5,
+	Bad = 0.7,
+
+	-- Never more in one run. A side of a player or a warlord has at most SideSquads
+	Most = table.freeze({ Squads = 48, SideSquads = 10, Bodies = 36, Places = 16 }),
+
+	StepSeconds = 0.2,
+	MovesEvery = 0.2, -- seconds between two messages about where everybody is
+	StateEvery = 0.5, -- and at most so often about the rest
+
+	-- Marching
+	RoadSpeed = 1.35, -- times, on roads and bridges
+	WetSpeed = 0.35, -- wading
+	Direct = 170, -- studs that are walked straight, without looking for a road
+	Arrived = 7,
+	Apart = 15, -- between the middles of two squads of a team that stand together
+	Guard = 75, -- who defends goes for enemies this near to what they guard
+	Leash = 110, -- and turns back this far from it
+	Notice = 45, -- on the way to a place they stop for enemies this near
+
+	-- On the march blows are half as good
+	MarchDamage = 0.5,
+	-- Not hurt for RestAfter, near their golem or a place of their side: men come back
+	Rest = table.freeze({ After = 7, Within = 90, PerSecond = 0.035 }), -- share of the full squad
+
+	-- Taking a place
+	Hold = table.freeze({
+		Seconds = 14,
+		PerSquad = 0.5, -- faster for each further squad
+		Fastest = 2.5,
+		Fade = 0.5, -- times as fast back when nobody stands in it
+	}),
+	AttackedEvery = 15,
+
+	Supplies = table.freeze({ Start = 60, PerMinute = 25, Most = 400 }),
+
+	Golem = table.freeze({
+		Health = 1100,
+		Radius = 14,
+		HealPerSecond = 9, -- not hurt for so many seconds
+		HealAfter = 10,
+		DownSeconds = 18,
+		UpShare = 0.6, -- of its courage, when it gets up
+		Moves = table.freeze({
+			Stomp = table.freeze({ Radius = 42, Squads = 46, Bodies = 90, Cooldown = 6, WindUp = 0.55, Range = 0 }),
+			Throw = table.freeze({ Radius = 20, Squads = 52, Bodies = 70, Cooldown = 8, WindUp = 1.5, Range = 320 }),
+		}),
+	}),
+
+	-- What one sees
+	Look = table.freeze({
+		Figures = table.freeze({ High = 150, Medium = 84, Low = 40 }), -- soldiers drawn at once, the nearest squads first
+		PerSquad = table.freeze({ High = 8, Medium = 6, Low = 4 }),
+		Within = 750, -- studs from the camera
+		Tall = 4.6, -- studs: a soldier; bigger than townsfolk, so that one sees them from a golem's shoulder
+		Banner = 9.5,
+		Colors = table.freeze({
+			Blue = Color3.fromRGB(58, 122, 206),
+			Red = Color3.fromRGB(204, 66, 54),
+			Gold = Color3.fromRGB(226, 168, 48),
+			Green = Color3.fromRGB(74, 146, 84),
+			Purple = Color3.fromRGB(134, 88, 172),
+			Grey = Color3.fromRGB(146, 138, 126),
+			Dark = Color3.fromRGB(70, 60, 78),
+		}),
+	}),
+})
