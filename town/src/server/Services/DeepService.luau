@@ -273,7 +273,8 @@ local function bank(session: Session, now: number)
 	local banked: Goods = {}
 	for good, amount in fitted do
 		local have = miner.Bag[good] or 0
-		local out = math.min(have, amount)
+		-- What fitted is the difference of two stocks, so 7 can come back as 6.999999999999886
+		local out = math.min(have, math.round(amount * 1000) / 1000)
 		if out > 0 then
 			-- A crumb of rounding is not goods: it would keep the bag from ever being empty
 			miner.Bag[good] = if have - out > 0.001 then have - out else nil
