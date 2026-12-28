@@ -124,7 +124,7 @@ local function isBlocked(x: number, z: number, scale: number): boolean
 	for _, host in CollectionService:GetTagged("TownHost") do
 		if host:IsA("Model") then
 			local there = host:GetPivot().Position
-			if (there.X - x) ^ 2 + (there.Z - z) ^ 2 < (GiantsConfig.Start.Apart * 0.8) ^ 2 then
+			if (there.X - x) ^ 2 + (there.Z - z) ^ 2 < GiantsConfig.Start.Apart ^ 2 then
 				return true
 			end
 		end

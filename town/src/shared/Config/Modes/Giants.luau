@@ -296,7 +296,8 @@ return table.freeze({
 	-- Where the players stand when he wakes: this far from him, on his way, beside each other
 	Start = table.freeze({
 		Away = 175,
-		Apart = 40,
+		Apart = 130, -- a fully grown golem is 128 wide
+		Step = 40, -- between two places that are tried
 		Slope = 0.5, -- of the ground, at the most
 		Clear = table.freeze({ Realm = 78, Hamlet = 62 }), -- from the middle of one
 	}),

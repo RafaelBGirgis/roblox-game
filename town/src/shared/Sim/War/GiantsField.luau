@@ -8,7 +8,7 @@ local RealmConfig = require(Shared.Config.RealmConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local START = GiantsConfig.Start
-local TRIES = 60
+local TRIES = 110
 
 local GiantsField = {}
 
@@ -35,8 +35,8 @@ function GiantsField.StartOf(
 	local giant = GiantsConfig.Giants[id]
 	local wake, first = giant.Wake, giant.Path[1].Way[1]
 	local ahead = math.atan2(first[2] - wake[2], first[1] - wake[1])
-	local step = START.Apart / START.Away
-	local free = 0
+	local step = START.Step / START.Away
+	local taken: { { number } } = {}
 	for try = 0, TRIES - 1 do
 		-- Straight ahead first, then to both sides by turns; once round, and further away the next time
 		local round = math.floor(try * step / (2 * math.pi))
@@ -44,9 +44,18 @@ function GiantsField.StartOf(
 		local away = START.Away + round * START.Apart
 		local x, z = wake[1] + math.cos(ahead + aside) * away, wake[2] + math.sin(ahead + aside) * away
 		if isClear(x, z) and not (isBlocked and isBlocked(x, z)) then
-			free += 1
-			if free == index then
-				return x, z
+			local isApart = true
+			for _, other in taken do
+				if (other[1] - x) ^ 2 + (other[2] - z) ^ 2 < START.Apart ^ 2 then
+					isApart = false
+					break
+				end
+			end
+			if isApart then
+				table.insert(taken, { x, z })
+				if #taken == index then
+					return x, z
+				end
 			end
 		end
 	end
