@@ -146,18 +146,15 @@ return function(h)
 	test("a place is taken by who beats its guards and stands in it", function()
 		local war = new()
 		local realm = RealmConfig.Realms.Harrowmead
-		WarSim.AddPlace(
-			war,
-			{
-				Id = "Harrowmead",
-				Name = "Harrowmead",
-				X = realm.X,
-				Z = realm.Z,
-				Radius = 60,
-				Income = 30,
-				Unit = "Reapers",
-			}
-		)
+		WarSim.AddPlace(war, {
+			Id = "Harrowmead",
+			Name = "Harrowmead",
+			X = realm.X,
+			Z = realm.Z,
+			Radius = 60,
+			Income = 30,
+			Unit = "Reapers",
+		})
 		local guard = WarSim.AddSquad(war, 0, "Reapers", realm.X, realm.Z, 8)
 		local ids = {}
 		for index, kind in { "Spears", "Archers", "Climbers" } do
@@ -231,21 +228,18 @@ return function(h)
 
 	test("a body with a blow of its own strikes who is near", function()
 		local war = new()
-		WarSim.AddBody(
-			war,
-			{
-				Side = 2,
-				Kind = "Giant",
-				Name = "Giant",
-				X = 0,
-				Z = 0,
-				Radius = 10,
-				Health = 5000,
-				Damage = 40,
-				Reach = 50,
-				Every = 2,
-			}
-		)
+		WarSim.AddBody(war, {
+			Side = 2,
+			Kind = "Giant",
+			Name = "Giant",
+			X = 0,
+			Z = 0,
+			Radius = 10,
+			Health = 5000,
+			Damage = 40,
+			Reach = 50,
+			Every = 2,
+		})
 		local squad = WarSim.AddSquad(war, 1, "Spears", 20, 0)
 		run(war, 5)
 		check(squad.Health < squad.Most - 60, `only {squad.Most - squad.Health} hurt`)
