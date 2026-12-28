@@ -49,7 +49,10 @@ return function(h)
 			for _, kind in GiantsConfig.Squads do
 				WarSim.AddSquad(war, side, kind, x + 20, z)
 			end
-			table.insert(bots, { Side = side, Body = body.Id, Ready = { Stomp = 0, Throw = 0 }, Blows = {}, UpAt = nil })
+			table.insert(
+				bots,
+				{ Side = side, Body = body.Id, Ready = { Stomp = 0, Throw = 0 }, Blows = {}, UpAt = nil }
+			)
 		end
 		return fight, bots
 	end
@@ -311,5 +314,24 @@ return function(h)
 		end)
 		check(most <= 12, `{most}`)
 		check(ModeConfig.Giants ~= nil and ModeConfig.Giants.Open, "no entry")
+	end)
+
+	test("eight players have dry, open ground to stand on before each giant", function()
+		local GiantsField = h.load("Sim/War/GiantsField")
+		local WorldConfig = h.load("Config/WorldConfig")
+		for id, giant in GiantsConfig.Giants do
+			local spots = {}
+			for index = 1, 8 do
+				local x, z = GiantsField.StartOf(id, index)
+				check(Land.HeightAt(x, z) > WorldConfig.WaterLevel, `{id}: {index} stands in water`)
+				check(Land.SlopeAt(x, z) <= GiantsConfig.Start.Slope, `{id}: {index} stands on a cliff`)
+				local away = far(x, z, giant.Wake[1], giant.Wake[2])
+				check(away > 150 and away < 340, `{id}: {index} is {away} studs away`)
+				for _, other in spots do
+					check(far(x, z, other[1], other[2]) > 30, `{id}: two stand in each other`)
+				end
+				table.insert(spots, { x, z })
+			end
+		end
 	end)
 end

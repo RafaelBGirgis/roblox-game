@@ -300,7 +300,7 @@ local function strike(fight: Fight, body: WarSim.Body, target: Target)
 		local point, side = Colossus.Aim(at)
 		local reach = math.sqrt(point.X * point.X + point.Z * point.Z) * scale
 		local x, z = before(fight, body, reach, math.atan2(-point.X, -point.Z))
-		local lands = begin(fight, "Slam", side, x, z)
+		local lands = begin(fight, "Slam", side :: Colossus.Side, x, z)
 		spot(fight, x, z, blow.Radius * scale, lands, "Blow", blow)
 	end
 end

@@ -261,7 +261,7 @@ return table.freeze({
 	LieSeconds = 9, -- from his last blow until it is over
 
 	-- The walls of a kingdom
-	Walls = table.freeze({ Health = 1000, Radius = 46, HealShare = 0.5 }),
+	Walls = table.freeze({ Health = 1000, Radius = 46 }),
 	StandOff = 1.7, -- Units from the walls' edge at which he stops
 	Militia = 1, -- squads of its own kind that a kingdom puts out
 	Gift = 1, -- and gives to each player when he comes for it
@@ -291,5 +291,23 @@ return table.freeze({
 		Root = Color3.fromRGB(122, 92, 58),
 		Rock = Color3.fromRGB(150, 138, 118),
 		Blow = Color3.fromRGB(214, 92, 60), -- the ring of a blow
+	}),
+
+	-- Where the players stand when he wakes: this far from him, on his way, beside each other
+	Start = table.freeze({
+		Away = 175,
+		Apart = 40,
+		Slope = 0.5, -- of the ground, at the most
+		Clear = table.freeze({ Realm = 78, Hamlet = 62 }), -- from the middle of one
+	}),
+
+	-- How it looks, on each player's own screen
+	Show = table.freeze({
+		Parts = table.freeze({ High = 90, Medium = 60, Low = 30 }), -- that fly about, at most
+		Ring = table.freeze({ Thick = 5, Edge = 0.78, Fill = 0.62 }), -- a warning; how clear the disc is, and the one that grows in it
+		Follow = 7, -- how fast he turns to where the server says
+		Lids = table.freeze({ Walk = 0.42, Kneel = 0.75 }), -- he walks in his sleep
+		Hear = 34, -- Units: at this distance his steps are only half as loud
+		Sink = table.freeze({ Seconds = 2.6, Share = 0.62, Tilt = 13 }), -- walls that fall: of their height, degrees
 	}),
 })
