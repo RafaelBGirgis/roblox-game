@@ -739,6 +739,32 @@ local function playOffer()
 	click(pixel(deck, away))
 	check(built() ~= plot, "it follows the mouse to another place")
 	key("Backspace")
+
+	-- A sign over a building opens its card, also with the road in hand; a stroke that begins there draws all the same
+	server, plot = start()
+	key("Backspace")
+	local lone = States.Building(server, "House", deck, column, row, { Lacks = "Road" })
+	fire("TownState", server)
+	frames(60)
+	press("KingdomBuild", "^/Tools/Road$")
+	frames(5)
+	local ring = nil
+	for _, entry in Stub.Rects(gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+		if string.find(entry.Path, "/Marks/Ring$") then
+			ring = entry
+		end
+	end
+	check(ring ~= nil, "a sign over a house without a road")
+	if ring then
+		local count = #calls
+		click(Vector2.new(ring.X + ring.W / 2, ring.Y + ring.H / 2))
+		check(find("KingdomBuild", "^/Panel/Building/") ~= nil, "a click on the sign opens the card")
+		for index = count + 1, #calls do
+			check(calls[index].Name ~= "Paint", "and paints no road")
+		end
+	end
+	check(lone ~= nil, "a house")
+	key("Backspace")
 end
 
 -- Every cave beyond the chest opens with its way in on the screen: the skull's is at the very bottom of its rock, and

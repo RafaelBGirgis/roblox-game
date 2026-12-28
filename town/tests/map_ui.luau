@@ -617,6 +617,23 @@ town.MostPeople = 0
 push()
 tap("WayElderwood")
 check(find("TownMap", "Walk") == nil, "walks into the mist")
+-- What is shut says so, on the land and on every card
+do
+	local Unlocks = Loader.Require("src/shared/Unlocks.luau")
+	local step = Unlocks.OfRegion("Frostcrown")
+	tap("WayFrostcrown")
+	check(text("CardName") == Regions.Frostcrown.Name, text("CardName"))
+	check(string.find(text("CardText"), `when {step.People} people`, 1, true) ~= nil, text("CardText"))
+	look("DeepDoor")
+	check(string.find(text("CardText"), "The Deep opens when", 1, true) ~= nil, text("CardText"))
+	local mist = find("TownMap", "Shut")
+	check(mist ~= nil and string.find(mist.Path, "/Glows/Shut$") ~= nil, "no mist over shut land")
+	town.MostPeople = 1000
+	push()
+	check(find("TownMap", "Shut") == nil, "mist over land that is open")
+	look("DeepDoor")
+	check(string.find(text("CardText"), "opens when", 1, true) == nil, text("CardText"))
+end
 town.MostPeople = 1000
 push()
 Controller.Close()

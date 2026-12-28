@@ -69,7 +69,7 @@ ask(
 	"FirstHouse",
 	"Build:House",
 	1,
-	"While we dig: a house in the sun, by the road out there?",
+	"Now a house in the sun, by the road out there?",
 	"A home with a view! We waved at your ear.",
 	5,
 	{ Wood = 6 },
@@ -99,7 +99,7 @@ ask(
 	"FirstCellar",
 	"Build:MushroomCellar",
 	1,
-	"Our bellies rumble. Mark a wider room, for mushrooms!",
+	"Our bellies rumble. Build us a mushroom cellar in here!",
 	"Mushrooms! They grew while we looked.",
 	5,
 	{ Wood = 10 },
@@ -201,7 +201,8 @@ ask(
 	"Let's have a market, near the houses, on the road.",
 	"Three turnips for a button! What a day.",
 	15,
-	{ Wood = 14 }
+	{ Wood = 14 },
+	{ Grid = "LeftShoulder" }
 )
 ask(
 	"FirstSawmill",

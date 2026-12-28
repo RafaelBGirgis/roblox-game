@@ -52,6 +52,20 @@ do
 	same(parts[#parts].Good, "Coins", "coins come last")
 	same(Words.Missing(parts), "We need 20 more wood, 3 more planks and 10 more coins.", "what is missing")
 	same(Words.Missing(Words.Cost(state, { Wood = 80 }, 60)), nil, "exactly enough is enough")
+	same(Words.Missing(Words.Cost(state, { Planks = 1 }, 0)), "We need 1 more plank.", "one of a thing")
+	-- A house that waits to rise shows its sign only once somebody here makes what that costs, or it is there
+	do
+		local town = States.New()
+		town.MostPeople, town.Goods.Planks, town.Goods.Stone, town.Coins = 60, 0, 20, 500
+		local house = States.Building(town, "House", "LeftShoulder", 8, 5, { Rise = 1 })
+		same(Words.InReach(town, house), false, "no planks, and nobody who saws them")
+		same((Words.Rise(town, house) :: any).Text, "First a Sawmill, for planks.", "the card says what comes first")
+		States.Building(town, "Sawmill", "LeftShoulder", 14, 5)
+		same(Words.InReach(town, house), true, "a sawmill makes them")
+		town.Buildings[#town.Buildings] = nil
+		town.Goods.Planks = 12
+		same(Words.InReach(town, house), true, "the planks are there")
+	end
 	local road = Words.StrokeCost(KingdomSim.PaintCost("Road"), 12)
 	same(road.Wood, 6, "twelve cells of road")
 	same(next(Words.StrokeCost(KingdomSim.PaintCost("Dig"), 12)), nil, "digging is free")

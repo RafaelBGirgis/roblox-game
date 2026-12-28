@@ -781,6 +781,29 @@ return function(h)
 		end
 	end)
 
+	test("FindRoom: a hall that is dug already comes before rock beside the road", function()
+		local state = kingdom()
+		state.MostPeople = 2000
+		local cells = state.Land.Chest.Cells
+		-- A tunnel out of the hollow, and an empty hall at its end
+		for column = 24, 34 do
+			cells = Grid.Set(cells, Grid.Cell("Chest", column, 22), ".")
+		end
+		local hall: { [number]: boolean } = {}
+		for row = 19, 25 do
+			for column = 34, 40 do
+				cells = Grid.Set(cells, Grid.Cell("Chest", column, row), ".")
+				hall[Grid.Cell("Chest", column, row)] = true
+			end
+		end
+		state.Land.Chest.Cells = cells
+		for _, kind in { "Weaver", "Storehouse", "Market" } do
+			local plot, turn, _, dig = Grid.FindRoom(state, "Chest", kind)
+			check(plot and hall[plot] and #dig == 0, `{kind} at {plot}, {#dig} cells to dig`)
+			check(Grid.Fits(state, "Chest", kind, plot, turn), `{kind} stands there at once`)
+		end
+	end)
+
 	test("FindRoom finds nothing for what needs the sky, nor in a closed cavern", function()
 		local state = kingdom()
 		expect((Grid.FindRoom(state, "Chest", "GrainFarm")), nil)

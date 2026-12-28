@@ -74,7 +74,7 @@ function CityFeed.Asked(state: State, goal: CityWords.Goal): CityBuildView.Asked
 	local kind, tool = goal.Kind, goal.Tool
 	local building = if goal.Building then CityWords.Building(state, goal.Building) else nil
 	if building then
-		return { Kind = building.Kind, Icon = "Up", Text = `See to the {CityConfig[building.Kind].Name}` }
+		return { Kind = building.Kind, Icon = "Up", Text = `Wanted: a better {CityConfig[building.Kind].Name}` }
 	elseif kind then
 		return { Kind = kind, Icon = "House", Text = `Wanted: {CityConfig[kind].Name}` }
 	elseif goal.Floor then

@@ -149,6 +149,23 @@ return function(h)
 		expect(run(progress, plain, body(0, 0, { Still = 0 }), Config.Within + 1)).toBe("Dropped")
 	end)
 
+	h.test("who only walks by has lost nothing, who began has", function()
+		local carry = deedOf({ at("Reach", 0, 0), at("Reach", 200, 0) })
+		local progress = Rules.new(carry)
+		expect(Rules.step(progress, carry, body(0, 0), 0.2)).toBe("Step")
+		expect(run(progress, carry, body(-400, 0), 0.4)).toBe("Dropped")
+		expect(progress.Tried).toBe(false)
+		progress = Rules.new(carry)
+		Rules.step(progress, carry, body(0, 0), 0.2)
+		Rules.step(progress, carry, body(120, 0), 0.2) -- on the way with it
+		expect(run(progress, carry, body(-400, 0), 0.4)).toBe("Dropped")
+		expect(progress.Tried).toBe(true)
+		local stand = deedOf({ at("Stand", 0, 0, { Seconds = 5 }) })
+		progress = Rules.new(stand)
+		run(progress, stand, body(0, 0), 2)
+		expect(progress.Tried).toBe(true)
+	end)
+
 	h.test(
 		"runes: each is kept as a discovery that no one can walk to, and only finished ones promise something",
 		function()

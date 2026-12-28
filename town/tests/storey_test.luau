@@ -251,7 +251,7 @@ return function(h)
 			state.Goods[good] = amount + 1
 		end
 		state.Coins = coins - 1
-		expect(why("Chest2")).toBe("We need 1 more coins.")
+		expect(why("Chest2")).toBe("We need 1 more coin.")
 		state.Coins = coins + 5
 		open(state, "Chest2")
 		expect(state.Coins).toBe(5)

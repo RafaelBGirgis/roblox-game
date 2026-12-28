@@ -35,7 +35,7 @@ export type Sign = {
 	Key: boolean?, -- a gamepad can choose it; fingers and mice tap the map, which finds the nearest sign
 }
 -- A circle on the land, in shares of the map (MapLayout.Circle)
-export type Glow = { Name: string, At: Layout.Rect, Look: "Moment" | "Next" | "Chosen" }
+export type Glow = { Name: string, At: Layout.Rect, Look: "Moment" | "Next" | "Chosen" | "Shut" }
 export type Walker = { Id: number, Name: string, X: number, Y: number, Look: "Me" | "Player", Turn: number }
 -- `More`: what the key that turns the card's pages says, when there are more
 -- `Walk`: what the key that sets the golem walking says, or stops it
@@ -53,6 +53,7 @@ export type Actions = {
 }
 
 local BACKS: { [string]: Color3 } = { Door = Theme.Sky, Moss = Theme.Leaf:Lerp(Theme.Slate, 0.5) }
+local MIST = Color3.fromRGB(226, 230, 234) -- over a region that is still shut
 local TONES: { [string]: Color3 } = { Info = Theme.TextSoft, Good = Theme.Good, Bad = Theme.Bad }
 
 -- Words that stand on the land itself.
@@ -707,14 +708,17 @@ function MapView.new(root: Frame, actions: Actions)
 		for _, glow in list do
 			local circle = Kit.new("Frame", {
 				Name = glow.Name,
-				BackgroundColor3 = Theme.Honey,
-				BackgroundTransparency = if glow.Look == "Moment" then 0.55 else 1,
+				BackgroundColor3 = if glow.Look == "Shut" then MIST else Theme.Honey,
+				BackgroundTransparency = if glow.Look == "Moment" then 0.55 elseif glow.Look == "Shut" then 0.25 else 1,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(glow.At.X, glow.At.Y),
 				Size = UDim2.fromScale(glow.At.W, glow.At.H),
 				Parent = glowLayer,
 			})
 			Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = circle })
+			if glow.Look == "Shut" then
+				continue
+			end
 			local edge = Kit.Stroke(
 				circle,
 				if glow.Look == "Chosen" then Theme.Persimmon else Theme.OnColor,

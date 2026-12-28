@@ -604,7 +604,7 @@ return function(h)
 		end
 		local walls, reason = KingdomSim.Paint(state, "LeftShoulder", row, "Wall")
 		expect(walls).toBe(3)
-		check(string.find(reason, "bricks"), reason)
+		check(string.find(reason, "brick"), reason)
 		expect(state.Goods.Bricks).toBe(0)
 		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Clear")).toBe(3)
 		close(state.Goods.Bricks, 3 * KINGDOM.Paint.Wall.Bricks * KINGDOM.PaintBack, 3)

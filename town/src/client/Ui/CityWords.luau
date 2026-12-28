@@ -420,10 +420,38 @@ function CityWords.Missing(parts: { CostPart }): string?
 	local words = {}
 	for _, part in parts do
 		if part.Short then
-			table.insert(words, `{math.ceil(part.Amount - part.Have - 1e-6)} more {lower(part.Good)}`)
+			table.insert(words, Core.More(part.Good, part.Amount - part.Have))
 		end
 	end
 	return if #words > 0 then `We need {list(words)}.` else nil
+end
+
+-- A kind of building that makes a good and can be built here now; nil when there is none, or when the town has one.
+local function makerOf(state: State, good: string): string?
+	local maker: string? = nil
+	for _, kind in KIND_ORDER do
+		local makes = CityConfig[kind].Makes
+		if makes and makes.Good == good then
+			if CityWords.Has(state, kind) then
+				return nil
+			elseif maker == nil and CityWords.Barred(state, kind) == nil then
+				maker = kind
+			end
+		end
+	end
+	return maker
+end
+
+-- The same, or which building to put up first, for a good that nobody makes here yet. Short: the price stands beside it.
+function CityWords.MissingFor(state: State, parts: { CostPart }): string?
+	local missing = CityWords.Missing(parts)
+	for _, part in parts do
+		local maker = if missing and part.Short then makerOf(state, part.Good) else nil
+		if maker then
+			return `First a {CityConfig[maker].Name}, for {lower(part.Good)}.`
+		end
+	end
+	return missing
 end
 
 -- `each` is what a cell of road or wall costs.
@@ -876,18 +904,34 @@ local function riseOf(state: State, building: Building): Rise
 			Can = false,
 			Text = if share > 0.01
 				then `{math.floor(share * 100)}% on the way to {above.Name}`
+				elseif #KingdomSim.Missing(state, building.Id) == 0 then `Soon they can become {above.Name}.`
 				else `Give them all they need and they become {above.Name}.`,
 			Cost = cost,
 			Level = building.Level + 1,
 		}
 	end
-	local missing = CityWords.Missing(cost)
+	local missing = CityWords.MissingFor(state, cost)
 	return {
 		Can = missing == nil,
 		Text = missing or `Ready to become {above.Name}!`,
 		Cost = cost,
 		Level = building.Level + 1,
 	}
+end
+
+-- Whether a house that waits to go up can have what that costs: it is there, or somebody here makes what is short. Before
+-- that a sign over every house would ask for what nobody can do yet.
+function CityWords.InReach(state: State, building: Building): boolean
+	local rise = CityWords.Rise(state, building)
+	if rise == nil or rise.Can then
+		return rise ~= nil
+	end
+	for _, part in rise.Cost do
+		if part.Short and part.Good ~= "Coins" and makerOf(state, part.Good) then
+			return false
+		end
+	end
+	return rise.Roof == nil and #rise.Cost > 0
 end
 
 -- Whether the ceiling is what keeps a building from its next level: why, whether people raise it already, and the cavern

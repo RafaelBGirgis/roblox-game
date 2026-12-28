@@ -77,6 +77,7 @@ type Pointer = {
 	Painting: boolean,
 	Moved: boolean,
 	Box: Vector2?, -- the first corner of a rectangle, in cells
+	Sign: number?, -- the building whose sign it went down on with a brush in hand
 	EdgeSince: number?, -- when it came to the edge of the picture
 }
 -- `Waits`: the room for it is being dug
@@ -296,6 +297,7 @@ Act.see = {
 	Led = nil :: number?, -- the building without a road whose gap was shown last
 	Tiles = false, -- the city view: the groups and their tiles are open
 	Told = nil :: number?, -- the request that was unfolded by itself for a new player
+	Signed = {} :: { [CityMarks.Marker]: number }, -- which building a sign on the view is about
 	AsideAt = 0, -- when the view may slide again to show the building under its card
 	AsideTries = 0,
 	AsideFrom = Vector2.zero, -- where the building was at the last try, and how many tries did not move it
@@ -673,8 +675,9 @@ local function judge(): Verdict?
 	-- What can't be paid is planned (Plan.short). A building that moves goes only where it fits as it is.
 	local helped = not moving and (spot.Dig ~= nil or spot.Floor ~= nil)
 	local room: string?, waits = nil, false
+	local besides: string? = nil -- what digging would not put right
 	if not moving and not spot.Fits then
-		room, waits = CityCarve.Room(state, grid, kind, spot.Plot, spot.Turn, 1)
+		room, waits, besides = CityCarve.Room(state, grid, kind, spot.Plot, spot.Turn, 1)
 		helped = helped or room ~= nil
 	end
 	local judged: Verdict = {
@@ -683,7 +686,7 @@ local function judge(): Verdict?
 		Spot = spot,
 		Problem = CityWords.PlaceReason(kind, grid)
 			or (if moving then nil else CityWords.Barred(state, kind))
-			or (if spot.Fits or helped then nil else spot.Reason or "That doesn't fit there."),
+			or (if spot.Fits or helped then nil else besides or spot.Reason or "That doesn't fit there."),
 	}
 	if spot.Fits and judged.Problem == nil and not isCave(grid) then
 		judged.Road = Plan.road(state, kind, spot, turned)
@@ -898,7 +901,7 @@ local function gatherMarks(state: State)
 			elseif building.Lacks == "Road" then
 				look = "Road"
 			elseif building.Kind == "House" and (building.Rise or 0) >= 1 then
-				look = "Rise"
+				look = if CityWords.InReach(state, building) then "Rise" else nil
 			elseif building.Kind == "House" then
 				local _, waits, cavern = CityWords.LowRoof(state, building)
 				look = if cavern and not waits then "Rise" else nil
@@ -3129,6 +3132,7 @@ function Draw.signs()
 			sign.Position, sign.Look, sign.Icon = point, look, icon
 			sign.Size = if city then Act.sight.SignSize(look, across, far) else nil
 			signPool[index], signs[index] = sign, sign
+			Act.see.Signed[sign] = building.Id
 		end
 	end
 	for _, entry in marked do
@@ -4076,6 +4080,16 @@ local NUMBERS = {
 	Enum.KeyCode.Six,
 }
 
+-- The building whose sign lies under a point of the view.
+function Act.signUnder(point: Vector2): number?
+	for _, sign in signs do
+		if (sign.Position - point).Magnitude <= math.max(16, (sign.Size or 28) / 2 + 2) then
+			return Act.see.Signed[sign]
+		end
+	end
+	return nil
+end
+
 -- A finger or the left button went down on the land.
 function Act.pointerDown(input: InputObject)
 	local touch = input.UserInputType == Enum.UserInputType.Touch
@@ -4122,8 +4136,11 @@ function Act.pointerDown(input: InputObject)
 		Moved = false,
 	}
 	pointer = new
-	if tool ~= "Place" and not inspecting and not touch then
-		begin(new)
+	if tool ~= "Place" and not inspecting then
+		new.Sign = Act.signUnder(point)
+		if not touch and new.Sign == nil then
+			begin(new)
+		end
 	end
 end
 
@@ -4197,6 +4214,19 @@ function Act.pointerUp(input: InputObject)
 	pointer = nil
 	local cancelled = input.UserInputState == Enum.UserInputState.Cancel
 	if tool ~= "Place" and not inspecting then
+		local state = mine()
+		local signed = if at.Sign
+				and state
+				and not at.Painting
+				and not cancelled
+			then CityWords.Building(state, at.Sign)
+			else nil
+		if signed then
+			-- A sign asks to be pressed, whatever is in hand: the brush is put away for the building's card
+			setTool("Place")
+			inspect(signed)
+			return
+		end
 		if not at.Painting and not cancelled then
 			begin(at) -- a quick tap paints one cell
 		end

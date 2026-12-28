@@ -357,6 +357,14 @@ local function regionOf(id: string): string?
 	return if at then Land.RegionAt(at.X, at.Z) else nil
 end
 
+-- What still keeps the golem from something on the map, "Frostcrown opens when 52 people live on you.", or nil.
+local function shutBy(id: string): string?
+	local state = mine()
+	local place = regionOf(id)
+	local step = if id == DOOR then Unlocks.Step("Deep") elseif place then Unlocks.OfRegion(place) else nil
+	return if state and step then Unlocks.Refusal(state, step.Id) else nil
+end
+
 local ABOUT, ABOUT_SHORT = "About the region", "Region"
 
 -- Everything about a region, a page at a time.
@@ -388,9 +396,13 @@ local function refreshCard()
 	if id == nil then
 		if looked then
 			local name, text = describe(looked)
+			local shut = shutBy(looked)
+			if shut then
+				text = if looked == DOOR then `{shut} {text}` else shut
+			end
 			local inRegions = regionOf(looked) ~= nil
 			if destination() == nil then
-				if Destinations.Sites[looked] and not isFound(looked) then
+				if Destinations.Sites[looked] and not isFound(looked) and shut == nil then
 					text ..= " Go there once, and you can travel back."
 				end
 				local walk = walkKey()
@@ -444,9 +456,10 @@ local function refreshCard()
 	local place = DiscoveryConfig[id]
 	if not isFound(id) then
 		local walk = walkKey()
+		local shut = shutBy(id)
 		view.SetCard({
-			Name = "Not found yet",
-			Text = place.Hint,
+			Name = if shut then regionName(id) else "Not found yet",
+			Text = shut or place.Hint,
 			CanGo = false,
 			More = if walk then ABOUT_SHORT else ABOUT,
 			Walk = walk,
@@ -489,7 +502,7 @@ end
 local function refreshMoment()
 	local moment = momentNow()
 	local glows: { MapView.Glow } = {}
-	local function circle(id: string, share: number, look: "Moment" | "Next" | "Chosen")
+	local function circle(id: string, share: number, look: "Moment" | "Next" | "Chosen" | "Shut")
 		local place = RegionConfig.Regions[id :: RegionConfig.RegionId]
 		if place then
 			table.insert(glows, {
@@ -497,6 +510,13 @@ local function refreshMoment()
 				At = MapLayout.Circle(place.X, place.Z, place.Radius * share),
 				Look = look,
 			})
+		end
+	end
+	-- The same mist that stands at the edge of shut land
+	local state = mine()
+	for _, id in if state then MapGuide.Regions else {} do
+		if not Unlocks.IsRegionOpen(state, id) then
+			circle(id, 0.8, "Shut")
 		end
 	end
 	if moment then
@@ -886,7 +906,7 @@ function MapController:Start()
 				seen.Until[deed.Id] = os.clock() + (if type(seconds) == "number" then seconds else 0)
 				return
 			end
-			seen.Going = if state == "Done" or state == "Dropped" then nil else deed.Id
+			seen.Going = if state == "Done" or state == "Dropped" or state == "Passed" then nil else deed.Id
 			if open then
 				refresh()
 			end
