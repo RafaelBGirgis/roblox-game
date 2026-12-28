@@ -19,9 +19,12 @@ return table.freeze({
 	-- are missing, and between two looks at what the golems see by now
 	HoldMost = 20,
 	DressEvery = 0.5,
+	DressNew = 4, -- shapes at most that are new to the picture in each of these looks: Windows takes in about ten a second
+	DressAtOnce = 200, -- studs: this near to a new golem, or to where one teleports, nothing waits for its turn
 	Sets = { "WorldNature", "WorldLand", "WorldMarks", "WorldHome" }, -- what a new golem sees around it
 	-- What can be seen from there on the horizon. All of it is made first, with the camera turned to the sky: whatever is in
-	-- the picture meanwhile makes the making slower. Then the server dresses what can be seen (Shared/Models).
+	-- the picture meanwhile makes the making slower. Then the server dresses what is near, and bit by bit what is further away
+	-- (Shared/Models).
 	Far = {
 		"WorldHomeFolk",
 		"WorldTrade",

@@ -111,10 +111,10 @@ local function exchangeAll(list: { Waiting })
 	end
 end
 
--- On Rafael's Windows PC the picture stutters while the land's meshes arrive, and less so the fewer they are (DESIGN.md, "First
--- look"). So the land is dressed only where players can see it: big things from far away, small ones near by.
--- What is dressed stays so. Until then its invisible holders stand there. It begins when all of the land's meshes are made,
--- because a picture that stutters slows the making as well.
+-- On Windows a shape that is new to the picture waits in a queue of about ten a second, and the game stutters as long as many
+-- are waiting (DESIGN.md, "First look"). So the land is dressed only where players can see it: big things from far away, small
+-- ones near by, and new shapes come a few at a time, the nearest first. What is dressed stays so. Until then its invisible
+-- holders stand there. It begins when all of the land's meshes are made, because the queue holds up the making as well.
 local land: { [string]: boolean } = {}
 local bare: { Waiting } = {} -- whose meshes are made
 local released = isClient
@@ -126,22 +126,79 @@ local function longestOf(size: Vector3): number
 	return math.max(size.X, size.Y, size.Z)
 end
 
--- Dresses what can be seen from these places. Yields.
-function Models.Dress(places: { Vector3 })
-	local due: { Waiting }, rest: { Waiting } = {}, {}
+-- All holders that wait for the same shape
+type Kind = { Key: string, Away: number, List: { Waiting } }
+
+local given: { [string]: boolean } = {} -- shapes that stand somewhere: more of them cost next to nothing
+local owed = 0 -- new shapes that came all at once, and that the next ones wait for
+
+local function awayFrom(places: { Vector3 }, at: Vector3): number
+	local least = math.huge
+	for _, place in places do
+		local x, z = at.X - place.X, at.Z - place.Z
+		least = math.min(least, math.sqrt(x * x + z * z))
+	end
+	return least
+end
+
+-- Takes out of `bare` what `wanted` says, by shape, the nearest first
+local function pick(places: { Vector3 }, wanted: (away: number, longest: number) -> boolean): { Kind }
+	local rest: { Waiting }, kinds: { Kind }, byKey: { [string]: Kind } = {}, {}, {}
 	for _, one in bare do
-		local at, longest = one.Holder.Position, longestOf(one.Holder.Size)
-		local seen = false
-		for _, place in places do
-			local x, z = at.X - place.X, at.Z - place.Z
-			if DetailRules.Dresses(math.sqrt(x * x + z * z), longest) then
-				seen = true
-				break
+		local away = awayFrom(places, one.Holder.CFrame.Position)
+		if wanted(away, longestOf(one.Holder.Size)) then
+			local key = `{one.Set}/{one.Name}`
+			local kind = byKey[key]
+			if kind == nil then
+				kind = { Key = key, Away = away, List = {} }
+				byKey[key] = kind
+				table.insert(kinds, kind)
 			end
+			kind.Away = math.min(kind.Away, away)
+			table.insert(kind.List, one)
+		else
+			table.insert(rest, one)
 		end
-		table.insert(if seen then due else rest, one)
 	end
 	bare = rest
+	table.sort(kinds, function(a: Kind, b: Kind): boolean
+		return if a.Away == b.Away then a.Key < b.Key else a.Away < b.Away
+	end)
+	return kinds
+end
+
+-- Dresses everything close to these places at once, for a moment when nobody sees the picture. Yields.
+function Models.Dress(places: { Vector3 })
+	local due: { Waiting } = {}
+	for _, kind in
+		pick(places, function(away)
+			return away <= LoadingConfig.DressAtOnce
+		end)
+	do
+		if not given[kind.Key] then
+			given[kind.Key] = true
+			owed += 1
+		end
+		table.move(kind.List, 1, #kind.List, #due + 1, due)
+	end
+	exchangeAll(due)
+end
+
+-- Dresses what can be seen from these places, with only a few shapes that are new. Yields.
+local function dressSome(places: { Vector3 })
+	local room = LoadingConfig.DressNew
+	local paid = math.min(owed, room)
+	owed -= paid
+	room -= paid
+	local due: { Waiting } = {}
+	for _, kind in pick(places, DetailRules.Dresses) do
+		if not given[kind.Key] and room > 0 then
+			given[kind.Key] = true
+			room -= 1
+		end
+		local list = if given[kind.Key] then due else bare
+		table.move(kind.List, 1, #kind.List, #list + 1, list)
+	end
 	exchangeAll(due)
 end
 
@@ -167,7 +224,7 @@ local function release()
 	while true do
 		task.wait(LoadingConfig.DressEvery)
 		if #bare > 0 then
-			Models.Dress(eyes())
+			dressSome(eyes())
 		end
 	end
 end

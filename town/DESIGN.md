@@ -210,13 +210,15 @@ Measured in Studio on the Mac, one player, no phone (2026-12-25):
 - **First look.** On Rafael's PC the picture stutters while the land's shapes arrive at the start; the Mac shows nothing of it, so
   never call a start smooth because the Mac is. In Studio there, build e2984b9 ran at 8 to 26 frames a second for 60 seconds while
   about 530 shapes came in. With the rules below (3f4ee4e) it holds 60 from second 40, and the cover hides most of what is before.
-  - Why it stutters is not known. It is not a fixed price for each shape: 20 new ones, alone or ten in a second, cost no slow frame
-    there, neither in an empty scene nor in the running game, and shapes uploaded to Roblox were no faster than our own. Bringing in
-    less at the start is what helped.
+  - Why, as far as the logs of four plays there tell: a shape that is new to the picture waits in a queue in the engine, which
+    takes in about ten a second, and frames are slow as long as many are waiting (150 at once: 11 frames a second). Making
+    meshes waits in the same queue. Ten new ones handed over within a second cost no slow frame there. Copies of a shape that
+    has been shown are free, and shapes uploaded to Roblox made no difference to the frames.
   - The server gives scenery its mesh only where a golem can see it (`Models.Dress`, `DetailRules.Dresses`): all of it within
-    `DressNear`, big things up to `DressFar`. Until then its invisible holder stands there. It looks again every `DressEvery`
-    seconds, begins when all of the land's meshes are made (`Models.HoldLand`, `HoldMost`), and dresses a far land before a
-    teleport shows it. What is dressed stays so.
+    `DressNear`, big things up to `DressFar`. Until then its invisible holder stands there. It begins when all of the land's meshes are made
+    (`Models.HoldLand`, `HoldMost`). What is within `DressAtOnce` of a new golem, or of where one teleports to, is dressed at
+    once, behind the cover. After that it looks every `DressEvery` seconds and brings at most `DressNew` new shapes, the nearest
+    first. What is dressed stays so. Not solved: who joins a server that already runs gets all of its shapes at once.
   - `LoadingController` keeps its cover, and the drawn picture turned to the sky, until the land around the golem is dressed and
     30 frames in a row were quick, 40 s at most.
   - Pictures on cards are filled one shape at a time, only on cards that can be seen. Golems start in their Light meshes.
