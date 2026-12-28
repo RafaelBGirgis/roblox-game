@@ -15,6 +15,7 @@ local Puffs = require(Client:WaitForChild("Juice"):WaitForChild("Puffs"))
 local Settings = require(Client:WaitForChild("Ui"):WaitForChild("Settings"))
 local Blows = require(script:WaitForChild("Blows"))
 local Body = require(script:WaitForChild("Body"))
+local Look = require(script:WaitForChild("Look"))
 local Ruins = require(script:WaitForChild("Ruins"))
 
 local SHOW, COLORS = GiantsConfig.Show, GiantsConfig.Colors
@@ -25,6 +26,7 @@ local STATE_GRACE = 1 -- seconds in which an older state can't undo what we were
 type Show = {
 	Body: Body.Body,
 	Blows: Blows.Blows,
+	Look: Look.Look,
 	Ruins: Ruins.Ruins,
 	View: any,
 	ToldAt: number,
@@ -117,6 +119,7 @@ local function take(kit: any, view: any)
 		local made: Show = {
 			Body = Body.new(kit.Folder, view.Giant, kit.Field),
 			Blows = Blows.new(kit.Field.HeightAt),
+			Look = Look.new(),
 			Ruins = Ruins.new(kit.Folder),
 			View = view,
 			ToldAt = 0,
@@ -162,6 +165,7 @@ end
 function Giants.Start(kit: any)
 	take(kit, kit.Info)
 	SoundController.Play("DeepWakes")
+	CameraController.SetFight(SHOW.View)
 end
 
 function Giants.Update(kit: any)
@@ -197,6 +201,7 @@ function Giants.Step(kit: any, dt: number)
 		end
 	end
 	state.Body.Fade(mine)
+	state.Look.Aim(if view.Phase == "Gone" then nil else state.Body.Ground, mine)
 	if foot then
 		thud(state.Body.Foot(foot), scale * 0.7, "BattleStomp", 0.45, 0.8)
 	end
@@ -223,6 +228,7 @@ function Giants.Stop(_kit: any)
 	if state then
 		state.Blows.Destroy()
 		state.Ruins.Destroy()
+		state.Look.Destroy()
 		state.Body.Destroy()
 	end
 end

@@ -93,8 +93,9 @@ environment.Random = {
 }
 
 local serverTime, attributes = 5000, {}
+local everyFrame = {}
 local world = new("Workspace", "Workspace")
-world.CurrentCamera = { CFrame = CFrame.new(0, 100, 0) }
+world.CurrentCamera = { CFrame = CFrame.new(0, 100, 0), CameraType = environment.Enum.CameraType.Custom }
 function BASE:GetServerTimeNow()
 	return serverTime
 end
@@ -122,6 +123,12 @@ environment.game = setmetatable({
 			return {
 				IsStudio = function()
 					return true
+				end,
+				BindToRenderStep = function(_, name, _, action)
+					everyFrame[name] = action
+				end,
+				UnbindFromRenderStep = function(_, name)
+					everyFrame[name] = nil
 				end,
 			}
 		elseif name == "CollectionService" then
@@ -293,7 +300,7 @@ local function play(id, fights)
 	}
 	WarView.Read(kit.War, WarView.Pack(war))
 	Client.Start(kit)
-	local seconds = 0
+	local seconds, behind = 0, 0
 	while not ended and seconds < 900 do
 		local dt = WarConfig.StepSeconds
 		serverTime += dt
@@ -307,12 +314,29 @@ local function play(id, fights)
 		kit.Info = run.Info
 		Client.Update(kit)
 		Client.Step(kit, dt)
+		for _, action in everyFrame do
+			action(dt)
+		end
+		-- The golem stands still and he walks past it: the camera turns with him
+		local him = kit.War.Bodies[run.Info.Body]
+		if
+			him
+			and math.abs(him.X - golem.X) > 60
+			and seconds > 20
+			and (run.Info.Phase == "March" or run.Info.Phase == "Siege")
+		then
+			local look, way =
+				world.CurrentCamera.CFrame.LookVector, Vector3.new(him.X - golem.X, 0, him.Z - golem.Z).Unit
+			behind = if look:Dot(way) > 0.5 then 0 else behind + dt
+			check(behind < 4, `{id}: he is out of view`)
+		end
 	end
 	check(ended, `{id}: it never ends`)
 	check(ended.Won[player] == fights, `{id}: won {ended.Won[player]}, wanted {fights}`)
 	check(ended.Coins[player] > 0, "coins")
 	check((tower.CFrame.Y < 10) == not fights and tent.CFrame.Y == 15, `{id}: the walls`)
 	Client.Stop(kit)
+	check(next(everyFrame) == nil, `{id}: the camera is still turned`)
 	Server.Stop(run)
 	check(tower.CFrame.Y == 15, `{id}: the castle is not as it was`)
 	check(rigs == 0 and taken == 0, `{id}: {rigs} giants and {taken} parts are left`)

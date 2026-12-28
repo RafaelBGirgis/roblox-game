@@ -259,7 +259,7 @@ return table.freeze({
 	Field = table.freeze({ Flat = 340, WakeX = -270, WakeZ = 0 }),
 	-- Where the players stand then: between him and the castle, this far from him and beside each other
 	Start = table.freeze({
-		Away = 125,
+		Away = 140,
 		Apart = 62, -- a golem is 60 wide on a battlefield
 		Step = 15, -- between two places that are tried
 		Edge = 40, -- from the end of the level ground, at least
@@ -270,6 +270,10 @@ return table.freeze({
 		Parts = table.freeze({ High = 90, Medium = 60, Low = 30 }), -- that fly about, at most
 		Ring = table.freeze({ Thick = 5, Edge = 0.72, Fill = 0.5 }), -- a warning; how clear the disc is, and the one that grows in it
 		Ghost = table.freeze({ Clear = 0.72, Units = 1.7 }), -- he fades while he stands before the player's golem: how clear, and how wide he is
+		View = 23, -- body units of the player's golem: from how far away it is seen in this fight
+		-- The camera turns to him when he is From aside (radians) until he is Until aside. A turn of more than Hand in one frame is
+		-- the player's own, who has the camera then for Rest seconds. Nearer than Near studs it stays
+		Look = table.freeze({ From = 0.9, Until = 0.3, Speed = 2.2, Hand = 0.012, Rest = 5, Near = 12 }),
 		Follow = 7, -- how fast he turns to where the server says
 		Lids = table.freeze({ Walk = 0.42, Kneel = 0.75 }), -- he walks in his sleep
 		Hear = 34, -- Units: at this distance his steps are only half as loud
