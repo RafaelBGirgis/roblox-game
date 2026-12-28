@@ -280,7 +280,7 @@ return table.freeze({
 	-- How likely he goes for one of these, when they are near
 	Likes = table.freeze({ Wall = 3, Golem = 2.2, Squad = 0.8 }),
 
-	Coins = table.freeze({ Won = 600, PerWall = 200, Lost = 120 }), -- PerWall: for each kingdom that still stands
+	Coins = table.freeze({ Won = 300, PerWall = 150, Lost = 120 }), -- PerWall: for each kingdom that still stands
 
 	Squads = table.freeze({ "Spears", "Archers", "Climbers" }), -- of each player, at the start
 	Colors = table.freeze({
