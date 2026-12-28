@@ -14,6 +14,7 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local Effects = require(script.Effects)
 local Hordes = require(Shared.Config.Modes.Hordes)
 local ModeController = require(Client.Controllers.ModeController)
+local Models = require(Shared.Models)
 local Pool = require(script.Pool)
 local Settings = require(Client.Ui.Settings)
 local SoundController = require(Client.Controllers.SoundController)
@@ -59,7 +60,15 @@ local function dropHole(index: number)
 	end
 end
 
--- A dark hole with a rim of torn earth, and eyes in it; the mine's is the largest.
+-- The mine: the head of the sleeping giant, whose mouth is the way down. It looks at the middle of the field.
+local function placeMine(kit: Kit)
+	local mine = Hordes.Holes[1].At
+	local at = ground(field.X + mine.X, field.Z + mine.Z)
+	local base = CFrame.lookAt(at, Vector3.new(field.X, at.Y, field.Z)) * CFrame.new(0, 0, LOOK.Mine.Behind)
+	Models.Place(kit.Folder, "WorldMarks", "MineMouth", base, LOOK.Mine.Scale, { Shadow = true, Name = "Mine" })
+end
+
+-- A dark hole with a rim of torn earth, and eyes in it. The mine has its own mouth: only eyes there.
 local function addHole(index: number)
 	if holes[index] then
 		return
@@ -76,18 +85,20 @@ local function addHole(index: number)
 	end
 	local low = Settings.Level() == "Low"
 	local flat = CFrame.Angles(0, 0, math.rad(90))
-	add("Cylinder", Vector3.new(0.5, 20, 20), CFrame.new(0, 0.1, 0) * flat, Color3.fromRGB(94, 74, 58), false)
-	add("Cylinder", Vector3.new(0.7, 14, 14), CFrame.new(0, 0.12, 0) * flat, Color3.fromRGB(24, 18, 24), false)
-	for rock = 1, if low then 0 else 4 do
-		local turn = rock * 1.7
-		local size = 4 + rock % 3
-		add(
-			"Block",
-			Vector3.new(size, size * 0.8, size * 0.7),
-			CFrame.new(math.cos(turn) * 9, size * 0.2, math.sin(turn) * 9) * CFrame.Angles(turn, turn * 2, 0.4),
-			Color3.fromRGB(112, 96, 84),
-			false
-		)
+	if index > 1 then
+		add("Cylinder", Vector3.new(0.5, 20, 20), CFrame.new(0, 0.1, 0) * flat, Color3.fromRGB(94, 74, 58), false)
+		add("Cylinder", Vector3.new(0.7, 14, 14), CFrame.new(0, 0.12, 0) * flat, Color3.fromRGB(24, 18, 24), false)
+		for rock = 1, if low then 0 else 4 do
+			local turn = rock * 1.7
+			local size = 4 + rock % 3
+			add(
+				"Block",
+				Vector3.new(size, size * 0.8, size * 0.7),
+				CFrame.new(math.cos(turn) * 9, size * 0.2, math.sin(turn) * 9) * CFrame.Angles(turn, turn * 2, 0.4),
+				Color3.fromRGB(112, 96, 84),
+				false
+			)
+		end
 	end
 	local glow = DeepConfig.Mobs.Gnawling.Glow
 	for eye = 1, if low then 1 else 2 do
@@ -300,6 +311,7 @@ function ModeHordes.Start(kit: Kit)
 	table.clear(heard)
 	Pool.Start(kit.Folder)
 	field = kit.Field
+	placeMine(kit)
 	addHole(1)
 end
 

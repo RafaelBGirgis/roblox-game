@@ -245,6 +245,7 @@ local Hordes = {
 		Effects = { High = 26, Medium = 16, Low = 6 } :: { [string]: number }, -- parts of these
 		Color = Color3.fromRGB(226, 84, 60), -- signs on the map
 		Guard = Color3.fromRGB(58, 122, 206),
+		Mine = { Scale = 1.3, Behind = 10 }, -- the giant's head; studs behind the spot where they come out
 		-- Creatures on a golem shine through its stone, so that one sees from afar where they are
 		Glow = { Fill = Color3.fromRGB(255, 96, 52), Line = Color3.fromRGB(255, 190, 120), Clear = 0.72 },
 	},
