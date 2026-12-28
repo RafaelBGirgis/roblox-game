@@ -594,6 +594,15 @@ end
 
 -- The map ----------------------------------------------------------------------------------------------------------------
 
+local function placeAt(view: WarView.View, x: number, z: number): boolean
+	for _, place in view.Places do
+		if (place.X - x) ^ 2 + (place.Z - z) ^ 2 < place.Radius ^ 2 then
+			return true
+		end
+	end
+	return false
+end
+
 local function drawMap()
 	local current = run
 	if current == nil or not mapOpen then
@@ -623,6 +632,10 @@ local function drawMap()
 		})
 	end
 	for id, squad in view.Squads do
+		-- Free people guard their kingdom: that goes without saying, and would hide its sign
+		if squad.Side == 0 and placeAt(view, squad.X, squad.Z) then
+			continue
+		end
 		table.insert(dots, {
 			Key = `Squad {id}`,
 			X = squad.X,

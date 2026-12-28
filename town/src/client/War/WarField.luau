@@ -23,10 +23,14 @@ local MOVES = WarConfig.Golem.Moves
 local SET, MAN = "WorldTrade", "Guard"
 local SMOOTH = 7 -- how quickly what is drawn follows what the server says
 local JUMP = 70 -- studs: further than that it has been put somewhere else
-local GAP = 4.4 -- studs between two men
+local BIG = LOOK.Tall / 4.6 -- the sizes below are for a man of 4.6 studs
+local GAP = 3.7 * BIG -- studs between two men
+local CIRCLE = 40 -- studs across, under the squads one has chosen
+local MODE_GAP = 4.4 -- and between two that a mode draws itself
+local FLAG = LOOK.Banner * 0.36 -- height of a squad's banner; it is half as wide again
 local PICK_EVERY = 0.4 -- seconds between two looks at who is near
 local GROUND_EVERY = 0.25 -- seconds between two looks at the ground under a man
-local FLEE_SECONDS, FLEE_SPEED = 2.4, 17
+local FLEE_SECONDS, FLEE_SPEED = 2.4, 30
 local SEGMENTS = 16 -- of a ring
 local RING_WITHIN = 1300
 local HIDDEN = CFrame.new(0, -900, 0)
@@ -135,6 +139,10 @@ local TOOLS: { [string]: { Size: Vector3, At: CFrame, Dyed: boolean? } } = {
 	Hammer = { Size = Vector3.new(1.7, 0.9, 0.9), At = CFrame.new(0.7, 5, -0.2) * CFrame.Angles(0, 0, 0.25) },
 }
 
+local function grown(at: CFrame): CFrame
+	return at.Rotation + at.Position * BIG
+end
+
 function WarField.new(
 	hostOf: (townId: number) -> Model?,
 	onShake: (strength: number) -> (),
@@ -187,7 +195,7 @@ function WarField.new(
 			local made: Figure = {
 				Part = Models.Place(folder, SET, MAN, HIDDEN, scale, { Tint = color }),
 				Tool = if tool and Settings.Level() ~= "Low"
-					then newPart("Tool", tool.Size, Theme.Wood, folder)
+					then newPart("Tool", tool.Size * BIG, Theme.Wood, folder)
 					else nil,
 				Look = look,
 				X = x,
@@ -224,15 +232,15 @@ function WarField.new(
 	end
 
 	-- The place of a man in his squad: rows, the wide side ahead
-	local function seat(index: number, many: number): (number, number)
+	local function seat(index: number, many: number, gap: number): (number, number)
 		local columns = math.max(1, math.ceil(math.sqrt(many * 1.7)))
 		local row = math.floor((index - 1) / columns)
 		local inRow = math.min(columns, many - row * columns)
 		local column = (index - 1) % columns
 		local rows = math.ceil(many / columns)
 		-- A little out of line, or they look like a fence
-		local odd = math.sin(index * 12.9) * 0.6
-		return (column - (inRow - 1) / 2) * GAP + odd, (row - (rows - 1) / 2) * GAP + math.cos(index * 7.7) * 0.6
+		local odd = math.sin(index * 12.9) * 0.14 * gap
+		return (column - (inRow - 1) / 2) * gap + odd, (row - (rows - 1) / 2) * gap + math.cos(index * 7.7) * 0.14 * gap
 	end
 
 	local function ground(figure: Figure)
@@ -254,7 +262,7 @@ function WarField.new(
 			many = group.Room
 		end
 		for index = 1, many do
-			local sx, sz = seat(index, many)
+			local sx, sz = seat(index, many, if isMode then MODE_GAP else GAP)
 			local x, z = group.X + sx * cosine + sz * sine, group.Z - sx * sine + sz * cosine
 			if isMode then
 				table.insert(group.Men, CFrame.new(x, group.Y, z) * CFrame.Angles(0, group.Turn, 0))
@@ -267,17 +275,17 @@ function WarField.new(
 				local way = group.Turn + math.pi + math.sin(figure.Phase) * 0.7
 				figure.X -= math.sin(way) * FLEE_SPEED * dt
 				figure.Z -= math.cos(way) * FLEE_SPEED * dt
-				turn, lift = way, math.abs(math.sin(clock * 13 + figure.Phase)) * 0.7
+				turn, lift = way, math.abs(math.sin(clock * 13 + figure.Phase)) * 0.7 * BIG
 			else
 				local follow = 1 - math.exp(-dt * 6)
 				figure.X += (x - figure.X) * follow
 				figure.Z += (z - figure.Z) * follow
 				if group.Moving then
-					lift = math.abs(math.sin(clock * 9 + figure.Phase)) * 0.45
+					lift = math.abs(math.sin(clock * 9 + figure.Phase)) * 0.45 * BIG
 					lean = -0.1
 				elseif group.Fighting then
 					local beat = math.sin(clock * 6 + figure.Phase * 2)
-					lift, lean = math.max(0, beat) * 0.35, -0.28 * math.max(0, beat)
+					lift, lean = math.max(0, beat) * 0.35 * BIG, -0.28 * math.max(0, beat)
 				end
 			end
 			ground(figure)
@@ -286,7 +294,7 @@ function WarField.new(
 				* CFrame.Angles(lean, 0, 0)
 			put(figure.Part, frame * middle)
 			if figure.Tool then
-				put(figure.Tool, frame * TOOLS[figure.Look].At)
+				put(figure.Tool, frame * grown(TOOLS[figure.Look].At))
 			end
 		end
 	end
@@ -297,8 +305,8 @@ function WarField.new(
 		local color = colorOf(squad.Side)
 		local kind = kinds[squad.Kind]
 		local look = if kind then kind.Look else "Spears"
-		local pole = newPart("Pole", Vector3.new(0.35, LOOK.Banner, 0.35), Theme.Wood, folder)
-		local cloth = newPart("Banner", Vector3.new(0.2, 3, 4.6), color, folder)
+		local pole = newPart("Pole", Vector3.new(0.8, LOOK.Banner, 0.8), Theme.Wood, folder)
+		local cloth = newPart("Banner", Vector3.new(0.3, FLAG, FLAG * 1.5), color, folder)
 		local tag = newTag(pole, 40, 30, LOOK.Banner / 2 + 2.5, LOOK.Within)
 		local back: Frame = Kit.new("Frame", {
 			Name = "Back",
@@ -385,7 +393,7 @@ function WarField.new(
 				giveBack(table.remove(group.Figures) :: Figure)
 			end
 			while #group.Figures < room do
-				local sx, sz = seat(#group.Figures + 1, room)
+				local sx, sz = seat(#group.Figures + 1, room, GAP)
 				table.insert(group.Figures, takeFigure(group.Look, group.Color, group.X + sx, group.Z + sz))
 			end
 		end
@@ -421,7 +429,7 @@ function WarField.new(
 				put(
 					group.Cloth,
 					foot
-						* CFrame.new(0, LOOK.Banner - 1.7, 2.4)
+						* CFrame.new(0, LOOK.Banner - FLAG / 2 - 0.4, FLAG * 0.75 + 0.4)
 						* CFrame.Angles(0, math.sin(clock * 2.3 + group.Id) * 0.12, 0)
 				)
 			end
@@ -560,9 +568,9 @@ function WarField.new(
 
 	-- Where an order goes
 	function field.Mark(x: number, z: number, color: Color3)
-		local part = disc(x, z, 12, color, 0.35)
+		local part = disc(x, z, 20, color, 0.35)
 		addEffect(function(age: number): boolean
-			local wide = 24 * (1 - age / 0.7)
+			local wide = 40 * (1 - age / 0.7)
 			part.Size = Vector3.new(0.5, math.max(1, wide), math.max(1, wide))
 			return age < 0.7
 		end, function()
@@ -712,8 +720,13 @@ function WarField.new(
 			if group and not group.Gone then
 				index += 1
 				if index > #circles then
-					local new =
-						newPart("Chosen", Vector3.new(0.4, 26, 26), Theme.OnColor, folder, Enum.PartType.Cylinder)
+					local new = newPart(
+						"Chosen",
+						Vector3.new(0.4, CIRCLE, CIRCLE),
+						Theme.OnColor,
+						folder,
+						Enum.PartType.Cylinder
+					)
 					new.Transparency = 0.6
 					circles[index] = new
 				end

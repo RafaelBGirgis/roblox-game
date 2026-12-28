@@ -27,8 +27,8 @@ return table.freeze({
 
 	-- Where the two teams begin: x, z of the ground and where they look
 	Starts = table.freeze({
-		table.freeze({ X = 300, Z = 95, LookX = 366, LookZ = 21 }), -- by the road, before Harrowmead
-		table.freeze({ X = -1040, Z = 2020, LookX = -1130, LookZ = 2020 }), -- before Rustgate
+		table.freeze({ X = 175, Z = 110, LookX = 366, LookZ = 21 }), -- the home meadow, 200 studs from Harrowmead
+		table.freeze({ X = -1200, Z = 2230, LookX = -1130, LookZ = 2020 }), -- as far from Rustgate, on level ground
 	}),
 	Apart = 44, -- between players of a team
 
