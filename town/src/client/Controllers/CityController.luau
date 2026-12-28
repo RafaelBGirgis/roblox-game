@@ -85,7 +85,7 @@ type Pointer = {
 -- `Road`: what touches it where it would stand (Plan.road)
 type Verdict = { Spot: CityMath.Spot, Problem: string?, Waits: boolean?, Room: string?, Road: Road? }
 -- `Touching`: the cells of road beside it; `Missing`: the few squares of road that would join it to the town
-type Road = { Joined: boolean, Touching: { number }, Missing: { number }? }
+type Road = { Joined: boolean, Touching: { number }, Missing: { number }?, Rock: number? }
 
 local STEP_NAME = "KingdomBuild"
 local BUILD = RemoteConfig.Build
@@ -762,6 +762,9 @@ local function statusOf(found: Verdict?, kind: string): (string, boolean)
 	end
 	local road = found.Road
 	if road and not road.Joined then
+		if road.Rock then
+			return "Rock is in the way of its road.", true
+		end
 		return if #road.Touching > 0 then "The road beside it doesn't lead to your town." else "No road touches it yet.",
 			true
 	end
@@ -1451,6 +1454,8 @@ function Plan.road(state: State, kind: string, spot: CityMath.Spot, kept: boolea
 		Progress = 1,
 		Work = 0,
 	}
+	local gap = Act.gap.Find(state, there)
+	road.Rock = if gap and gap.Tool == "Dig" and gap.Grid == grid then #gap.Cells else nil
 	local missing = Act.gap.Missing(state, there, CityUiConfig.RoadOffer)
 	road.Missing = missing
 	if missing and not kept and #touching == 0 then
@@ -2776,7 +2781,24 @@ function Draw.hintCells(state: State): { number }?
 	local goal, request = goalNow(), state.Request
 	local asked = goal ~= nil and goal.Tool == tool and (goal.Grid == nil or goal.Grid == grid)
 	local learning = tool == "Dig" and grid == GridConfig.Heart.Grid and CityLand.IsLearning(state)
-	if not asked and not learning then
+	-- What a building lacks to the roads comes first, once the player was led to it
+	local led = if Act.see.Led then CityWords.Building(state, Act.see.Led) else nil
+	local gap = if led and led.Lacks == "Road" then Act.gap.Find(state, led) else nil
+	if gap and gap.Grid == grid and gap.Tool == tool then
+		if wayKept and hintFor == -(led :: Building).Id then
+			return wayKept
+		end
+		hintFor = -(led :: Building).Id
+		local waiting = if tool == "Dig" then CityLand.Set(state, grid) else {}
+		local missing: { number } = {}
+		for _, cell in gap.Cells do
+			if not waiting[cell] then
+				table.insert(missing, cell)
+			end
+		end
+		wayKept = missing
+		return missing
+	elseif not asked and not learning then
 		return nil
 	end
 	local id = if request then request.Id else 0

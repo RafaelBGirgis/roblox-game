@@ -53,8 +53,11 @@ local CRUMB = 0.05 -- pieces of stone thinner than this are not worth a part
 local PILE = { 0.92, 0.7, 0.36 } -- where the blocks begin that stand for a cut cylinder, in radii from its middle
 local TOUCH = 1e-6 -- body units over the ground at which a ray has met it: one aimed at a brow only touches it
 local WIDE_LOOK = 16 -- how many places it tries for that
-local ROCK_WAY = 4 -- FindRoom in a cavern: a cell of rock on the way to a door counts as so many cells of new road
+local ROCK_WAY = 10 -- FindRoom in a cavern: a cell of rock on the way to a door counts as so many cells of new road
 local ROCK_ROOM = 4 -- and a cell of rock under the building itself as so many
+local ROCK_VIEW = 1 -- and one that hides it from where the city view looks from at first
+local VIEW_ROWS = 3 -- the rows in front of it that hide it: rock stands 3.6 cells high (CavernStyle.WallHigh)
+local VIEW_ASIDE = 0.58 -- cells to the side per row: the view looks 30 degrees aslant (CityUiConfig, Turned)
 local CAVERN_LOOK = 40 -- how many places it tries in a cavern for one that shuts nothing off
 
 -- The shape of every grid ----------------------------------------------------------------------------------------
@@ -2831,10 +2834,24 @@ local function roomInCavern(
 				end
 			end
 			if door > 0 then
-				table.insert(
-					found,
-					{ Plot = plot, Turn = turn, Cost = near + rock * ROCK_ROOM, Near = near, Door = door }
-				)
+				local hides = 0
+				for step = 1, math.min(VIEW_ROWS, bottom - 1) do
+					local aside = math.floor(step * VIEW_ASIDE + 0.5)
+					for column = left + aside, math.min(columns, right + aside) do
+						hides += if string.byte(cells, (bottom - step - 1) * columns + column) == ROCK then 1 else 0
+					end
+				end
+				-- And beside it, on the side the view looks from
+				for row = bottom, if right < columns then top else 0 do
+					hides += if string.byte(cells, (row - 1) * columns + right + 1) == ROCK then 1 else 0
+				end
+				table.insert(found, {
+					Plot = plot,
+					Turn = turn,
+					Cost = near + rock * ROCK_ROOM + hides * ROCK_VIEW,
+					Near = near,
+					Door = door,
+				})
 			end
 		end
 	end

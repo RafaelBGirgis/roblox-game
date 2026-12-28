@@ -59,6 +59,26 @@ for _, id in { "Chest", "LeftShoulder", "Chest2" } do
 	check(words == offered, `{id}: the words count the same squares`)
 end
 
+-- The first house of a new town stands where no rock hides it from the city view, and one square is said as one
+do
+	local state = KingdomSim.new(1, "Tester")
+	local columns = Grid.Of("Chest").Columns
+	local plot, turn, _, dig = Grid.FindRoom(state, "Chest", "House")
+	local open = state.Land.Chest.Cells
+	for _, cell in dig do
+		open = Grid.Set(open, cell, ".")
+	end
+	local hidden = 0
+	for _, cell in Grid.Footprint("Chest", "House", plot, turn) do
+		hidden += if string.sub(open, cell + 1, cell + 1) == "0" then 1 else 0
+		hidden += if string.sub(open, cell - columns, cell - columns) == "0" then 1 else 0
+	end
+	check(hidden == 0, `the first house is in full view  ({hidden} squares of rock before it)`)
+	local house = { Id = 1, Kind = "House", Grid = "Chest", Plot = plot, Turn = turn, Level = 1, Progress = 1 }
+	local gap = { Kind = "Door", Grid = "Chest", Cells = { 1 }, Tool = "Dig", More = 0 }
+	check(string.find(CityGap.Words(house, gap), "1 square of rock is in the way", 1, true) ~= nil, "one square is")
+end
+
 -- "Show me" for a way into a district (Ui/CityWords.Goal, Join): each step can be done, the steps end at the district, and a
 -- square of rock left in the middle of a finished way is the next step
 do
