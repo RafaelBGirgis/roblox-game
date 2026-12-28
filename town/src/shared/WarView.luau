@@ -3,7 +3,15 @@
 -- comes five times a second in a buffer, the rest at most twice a second.
 local WarSim = require(script.Parent.Sim.WarSim)
 
-export type Side = { Id: number, Name: string, Team: number, Color: string, Supplies: number?, PerMinute: number }
+export type Side = {
+	Id: number,
+	Name: string,
+	Team: number,
+	Color: string,
+	Supplies: number?,
+	PerMinute: number,
+	Troops: { [string]: number }?, -- men by kind who wait inside its golem
+}
 export type Squad = {
 	Id: number,
 	Side: number,
@@ -18,6 +26,8 @@ export type Squad = {
 	ToZ: number?,
 	Fighting: boolean,
 	Moving: boolean,
+	Form: string, -- of WarConfig.Forms
+	Heart: number, -- 0..1
 }
 export type Body = {
 	Id: number,
@@ -91,6 +101,7 @@ function WarView.Pack(war: WarSim.War): Packed
 			Color = side.Color,
 			Supplies = if side.Supplies then math.floor(side.Supplies) else nil,
 			PerMinute = math.floor(side.PerMinute),
+			Troops = side.Troops,
 		})
 	end
 	for _, squad in war.Squads do
@@ -109,6 +120,8 @@ function WarView.Pack(war: WarSim.War): Packed
 			ToZ = z,
 			Fighting = squad.Fighting,
 			Moving = squad.Moving,
+			Form = squad.Form :: string,
+			Heart = math.floor(squad.Heart * 100) / 100,
 		})
 	end
 	for _, body in war.Bodies do

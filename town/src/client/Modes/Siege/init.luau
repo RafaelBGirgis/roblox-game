@@ -32,7 +32,7 @@ type Mine = {
 	Back: Vector3?, -- from the colossus to the sieger, level
 	Swing: number, -- how far the camera went round to keep the rock out of the way, in degrees
 	Swung: number,
-	Mode: "Intro" | "Climb" | "King" | "Ground" | nil, -- whose camera is on
+	Mode: "Intro" | "Climb" | "King" | "Ground" | "Fall" | nil, -- whose camera is on
 	Aim: Vector3?,
 	AimMoved: number,
 	Faced: number,
@@ -390,10 +390,26 @@ local function kingCamera(mine: Mine, dt: number): CFrame?
 	return smooth(mine, CFrame.lookAt(from, middle + flat * 45 + Vector3.new(0, 60, 0)), dt, 3)
 end
 
+-- From the side, far enough to see all of it come down
+local function fallCamera(mine: Mine, dt: number): CFrame?
+	local state = mine.Field.State
+	if state == nil then
+		return mine.View
+	end
+	local turn, setup = state.Giant.Turn, CONFIG.Camera
+	local ahead = Vector3.new(-math.sin(turn), 0, -math.cos(turn))
+	local side = Vector3.new(-ahead.Z, 0, ahead.X)
+	local feet = Vector3.new(state.Giant.X, 0, state.Giant.Z) + ahead * 50
+	local from = feet + side * setup.FallAway + Vector3.new(0, setup.FallUp, 0)
+	return smooth(mine, CFrame.lookAt(from, feet + Vector3.new(0, 70, 0)), dt, 4)
+end
+
 local function setCamera(kit: Kit, mine: Mine, one: SiegeSim.Shown?)
 	local mode: any = nil
 	if os.clock() - mine.Since < CONFIG.Camera.Intro then
 		mode = "Intro"
+	elseif mine.Field.State and mine.Field.State.Over == "Won" then
+		mode = "Fall"
 	elseif one == nil then
 		mode = "King"
 	elseif one.State == "Climb" then
@@ -413,6 +429,7 @@ local function setCamera(kit: Kit, mine: Mine, one: SiegeSim.Shown?)
 		mine.View = if mode ~= "Intro" and camera then camera.CFrame else nil
 		local fn = if mode == "Intro"
 			then introCamera
+			elseif mode == "Fall" then fallCamera
 			elseif mode == "Climb" then climbCamera
 			elseif mode == "Ground" then groundCamera
 			else kingCamera

@@ -9,6 +9,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Battlefield = require(Shared.World.Battlefield)
+local FieldConfig = require(Shared.Config.FieldConfig)
 local Land = require(Shared.World.Land)
 local ModeConfig = require(Shared.Config.ModeConfig)
 local Remotes = require(Shared.Remotes)
@@ -21,6 +23,8 @@ local Feel = require(Client:WaitForChild("Ui").Feel)
 local Screen = require(Client.Ui.Screen)
 local Settings = require(Client.Ui.Settings)
 local Theme = require(Client.Ui.Theme)
+local WarBoard = require(Client:WaitForChild("War").WarBoard)
+local WarCover = require(Client.War.WarCover)
 local WarField = require(Client:WaitForChild("War").WarField)
 local WarMap = require(Client.War.WarMap)
 local WarScreen = require(Client.War.WarScreen)
@@ -33,6 +37,7 @@ export type Kit = {
 	War: WarView.View,
 	Info: { [string]: any },
 	Me: number,
+	Field: Battlefield.Field?, -- the battlefield they are on
 	Goal: (text: string, share: number?) -> (),
 	Clock: (seconds: number?) -> (),
 	Say: (text: string, tone: WarScreen.Tone) -> (),
@@ -51,6 +56,8 @@ type Run = {
 	Mode: any,
 	Kit: Kit,
 	Field: any,
+	Battle: Battlefield.Field?,
+	Fight: number, -- which of the run's fights
 	View: WarView.View,
 	Kinds: { [string]: WarConfig.Kind },
 	Marks: { Mark },
@@ -64,6 +71,12 @@ type Target = { Kind: "Ground" | "Squad" | "Body" | "Place", X: number, Z: numbe
 
 local BATTLE = "Battle" -- the row that leads to Battle Isle
 local MOVES: { [string]: { Radius: number, Cooldown: number, Range: number } } = WarConfig.Golem.Moves :: any
+-- Ranks on a battlefield, and which comes next
+local FORMS: { [string]: { Name: string, Next: string, Say: string } } = {
+	Line = { Name = "In line", Next = "Wall", Say = "In line!" },
+	Wall = { Name = "Close", Next = "Loose", Say = "Close ranks! Arrows hurt less, but they are slow." },
+	Loose = { Name = "Wide", Next = "Line", Say = "Spread out! Rocks and stomps hurt less." },
+}
 local FINGER = 40 -- pixels round a squad or a golem that are still about it
 local FAR = 6000
 local CAMERA_STEP = "WarCamera"
@@ -78,6 +91,8 @@ local controllers: { [string]: any } = {}
 local screen: any = nil
 local map: any = nil
 local sheets: any = nil
+local cover: any = nil
+local board: any = nil
 local rootOfMode: Frame
 local mount: Screen.Mount
 local run: Run? = nil
@@ -85,6 +100,7 @@ local now: any = { In = false, Names = {}, Open = false } -- ModeService.Now
 local chosen: { [number]: boolean } = {}
 local known: { [number]: boolean } = {} -- squads we have seen
 local mapOpen = false
+local boardOpen = false -- the war map of a mode that has one
 local slowIn = 0
 
 local function play(name: string)
@@ -156,6 +172,13 @@ local function lookOf(kind: string): string
 	return if what then what.Look else "Spears"
 end
 
+-- The ranks of the first squad that is chosen
+local function formNow(): string
+	local current, first = run, picked()[1]
+	local squad = if current and first then current.View.Squads[first] else nil
+	return if squad and FORMS[squad.Form] then squad.Form else "Line"
+end
+
 local function showSquads()
 	local current = run
 	if current == nil then
@@ -173,6 +196,9 @@ local function showSquads()
 		})
 	end
 	screen.SetSquads(chips)
+	if current.Battle then
+		screen.SetForm(FORMS[formNow()].Name)
+	end
 	map.SetSquads(chips)
 	current.Field.SetChosen(chosen)
 end
@@ -290,6 +316,34 @@ local function follow()
 	end
 end
 
+local function charge()
+	local current = run
+	if current and current.Battle then
+		send("Charge", nil, nil, nil, nil, Theme.Berry)
+		if #picked() > 0 then
+			screen.Say("Charge!", "Info")
+		end
+	end
+end
+
+local function changeForm()
+	local current, list = run, picked()
+	if current == nil or current.Battle == nil then
+		return
+	elseif #list == 0 then
+		say("Choose a squad first.", "Bad")
+		return
+	end
+	local new = FORMS[formNow()].Next
+	Remotes.FireServer("WarForm", list, new)
+	for _, id in list do
+		current.View.Squads[id].Form = new -- the server says the same in a moment
+	end
+	play("Pick")
+	screen.Say(FORMS[new].Say, "Info")
+	screen.SetForm(FORMS[new].Name)
+end
+
 local function hold()
 	local current = run
 	if current == nil then
@@ -384,14 +438,16 @@ local function screenTarget(at: Vector2): Target?
 	else
 		return nil
 	end
-	if not Land.IsInside(spot.X, spot.Z) then
+	local battle = current.Battle
+	local ours = if battle then Battlefield.IsThere(spot.X, spot.Z) else Land.IsInside(spot.X, spot.Z)
+	if not ours then
 		return nil
 	end
 	return groundTarget(spot.X, spot.Z, 0, false)
 end
 
 local function tapWorld(at: Vector2)
-	if run and not mapOpen and sheets.Open() == nil and not run.Camera then
+	if run and not mapOpen and not boardOpen and sheets.Open() == nil and not run.Camera then
 		local target = screenTarget(at)
 		if target then
 			command(target)
@@ -437,7 +493,7 @@ local function move(name: string)
 	if current == nil or body == nil or body.Safe then
 		return
 	elseif body.Down then
-		say("Your golem has to catch its breath.", "Bad")
+		say(if now.Rise == false then "Your golem has fallen." else "Your golem has to catch its breath.", "Bad")
 		return
 	elseif os.clock() < (current.Ready[name] or 0) then
 		return
@@ -516,6 +572,39 @@ local function showCalls()
 	local have = if side then side.Supplies or 0 else 0
 	local many = #mine()
 	local rows: { WarSheets.Row } = {}
+	local troops = if side then side.Troops else nil
+	if troops then
+		local all = 0
+		for id, men in troops do
+			local kind = current.Kinds[id]
+			if kind and men > 0 then
+				all += men
+				table.insert(rows, {
+					Id = id,
+					Icon = kind.Look,
+					Name = `{kind.Name}, {men} inside`,
+					Text = kind.Text,
+					Key = "Call",
+					Can = many < WarConfig.Most.SideSquads,
+				})
+			end
+		end
+		table.sort(rows, function(a: WarSheets.Row, b: WarSheets.Row): boolean
+			return current.Kinds[a.Id].Order < current.Kinds[b.Id].Order
+		end)
+		if #rows > 1 then
+			table.insert(rows, 1, {
+				Id = "All",
+				Icon = "Ranks",
+				Name = "Everybody",
+				Text = `One squad after the other, until {WarConfig.Most.SideSquads} are out.`,
+				Key = "Call",
+				Can = many < WarConfig.Most.SideSquads,
+			})
+		end
+		sheets.Show("Calls", if all > 0 then `{all} soldiers wait inside` else "Nobody is left inside", rows)
+		return
+	end
 	for id, kind in current.Kinds do
 		local held = table.find(WarConfig.Trained, id) ~= nil
 		for _, place in current.View.Places do
@@ -539,11 +628,20 @@ local function showCalls()
 end
 
 local function setMap(open: boolean)
-	mapOpen = open and run ~= nil
+	mapOpen = open and run ~= nil and run.Battle == nil and not boardOpen
 	map.SetOpen(mapOpen)
 	if mapOpen then
 		sheets.Close()
 		slowIn = 0
+	end
+end
+
+local function setBoard(open: boolean)
+	boardOpen = open
+	board.SetOpen(open)
+	screen.SetBoard(open)
+	if open then
+		setMap(false)
 	end
 end
 
@@ -582,6 +680,9 @@ local function pickRow(sheet: string, id: string)
 	if sheet == "Calls" then
 		Remotes.FireServer("WarRecruit", id)
 		play("Pick")
+		if id == "All" then
+			sheets.Close()
+		end
 		return
 	end
 	sheets.Close()
@@ -641,7 +742,7 @@ local function drawMap()
 			X = squad.X,
 			Z = squad.Z,
 			Color = field.ColorOf(squad.Side),
-			Look = "Squad",
+			Look = "Squad" :: "Squad" | "Body" | "Mine",
 			Chosen = chosen[id],
 		})
 		if squad.Side == player.UserId and squad.ToX and squad.ToZ and squad.Moving then
@@ -660,7 +761,7 @@ local function drawMap()
 			X = body.X,
 			Z = body.Z,
 			Color = field.ColorOf(body.Side),
-			Look = if body.Side == player.UserId then "Mine" else "Body",
+			Look = (if body.Side == player.UserId then "Mine" else "Body") :: "Squad" | "Body" | "Mine",
 			Chosen = body.Side == player.UserId,
 		})
 	end
@@ -712,12 +813,14 @@ local function stop()
 	end
 	call("Stop")
 	setCamera(nil)
+	controllers.CameraController.SetFight(nil)
 	run = nil
 	current.Kit.Folder:Destroy()
 	current.Field.Destroy()
 	rootOfMode:ClearAllChildren()
 	screen.SetKeys({}, function() end)
 	screen.SetOpen(false)
+	setBoard(false)
 	setMap(false)
 	sheets.Close()
 	table.clear(chosen)
@@ -725,7 +828,39 @@ local function stop()
 	ModeController.Changed:Fire(false)
 end
 
-local function start(id: string)
+-- The ground they fight on, a battlefield or the overworld, and an empty picture of the war there
+local function raise(current: Run, spec: Battlefield.Spec?, fight: number)
+	if current.Field then
+		current.Field.Destroy()
+	end
+	local view = current.View
+	WarView.Read(view, { Clock = 0, Sides = {}, Squads = {}, Bodies = {}, Places = {} })
+	local battle = if spec then Battlefield.New(spec) else nil
+	local sounds: any = controllers.SoundController
+	local field = WarField.new(
+		controllers.TownStore.BodyOf,
+		controllers.CameraController.Shake,
+		function(name: string, at: Vector3)
+			local camera: Camera? = workspace.CurrentCamera
+			local far = if camera then (camera.CFrame.Position - at).Magnitude else 0
+			if sounds and far < 600 then
+				sounds.Play(name, 1 - far / 700)
+			end
+		end,
+		battle
+	)
+	field.Start(view, current.Kinds, player.UserId)
+	current.Field, current.Battle, current.Fight = field, battle, fight
+	current.Kit.Field = battle
+	table.clear(chosen)
+	table.clear(known)
+	screen.SetField(battle ~= nil)
+	setBoard(false)
+	controllers.CameraController.SetFight(if battle then FieldConfig.Camera else nil)
+	setMap(false)
+end
+
+local function start(id: string, spec: Battlefield.Spec?, fight: number)
 	local module = Client.Modes:FindFirstChild(id)
 	local ok, mode = true, {} :: any
 	if module then
@@ -742,19 +877,6 @@ local function start(id: string)
 		kinds[name] = kind
 	end
 	local view = WarView.New()
-	local sounds: any = controllers.SoundController
-	local field = WarField.new(
-		controllers.TownStore.BodyOf,
-		controllers.CameraController.Shake,
-		function(name: string, at: Vector3)
-			local camera: Camera? = workspace.CurrentCamera
-			local far = if camera then (camera.CFrame.Position - at).Magnitude else 0
-			if sounds and far < 600 then
-				sounds.Play(name, 1 - far / 700)
-			end
-		end
-	)
-	field.Start(view, kinds, player.UserId)
 	local folder = Instance.new("Folder")
 	folder.Name = `War{id}`
 	folder.Parent = workspace
@@ -765,6 +887,7 @@ local function start(id: string)
 		War = view,
 		Info = {},
 		Me = player.UserId,
+		Field = nil,
 		Goal = screen.SetGoal,
 		Clock = function(seconds: number?)
 			local over: number? = if seconds then os.clock() + seconds else nil
@@ -775,9 +898,15 @@ local function start(id: string)
 		Marks = function(list: { Mark })
 			new.Marks = list
 		end,
-		BodyAt = field.BodyAt,
-		MenAt = field.MenAt,
-		ColorOf = field.ColorOf,
+		BodyAt = function(body: number): CFrame?
+			return new.Field.BodyAt(body)
+		end,
+		MenAt = function(squad: number): { CFrame }
+			return new.Field.MenAt(squad)
+		end,
+		ColorOf = function(side: number): Color3
+			return new.Field.ColorOf(side)
+		end,
 		Free = screen.Free,
 		Ask = function(action: string, a: (number | string)?, b: (number | string)?, c: (number | string)?)
 			Remotes.FireServer("ModeAsk", action, a, b, c)
@@ -790,7 +919,9 @@ local function start(id: string)
 		Id = id,
 		Mode = mode,
 		Kit = kit,
-		Field = field,
+		Field = nil,
+		Battle = nil,
+		Fight = fight,
 		View = view,
 		Kinds = kinds,
 		Marks = {},
@@ -800,8 +931,7 @@ local function start(id: string)
 		Broken = false,
 	} :: any
 	run = new
-	table.clear(chosen)
-	table.clear(known)
+	raise(new, spec, fight)
 	sheets.Close()
 	screen.SetGoal(ModeConfig[id].Text)
 	screen.SetClock(nil)
@@ -815,13 +945,24 @@ local function onNow(state: any)
 		return
 	end
 	now = state
+	if state.In and state.Going then
+		cover.Show(state.Going :: string)
+		sheets.Close()
+	else
+		cover.Hide(not state.In)
+	end
 	local current = run
 	if current and (not state.In or state.Id ~= current.Id) then
 		stop()
 		current = nil
 	end
-	if state.In and state.Id and current == nil then
-		start(state.Id :: string)
+	if state.In and state.Id and not state.Going then
+		local fight: number = state.Fight or 0
+		if current == nil then
+			start(state.Id :: string, state.Field, fight)
+		elseif current.Fight ~= fight or (current.Battle ~= nil) ~= (state.Field ~= nil) then
+			raise(current, state.Field, fight)
+		end
 	end
 	if sheets.Open() == "Modes" then
 		showModes()
@@ -856,11 +997,20 @@ local function onState(packed: any, _: number, info: any)
 	current.Field.Update()
 	showSquads()
 	local side, body = current.View.Sides[player.UserId], golemOf(player.UserId)
+	local waiting: number? = nil
+	if side and side.Troops then
+		local sum = 0
+		for _, men in side.Troops do
+			sum += men
+		end
+		waiting = sum
+	end
 	screen.SetHave(
 		if side then side.Supplies else nil,
 		if side then side.PerMinute else 0,
 		if body then body.Health / body.Most else nil,
-		body ~= nil and body.Down == true
+		body ~= nil and body.Down == true,
+		waiting
 	)
 	if sheets.Open() == "Calls" then
 		showCalls()
@@ -897,14 +1047,22 @@ local function onEvents(events: any)
 		elseif event.Kind == "BodyDown" then
 			local own = golemOf(player.UserId)
 			if own and own.Id == event.Body then
-				say("Your golem is down. It gets up in a moment.", "Bad")
+				say(
+					if now.Rise == false
+						then "Your golem has fallen! Nobody else can come out of it."
+						else "Your golem is down. It gets up in a moment.",
+					"Bad"
+				)
 			end
+		elseif event.Kind == "SquadFled" and event.Side == player.UserId then
+			say("A squad has lost heart and runs back into your golem.", "Bad")
 		end
 	end
 	call("Events", events)
 end
 
 local function step(dt: number)
+	cover.Step(dt)
 	local current = run
 	if current == nil then
 		return
@@ -952,6 +1110,10 @@ local KEYS: { [string]: () -> () } = {
 	Z = follow,
 	DPadDown = follow,
 	X = hold,
+	R = charge,
+	DPadLeft = charge,
+	F = changeForm,
+	ButtonR1 = changeForm,
 	C = openCalls,
 	DPadRight = openCalls,
 	M = function()
@@ -1000,6 +1162,13 @@ function ModeController:Init(loaded: { [string]: any })
 	controllers = loaded
 	mount = Screen.Mount("TownWar", 8, function(width: number, height: number, input: Screen.Input)
 		screen.Apply(width, height, input == "Touch", input == "Keys")
+		board.Apply(width, height, input == "Touch")
+	end)
+	board = WarBoard.new(mount.Root, function(id: string?, x: number, z: number)
+		if run and boardOpen then
+			Remotes.FireServer("WarTap", id, x, z)
+			play("Pick")
+		end
 	end)
 	screen = WarScreen.new(mount.Root, {
 		All = chooseAll,
@@ -1010,6 +1179,8 @@ function ModeController:Init(loaded: { [string]: any })
 		Map = function()
 			setMap(true)
 		end,
+		Charge = charge,
+		Form = changeForm,
 		Move = move,
 		Leave = function()
 			Remotes.FireServer("ModeLeave")
@@ -1038,6 +1209,7 @@ function ModeController:Init(loaded: { [string]: any })
 		Squad = toggle,
 		Follow = follow,
 	})
+	cover = WarCover.new(over.Root)
 	sheets = WarSheets.new(over.Root, {
 		Close = function()
 			sheets.Close()
@@ -1059,6 +1231,14 @@ function ModeController:Start()
 		end
 	end)
 	Remotes.OnClientEvent("WarEvents", onEvents)
+	Remotes.OnClientEvent("WarBoard", function(tokens: any)
+		if run and run.Battle == nil then
+			board.Set(tokens)
+			if not boardOpen then
+				setBoard(true)
+			end
+		end
+	end)
 	Remotes.OnClientEvent("WarSay", function(text: string, tone: string)
 		if run then
 			ModeController.Message(text, tone)

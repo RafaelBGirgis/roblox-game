@@ -71,14 +71,21 @@ local function isDeepSea(x: number, z: number): boolean
 	return true
 end
 
+-- Land that can be written: the overworld (Shared/World/Land), or a battlefield (Shared/World/Battlefield)
+export type Shape = {
+	HeightAt: (x: number, z: number) -> number,
+	GroundAt: (x: number, z: number, height: number, slope: number) -> (any, Land.Cover),
+}
+
 -- One square of ground with its corner at (x, z), as the channels that Terrain takes, and the box they fill.
-function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
+function Ground.Voxels(x: number, z: number, other: Shape?): (Region3, { [string]: any })
+	local shape: Shape = other or Land :: any
 	local side = CHUNK / COARSE + 2 -- one more on each side, for slopes
 	local coarse: { number } = table.create((side + 1) * (side + 1), 0)
 	local lowest: number, highest: number = math.huge, LEVEL
 	for i = 0, side do
 		for k = 0, side do
-			local height = Land.HeightAt(x + (i - 1) * COARSE, z + (k - 1) * COARSE) - LIFT
+			local height = shape.HeightAt(x + (i - 1) * COARSE, z + (k - 1) * COARSE) - LIFT
 			coarse[i * (side + 1) + k + 1] = height
 			lowest, highest = math.min(lowest, height), math.max(highest, height)
 		end
@@ -112,7 +119,7 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 			local height = Land.Shore(heightAt(px, pz) + LIFT) - LIFT
 			local dx = (heightAt(px + 4, pz) - heightAt(px - 4, pz)) / 8
 			local dz = (heightAt(px, pz + 4) - heightAt(px, pz - 4)) / 8
-			local _, cover = Land.GroundAt(x + px, z + pz, height + LIFT, math.sqrt(dx * dx + dz * dz))
+			local _, cover = shape.GroundAt(x + px, z + pz, height + LIFT, math.sqrt(dx * dx + dz * dz))
 			local kind = MATERIALS[cover]
 			local full = (height - bottom) / VOXEL
 			for layer = 1, math.min(layers, math.ceil(full)) do

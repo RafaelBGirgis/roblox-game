@@ -49,15 +49,19 @@ services.GuiService.GetGuiInset = function()
 end
 -- A camera that looks straight down on (0, 0) from 1,000 studs: one pixel is one stud
 local viewport = Vector2.new(800, 600)
+local overX, overZ = 0, 0
+local function cameraAt(x, z)
+	overX, overZ = x, z
+end
 local camera = {
 	ViewportSize = viewport,
 	FieldOfView = 2 * math.deg(math.atan(0.3)),
 	CFrame = { LookVector = Vector3.new(0, -0.6, -0.8), Position = Vector3.new(0, 1000, 0) },
 	WorldToViewportPoint = function(_, at)
-		return Vector3.new(400 + at.X, 300 + at.Z, 1000), true
+		return Vector3.new(400 + at.X - overX, 300 + at.Z - overZ, 1000), true
 	end,
 	ViewportPointToRay = function(_, x, y)
-		return { Origin = Vector3.new(x - 400, 1000, y - 300), Direction = Vector3.new(0, -1, 0) }
+		return { Origin = Vector3.new(x - 400 + overX, 1000, y - 300 + overZ), Direction = Vector3.new(0, -1, 0) }
 	end,
 }
 local world = {
@@ -133,7 +137,7 @@ Fake.replaced["src/client/Modes/Kingdoms.luau"] = {
 	end,
 }
 
-local away, entered = false, false
+local away, entered, fightView = false, false, nil
 local Controller = load(node("src/client/Controllers/ModeController"))
 Controller:Init({
 	TownStore = {
@@ -147,6 +151,9 @@ Controller:Init({
 			away = on
 		end,
 		Shake = function() end,
+		SetFight = function(units)
+			fightView = units
+		end,
 	},
 	BattleController = {
 		Enter = function()
@@ -354,6 +361,8 @@ local function rects()
 	return list
 end
 local HUD = { "Supplies", "Goal", "Leave", "Follow", "Hold", "Call", "Map", "Squads", "Stomp", "Volley", "Message" }
+local ON_FIELD =
+	{ "Supplies", "Goal", "Leave", "Charge", "Follow", "Form", "Call", "Squads", "Stomp", "Volley", "Message" }
 local function hud(where: string, touch: boolean, bare: boolean?)
 	local list, seen = {}, {}
 	for _, item in rects() do
@@ -456,6 +465,94 @@ inputBegan:Fire({ KeyCode = Enum.KeyCode.ButtonB }, true)
 tap("Call")
 page("calls", sheet)
 
+-- On a battlefield there are other orders, soldiers inside the golem and no map
+inputBegan:Fire({ KeyCode = Enum.KeyCode.ButtonB }, true)
+listeners.ModeState({ Id = "Kingdoms", In = true, Names = { "Me" }, Open = true, Going = "Harrowmead", Fight = 0 })
+step(1)
+check(Fake.find("Cover", W, H), "one sees the ground being made")
+listeners.ModeState({
+	Id = "Kingdoms",
+	In = true,
+	Names = { "Me" },
+	Open = true,
+	Fight = 1,
+	Rise = false,
+	Field = { Land = "Harrowmead", Castle = "Harrowmead" },
+})
+for _ = 1, 30 do
+	step(0.1)
+end
+check(Fake.find("Cover", W, H) == nil, "the cover stays")
+check(modeKit.Field and modeKit.Field.Castle and next(modeKit.War.Squads) == nil, "the mode does not know the field")
+do
+	local fight = state(6)
+	fight.Places = {}
+	fight.Sides[1].Supplies = nil
+	fight.Sides[1].Troops = { Spears = 24, Archers = 0, Climbers = 10 }
+	for _, one in fight.Squads do
+		one.Form, one.Heart = "Line", 1
+	end
+	listeners.WarState(fight, 14, {})
+	cameraAt(modeKit.Field.X, modeKit.Field.Z)
+	key(Enum.KeyCode.M)
+	check(Fake.find("MapFollow", W, H) == nil, "a map of the overworld in a battle")
+	tap("Charge")
+	check(last()[1] == "WarOrder" and last()[2] == "Charge" and #last()[3] == 6, "no charge")
+	tap("Form")
+	check(last()[1] == "WarForm" and last()[3] == "Wall" and #last()[2] == 6, "no wall")
+	tap("Form")
+	check(last()[3] == "Loose", "not spread out")
+	click(0, 60)
+	check(last()[2] == "Move" and math.abs(last()[4] - modeKit.Field.X) < 1, "a tap on the field moves nobody")
+	tap("Call")
+	check(Fake.find("GoSpears", W, H) and not Fake.find("GoArchers", W, H), "who is inside")
+	check(Fake.find("GoAll", W, H) and fightView, "no key for everybody, or no wider view")
+	page("field-calls", sheet)
+	inputBegan:Fire({ KeyCode = Enum.KeyCode.ButtonB }, true)
+	step(10)
+	HUD = ON_FIELD
+	page("field", function(where)
+		listeners.WarSay("Close ranks! Arrows hurt less, but they are slow.", "Info")
+		hud(where, Fake.Input == "Touch")
+	end)
+	cameraAt(0, 0)
+
+	-- A mode with a war map: it fills the screen between two fights
+	listeners.ModeState({ Id = "Kingdoms", In = true, Names = { "Me" }, Open = true, Fight = 1 })
+	check(modeKit.Field == nil, "still on the field")
+	listeners.WarState({ Clock = 0, Sides = {}, Squads = {}, Bodies = {}, Places = {} }, 15, {})
+	listeners.WarBoard({
+		Mine = { X = -300, Z = 100, Icon = "Golem", Color = "Blue", Name = "Me", Men = 8, ToX = 0, ToZ = -400 },
+		Harrowmead = { X = 0, Z = -400, Icon = "Castle", Color = "Red", Name = "Harrowmead", Realm = true, Share = 0 },
+	})
+	modeKit.Keys(four, function() end)
+	HUD = { "Goal", "Leave", "Message" }
+	page("board", function(where)
+		hud(where, Fake.Input == "Touch", true)
+		local seen = false
+		for _, item in Fake.shown(W, H) do
+			local name = item.Thing.Name
+			seen = seen or name == "Land"
+			check(name ~= "Charge" and name ~= "Follow" and name ~= "Stomp" and name ~= "Supplies", `{where}: {name}`)
+		end
+		check(seen, `{where}: no map`)
+	end)
+	local MapLayout = load(node("src/client/Ui/MapLayout"))
+	local land
+	for _, item in Fake.shown(W, H) do
+		land = if item.Thing.Name == "Land" and item.Thing.ClipsDescendants then item else land
+	end
+	land.Thing.AbsoluteSize = Vector2.new(land.W, land.H)
+	land.Thing.AbsolutePosition = Vector2.new(land.X, land.Y)
+	local fx, fy = MapLayout.At(0, -400)
+	land.Thing.Activated:Fire({ Position = Vector3.new(land.X + fx * land.W, land.Y + fy * land.H, 0) })
+	check(last()[1] == "WarTap" and last()[2] == "Harrowmead", "a tap on a kingdom")
+	count = #calls
+	click(0, 60)
+	check(#calls == count, "a tap through the war map")
+	modeKit.Keys({}, function() end)
+end
+
 -- It ends
 listeners.ModeState({ In = false, Names = {}, Open = false })
 check(not Controller.IsOn() and field.Gone, "the war goes on")
@@ -471,7 +568,7 @@ tap("Again")
 check(last()[1] == "ModeGo" and last()[2] == "Kingdoms", "not once more")
 Controller.OpenSheet()
 page("modes", sheet)
-check(not away and brokenCamera == nil, "the camera was not given back")
+check(not away and brokenCamera == nil and fightView == nil, "the camera was not given back")
 if out then
 	fs.writeDir(out)
 	fs.writeFile(`{out}/screens.json`, serde.encode("json", Fake.Pages))

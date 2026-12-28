@@ -12,8 +12,18 @@ local WarLayout = require(War.WarLayout)
 local WarScreen = require(War.WarScreen)
 
 -- X and Z in the world
-export type Dot = { Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
-export type Sign = { Key: string, X: number, Z: number, Color: Color3, Icon: string, Text: string?, Share: number? }
+export type Dot =
+	{ Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
+export type Sign = {
+	Key: string,
+	X: number,
+	Z: number,
+	Color: Color3,
+	Icon: string,
+	Text: string?,
+	Share: number?,
+	Over: boolean?,
+}
 export type Line = { AX: number, AZ: number, BX: number, BZ: number, Color: Color3 }
 export type Actions = {
 	Close: () -> (),
@@ -27,52 +37,16 @@ local THUMB = 22 -- pixels
 
 local WarMap = {}
 
-function WarMap.new(root: Frame, actions: Actions)
+-- The painted land and what is on it, on a button of any size
+function WarMap.Face(map: TextButton)
 	local view = {}
-	local shade: TextButton = Kit.new("TextButton", {
-		Name = "Shade",
-		Text = "",
-		AutoButtonColor = false,
-		Selectable = false,
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Visible = false,
-		Parent = root,
-	})
-	shade.Activated:Connect(function()
-		actions.Close()
-	end)
-	Kit.Dim(shade, 0.45)
-	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
-	local title = Kit.Label({ Name = "Title", Heading = "Title", Text = "Map", TextSize = 24, Parent = panel })
-	local close =
-		Kit.Key({ Name = "Close", Icon = "Close", IconSize = 18, Color = Theme.Stone, Parent = panel }, actions.Close)
-	local map: TextButton = Kit.new("TextButton", {
-		Name = "Map",
-		Text = "",
-		AutoButtonColor = false,
-		Selectable = false,
-		ClipsDescendants = true,
-		BackgroundColor3 = Theme.Sky,
-		Parent = panel,
-	})
-	Kit.Corner(map)
-	map.Activated:Connect(function(input: InputObject)
-		local size = map.AbsoluteSize
-		if input and size.X > 0 and size.Y > 0 then
-			local at = Vector2.new(input.Position.X, input.Position.Y) - map.AbsolutePosition
-			local x, z = MapLayout.World(at.X / size.X, at.Y / size.Y)
-			local ax = MapLayout.World((at.X + THUMB) / size.X, at.Y / size.Y)
-			actions.Tap(x, z, math.abs(ax - x))
-		end
-	end)
 	local function layer(name: string, order: number): Frame
 		return Kit.Box({ Name = name, Size = UDim2.fromScale(1, 1), ZIndex = order, Parent = map })
 	end
 	local land, lineLayer, signLayer, dotLayer =
 		layer("Land", 1), layer("Lines", 2), layer("Signs", 3), layer("Dots", 4)
 	local painted = false
-	local function paint()
+	function view.Paint()
 		if painted then
 			return
 		end
@@ -114,17 +88,14 @@ function WarMap.new(root: Frame, actions: Actions)
 		end)
 	end
 
-	local bar = WarScreen.Bar(panel, actions.All, actions.Squad)
-	local follow = Kit.Key(
-		{ Name = "MapFollow", Text = "With me", TextSize = 15, Color = Theme.Leaf, Parent = panel },
-		actions.Follow
-	)
-
 	type MadeSign = { Root: Frame, Back: Frame, Text: TextLabel, Icon: string }
 	local signs: { [string]: MadeSign } = {}
 	local dots: { [string]: Frame } = {}
 	local lines: { Frame } = {}
 	local size = { W = 1, H = 1 }
+	function view.SetSize(w: number, h: number)
+		size = { W = w, H = h }
+	end
 
 	local function sweep<T>(all: { [string]: T }, seen: { [string]: boolean }, rootOf: (one: T) -> Instance)
 		for key, one in all do
@@ -146,6 +117,7 @@ function WarMap.new(root: Frame, actions: Actions)
 					Name = "Sign",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Size = UDim2.fromOffset(34, 34),
+					ZIndex = if sign.Over then 2 else 1,
 					Parent = signLayer,
 				})
 				local back: Frame = Kit.new("Frame", { Name = "Back", Size = UDim2.fromScale(1, 1), Parent = holder })
@@ -253,12 +225,69 @@ function WarMap.new(root: Frame, actions: Actions)
 			lines[index].Visible = false
 		end
 	end
+	return view
+end
+
+function WarMap.new(root: Frame, actions: Actions)
+	local view = {}
+	local shade: TextButton = Kit.new("TextButton", {
+		Name = "Shade",
+		Text = "",
+		AutoButtonColor = false,
+		Selectable = false,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		Parent = root,
+	})
+	Kit.Dim(shade, 0.45)
+	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
+	shade.Activated:Connect(function(input: InputObject)
+		-- A click between two rows reaches the shade as well: only one beside the panel closes it
+		if input then
+			local at = Vector2.new(input.Position.X, input.Position.Y) - panel.AbsolutePosition
+			local size = panel.AbsoluteSize
+			if at.X >= 0 and at.Y >= 0 and at.X <= size.X and at.Y <= size.Y then
+				return
+			end
+		end
+		actions.Close()
+	end)
+	local title = Kit.Label({ Name = "Title", Heading = "Title", Text = "Map", TextSize = 24, Parent = panel })
+	local close =
+		Kit.Key({ Name = "Close", Icon = "Close", IconSize = 18, Color = Theme.Stone, Parent = panel }, actions.Close)
+	local map: TextButton = Kit.new("TextButton", {
+		Name = "Map",
+		Text = "",
+		AutoButtonColor = false,
+		Selectable = false,
+		ClipsDescendants = true,
+		BackgroundColor3 = Theme.Sky,
+		Parent = panel,
+	})
+	Kit.Corner(map)
+	map.Activated:Connect(function(input: InputObject)
+		local size = map.AbsoluteSize
+		if input and size.X > 0 and size.Y > 0 then
+			local at = Vector2.new(input.Position.X, input.Position.Y) - map.AbsolutePosition
+			local x, z = MapLayout.World(at.X / size.X, at.Y / size.Y)
+			local ax = MapLayout.World((at.X + THUMB) / size.X, at.Y / size.Y)
+			actions.Tap(x, z, math.abs(ax - x))
+		end
+	end)
+	local face = WarMap.Face(map)
+	view.SetSigns, view.SetDots, view.SetLines = face.SetSigns, face.SetDots, face.SetLines
+	local bar = WarScreen.Bar(panel, actions.All, actions.Squad)
+	local follow = Kit.Key(
+		{ Name = "MapFollow", Text = "With me", TextSize = 15, Color = Theme.Leaf, Parent = panel },
+		actions.Follow
+	)
 
 	view.SetSquads = bar.Set
 
 	function view.SetOpen(open: boolean)
 		if open then
-			paint()
+			face.Paint()
 		end
 		shade.Visible = open
 	end
@@ -277,7 +306,7 @@ function WarMap.new(root: Frame, actions: Actions)
 		put(close.Root, now.Close)
 		put(follow.Root, now.Orders)
 		bar.Apply(now.Bar, if w > h then 56 else 50, 50, w > h)
-		size = { W = now.Map.W, H = now.Map.H }
+		face.SetSize(now.Map.W, now.Map.H)
 	end
 	return view
 end

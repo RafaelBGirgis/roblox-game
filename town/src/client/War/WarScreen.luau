@@ -19,6 +19,8 @@ export type Actions = {
 	Hold: () -> (),
 	Call: () -> (),
 	Map: () -> (),
+	Charge: () -> (),
+	Form: () -> (),
 	Move: (move: string) -> (),
 	Leave: () -> (),
 }
@@ -155,7 +157,10 @@ function WarScreen.new(root: Frame, actions: Actions)
 	local view = {}
 	local layout: WarLayout.War? = nil
 	local hints = false
+	local has = true -- supplies or a golem
 	local leads, calls = true, true -- has squads; can call some
+	local onBoard = false -- the war map is open: only what is about it
+	local onField = false -- a battlefield has other orders, and no map
 	local hud = Kit.Box({ Name = "War", Size = UDim2.fromScale(1, 1), Visible = false, Parent = root })
 
 	-- What one has
@@ -164,6 +169,11 @@ function WarScreen.new(root: Frame, actions: Actions)
 		"Caravan",
 		{ Name = "Icon", Position = UDim2.fromOffset(7, 4), Size = UDim2.fromOffset(24, 24), Parent = supplies }
 	)
+	local men = icon(
+		"Ranks",
+		{ Name = "Men", Position = UDim2.fromOffset(8, 5), Size = UDim2.fromOffset(22, 22), Parent = supplies }
+	)
+	men.Visible = false
 	local suppliesText = Kit.Label({
 		Name = "Have",
 		Heading = true,
@@ -281,7 +291,7 @@ function WarScreen.new(root: Frame, actions: Actions)
 	end)
 
 	-- What squads are told
-	local orders: { { Key: Kit.Key, Hint: string } } = {}
+	local orders: { [string]: { Key: Kit.Key, Hint: string, Chip: TextLabel } } = {}
 	local function order(name: string, text: string, picture: string, color: Color3, hint: string, press: () -> ())
 		local key = Kit.Key({ Name = name, Text = text, TextSize = 13, Color = color, Parent = hud }, press)
 		icon(picture, {
@@ -295,22 +305,32 @@ function WarScreen.new(root: Frame, actions: Actions)
 		label.Position = UDim2.fromOffset(28, 0)
 		label.Size = UDim2.new(1, -31, 1, 0)
 		label.LineHeight = 0.85
-		table.insert(orders, { Key = key, Hint = hint })
+		orders[name] = { Key = key, Hint = hint, Chip = Kit.Shortcut(key.Root, "") }
 	end
 	order("Follow", "With me", "Follow", Theme.Leaf, "Z", actions.Follow)
 	order("Hold", "Hold", "Shield", Theme.Sky, "X", actions.Hold)
 	order("Call", "Call", "Call", Theme.Honey, "C", actions.Call)
 	order("Map", "Map", "Places", Theme.Stone, "M", actions.Map)
-	local chips: { TextLabel } = {}
-	for _, one in orders do
-		table.insert(chips, Kit.Shortcut(one.Key.Root, ""))
-	end
+	order("Charge", "Charge", "Swords", Theme.Berry, "R", actions.Charge)
+	order("Form", "In line", "Ranks", Theme.Sky, "F", actions.Form)
+	-- From left to right, in the world and on a battlefield
+	local WORLD, FIELD = { "Follow", "Hold", "Call", "Map" }, { "Charge", "Follow", "Form", "Call" }
 	local bar = WarScreen.Bar(hud, actions.All, actions.Squad)
 	-- Who has no squads, and can't call any, needs no keys for them
 	local function showOrders()
-		local any = leads or calls
-		orders[1].Key.Root.Visible, orders[2].Key.Root.Visible = any, any
-		orders[3].Key.Root.Visible = calls
+		local any = (leads or calls) and not onBoard
+		supplies.Visible = has and not onBoard
+		local now = if onField then FIELD else WORLD
+		for name, one in orders do
+			local slot = table.find(now, name)
+			one.Key.Root.Visible = slot ~= nil
+				and not onBoard
+				and (name == "Map" or (if name == "Call" then calls else any))
+			if slot and layout then
+				place(one.Key.Root, layout.Orders[slot])
+			end
+			one.Chip.Text = if hints then one.Hint else ""
+		end
 		bar.Show(any)
 	end
 
@@ -333,13 +353,13 @@ function WarScreen.new(root: Frame, actions: Actions)
 		end
 		local free = 1
 		for index, name in { "Stomp", "Throw" } do
-			moves[name].Root.Visible = not hidden
+			moves[name].Root.Visible = not hidden and not onBoard
 			moves[name].Apply(
 				now.Moves[index],
 				now.Round,
 				if hints then (if name == "Stomp" then "Q" else "E") else nil
 			)
-			if not hidden then
+			if not hidden and not onBoard then
 				free = index + 1
 			end
 		end
@@ -399,10 +419,7 @@ function WarScreen.new(root: Frame, actions: Actions)
 		place(message, now.Message)
 		place(leave.Root, now.Leave)
 		place(confirm, now.Confirm)
-		for index, one in orders do
-			place(one.Key.Root, now.Orders[index])
-			chips[index].Text = if keys then one.Hint else ""
-		end
+		showOrders()
 		bar.Apply(now.Bar, now.Chip.W, now.Chip.H)
 		fitGoal()
 		placeMoves()
@@ -427,23 +444,45 @@ function WarScreen.new(root: Frame, actions: Actions)
 		for _, chip in list do
 			any = any or chip.Chosen
 		end
-		orders[1].Key.SetEnabled(any)
-		orders[2].Key.SetEnabled(any)
+		for _, name in { "Follow", "Hold", "Charge", "Form" } do
+			orders[name].Key.SetEnabled(any)
+		end
 		leads = #list > 0
 		showOrders()
 	end
 
-	-- `health` nil: this player has no golem in the war. `have` nil: this side calls nobody
-	function view.SetHave(have: number?, rate: number, health: number?, down: boolean)
+	function view.SetBoard(on: boolean)
+		if on ~= onBoard then
+			onBoard = on
+			showOrders()
+			placeMoves()
+		end
+	end
+
+	function view.SetField(on: boolean)
+		onField = on
+		showOrders()
+	end
+
+	-- What the key for ranks says
+	function view.SetForm(text: string)
+		(orders.Form.Key.Label :: TextLabel).Text = text
+	end
+
+	-- `health` nil: this player has no golem in the war. `have` nil: this side calls nobody. `waiting`: men inside the golem, instead
+	-- of supplies
+	function view.SetHave(supply: number?, rate: number, health: number?, down: boolean, waiting: number?)
+		local have = waiting or supply
 		suppliesText.Text = if have then tostring(have) else "-"
-		suppliesRate.Text = if have then `+{rate} a minute` else ""
+		suppliesRate.Text = if waiting then "men inside" elseif have then `+{rate} a minute` else ""
 		golemBar.Set(health or 0, if down or (health or 1) < 0.35 then Theme.Berry else Theme.Leaf)
 		-- Only what there is
-		cart.Visible, suppliesText.Visible, suppliesRate.Visible = have ~= nil, have ~= nil, have ~= nil
+		cart.Visible, men.Visible = have ~= nil and waiting == nil, waiting ~= nil
+		suppliesText.Visible, suppliesRate.Visible = have ~= nil, have ~= nil
 		local low = if have then 28 else 0
 		golem.Position, golemBar.Root.Position = UDim2.fromOffset(8, 4 + low), UDim2.fromOffset(36, 9 + low)
 		golem.Visible, golemBar.Root.Visible = health ~= nil, health ~= nil
-		supplies.Visible = have ~= nil or health ~= nil
+		has = have ~= nil or health ~= nil
 		supplies.Size = UDim2.fromOffset(supplies.Size.X.Offset, (if health then 32 else 4) + low)
 		calls = have ~= nil
 		showOrders()

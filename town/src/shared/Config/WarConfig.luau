@@ -14,6 +14,7 @@ export type Kind = {
 	Class: string?, -- "Spears" | "Archers" | "Climbers": what beats it, and what it beats
 	Order: number,
 	Realm: string?, -- only from this kingdom, while one holds it
+	Heart: boolean?, -- false: they never run (creatures, stone)
 	Look: string, -- "Spears" | "Archers" | "Climbers" | "Shield" | "Hammer": what the men carry; "Mode": the mode draws them
 }
 
@@ -201,6 +202,30 @@ return table.freeze({
 	-- Not hurt for RestAfter, near their golem or a place of their side: men come back
 	Rest = table.freeze({ After = 7, Within = 90, PerSecond = 0.035 }), -- share of the full squad
 
+	-- On a battlefield (WAR.md): how they stand. Speed on the march, Hand: what their own blows are worth; then the share of harm they
+	-- take from arrows, by hand, and from a golem's stomps and rocks
+	Forms = table.freeze({
+		Line = table.freeze({ Speed = 1, Hand = 1, Arrows = 1, Hands = 1, Blows = 1, Gap = 1 }),
+		Wall = table.freeze({ Speed = 0.6, Hand = 0.9, Arrows = 0.5, Hands = 0.8, Blows = 1.35, Gap = 0.72 }),
+		Loose = table.freeze({ Speed = 1.1, Hand = 0.8, Arrows = 0.65, Hands = 1.15, Blows = 0.45, Gap = 1.65 }),
+	}) :: { [string]: { Speed: number, Hand: number, Arrows: number, Hands: number, Blows: number, Gap: number } },
+	-- Squads side by side, one row behind the other, and before their golem in rows of Escort. Whoever strikes further than Reach
+	-- shoots, and stands behind. Wall: what is left of arrows over a castle's wall. Harm: a battle takes longer than a skirmish
+	Line = table.freeze({
+		Wide = 34,
+		Deep = 26,
+		Reach = 30,
+		Before = 44,
+		Escort = 4,
+		OutEvery = 1.4,
+		Harm = 0.42,
+		Wall = 0.5,
+	}),
+	-- Heart: lost with every man, and when the golem falls; it comes back when nobody hurts them
+	Heart = table.freeze({ PerLoss = 1.45, GolemDown = 0.5, After = 5, PerSecond = 0.02, Near = 0.06 }),
+	-- Who waits inside a player's golem when a mode says nothing else
+	Troops = table.freeze({ Spears = 4, Archers = 3, Climbers = 3 }) :: { [string]: number },
+
 	-- Taking a place
 	Hold = table.freeze({
 		Seconds = 14,
@@ -235,6 +260,14 @@ return table.freeze({
 	Look = table.freeze({
 		Figures = table.freeze({ High = 150, Medium = 84, Low = 40 }), -- soldiers drawn at once, the nearest squads first
 		PerSquad = table.freeze({ High = 8, Medium = 6, Low = 4 }),
+		-- On a battlefield there is nothing else to draw: every man is there, in ranks of Columns, Gap studs apart in a line
+		Field = table.freeze({
+			Figures = table.freeze({ High = 260, Medium = 170, Low = 84 }),
+			PerSquad = table.freeze({ High = 16, Medium = 10, Low = 5 }),
+			Columns = 6,
+			Gap = 5,
+			Arrows = table.freeze({ High = 26, Medium = 14, Low = 0 }), -- in the air at once
+		}),
 		Within = 750, -- studs from the camera
 		Tall = 9, -- studs: a soldier; far bigger than townsfolk, or one doesn't see them beside golems and trees
 		Banner = 24,
