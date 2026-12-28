@@ -65,8 +65,9 @@ local function show(run: Run, state: Caravans.State)
 	local tokens: { [string]: ModeService.Token } = {}
 	local markets: { [string]: boolean } = {}
 	for team, own in state.Teams do
+		-- As a kingdom's sign: the golems that stand there are drawn over it
 		tokens[`Depot{team}`] =
-			{ X = own.X, Z = own.Z, Icon = "House", Color = COLORS[team], Name = `Depot of {own.Name}` }
+			{ X = own.X, Z = own.Z, Icon = "House", Color = COLORS[team], Name = `{COLORS[team]} depot`, Realm = true }
 		for _, realm in own.Markets do
 			markets[realm] = true
 		end
