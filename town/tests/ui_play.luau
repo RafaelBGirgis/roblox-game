@@ -94,6 +94,8 @@ environment.workspace = workspaceStub
 
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
 local Grid = Loader.Require("src/shared/Grid.luau")
+local Words = Loader.Require("src/client/Ui/CityWords.luau")
+local Requests = Loader.Require("src/shared/Config/KingdomRequestConfig.luau")
 local host = Stub.New("Model")
 host.Name = "Golem"
 for id, info in GridConfig.Grids do
@@ -2435,6 +2437,47 @@ local function playCity()
 	frames(40)
 end
 
+-- A way to a new part of the body: one step is done, then the next is in the hand by itself, up to where it is joined
+local function playWay()
+	local WayGap = Loader.Require("src/client/Ui/CityGap.luau")
+	local town = States.New()
+	town.Open.Skull, town.Open.Crown = true, true
+	town.Request = { Id = 960, Kind = "ReachCrown", Progress = 0 }
+	fire("TownState", town)
+	frames(3)
+	clock += 1
+	City.ShowRequest()
+	frames(45)
+	local places = {}
+	for _ = 1, 8 do
+		local goal = Words.Goal(town, Requests.ReachCrown)
+		if goal == nil or goal.Cells == nil then
+			break
+		end
+		table.insert(places, City.Grid())
+		same(City.Tool(), goal.Tool, "what comes next is in the hand")
+		same(City.Grid(), goal.Grid, "where it has to be done")
+		town = table.clone(town)
+		town.Land = table.clone(town.Land)
+		local land = table.clone(town.Land[goal.Grid])
+		for _, cell in WayGap.Way(town, "Crown").Cells do -- those that are marked already as well
+			land.Cells = Grid.Set(land.Cells, cell, Grid.Leaves(goal.Tool, goal.Grid))
+		end
+		town.Land[goal.Grid] = land
+		fire("TownState", town)
+		frames(45)
+	end
+	same(table.concat(places, " "), "Chest Skull", "first a tunnel in the chest, then one in the skull")
+	check(Grid.Reached(town).Crown == true, "and the crown is joined")
+	key("Backspace")
+	key("Backspace")
+	clock += 1
+	if City.IsOpen() then
+		City.Toggle()
+	end
+	frames(40)
+end
+
 local function play()
 	check(not gui:FindFirstChild("TownHud").Root.Visible, "nothing is shown before there is a kingdom")
 	same(calls[1] and calls[1].Name, "Ready", "the client says it is ready")
@@ -3148,6 +3191,7 @@ local function play()
 	City.Toggle()
 	frames(60)
 	check(not City.IsOpen(), "building ends")
+	playWay()
 	playCity()
 	playWalking()
 	-- The body falls apart and comes back

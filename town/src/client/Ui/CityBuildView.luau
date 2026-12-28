@@ -1185,7 +1185,14 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				Parent = holdBox,
 			})
 			if low and #info.Card.Cost > 0 then
-				Pieces.Row(holdBox, Pieces.CostItems(info.Card.Cost, true), side + 14, 23, w - side - 22, 13)
+				Pieces.Row(
+					holdBox,
+					Pieces.CostLine(info.Card.Cost, w - side - 22, 13),
+					side + 14,
+					23,
+					w - side - 22,
+					13
+				)
 			elseif low then
 				Kit.Label({
 					Name = "Text",
@@ -1212,7 +1219,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 						Parent = holdBox,
 					})
 				end
-				Pieces.Row(holdBox, Pieces.CostItems(info.Card.Cost, true), 10, math.max(66, y + 1), w - 20, 14)
+				Pieces.Row(holdBox, Pieces.CostLine(info.Card.Cost, w - 20, 14), 10, math.max(66, y + 1), w - 20, 14)
 			end
 		end
 		-- Where it goes, and under that what the place is worth

@@ -296,6 +296,7 @@ Act.see = {
 	Crossing = nil :: { Next: () -> (), Since: number, Inside: boolean }?, -- on the way in or out of the golem
 	Led = nil :: number?, -- the building without a road whose gap was shown last
 	Tiles = false, -- the city view: the groups and their tiles are open
+	Step = nil :: string?, -- the step of a way into a district that was shown last (CityWords.Goal)
 	Told = nil :: number?, -- the request that was unfolded by itself for a new player
 	Signed = {} :: { [CityMarks.Marker]: number }, -- which building a sign on the view is about
 	AsideAt = 0, -- when the view may slide again to show the building under its card
@@ -2700,6 +2701,10 @@ function takeUp(goal: CityWords.Goal)
 		Act.newFloor(goal.Floor)
 	elseif goal.Cell then
 		lookFor = goal.Cell
+		if goal.Way then
+			Act.see.Step = goal.Step
+			toast(goal.Way, "Info")
+		end
 	elseif building then
 		lookFor = building.Plot
 	elseif held then
@@ -2780,7 +2785,9 @@ function Draw.hintCells(state: State): { number }?
 	end
 	hintFor = id
 	local cells: { number } = {}
-	if asked and goal and goal.Cell then
+	if asked and goal and goal.Cells then
+		cells = goal.Cells
+	elseif asked and goal and goal.Cell then
 		cells = CityMath.WayTo(state, grid, goal.Cell)
 	elseif tool == "Dig" then
 		local _, _, room, rock = Grid.FindRoom(state, grid, "House")
@@ -3540,10 +3547,23 @@ end
 -- What was asked for next goes into the hand when it follows on what was just done here.
 function Act.follow(state: State)
 	local request = state.Request
-	if request == nil or followed == request.Id then
+	if request == nil then
+		return
+	elseif followed == request.Id then
+		-- A way into a district goes on by itself: the tunnel is through, now a road
+		local step = Act.see.Step
+		local goal = if step and isOpen and not (pointer or holding or inspecting or held) then goalNow() else nil
+		local hud = controllers.HudController
+		if step and goal and goal.Step ~= step and not (hud and hud.IsSheetOpen()) then
+			Act.see.Step = nil
+			if goal.Step and goal.Grid and goal.Tool and (tool == "Dig" or tool == "Road" or tool == "Place") then
+				takeUp(goal)
+				play("Pick")
+			end
+		end
 		return
 	end
-	followed = request.Id
+	followed, Act.see.Step = request.Id, nil
 	hintFor, goalKnown = nil, false
 	lastStroke = -math.huge
 	local goal = goalNow()

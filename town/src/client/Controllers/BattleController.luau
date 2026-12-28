@@ -70,6 +70,7 @@ local fighting = false
 
 local cardOpen = false
 local cardSeen = false
+local awaySeen = 0 -- how many soldiers it said were away; it comes back when more are
 local cardAction: (() -> ())? = nil
 local enteringUntil = 0
 local leavingAt: number? = nil -- when the server should let us go
@@ -323,6 +324,11 @@ local function listSoldiers(army: BoardingSim.Army): string
 end
 
 -- What this town gives its giant in a fight, sorted into a few plain lines.
+-- Soldiers who are in the mine or resting
+local function awayFrom(town: KingdomState): number
+	return BoardingSim.ArmySize(town.Army) - BoardingSim.ArmySize(BoardingSim.CleanArmy(Parties.ArmyAtHome(town)))
+end
+
 local function townLines(town: KingdomState): { BattleView.Line }
 	local shots: { [string]: number } = {}
 	local moves: { [string]: number } = {}
@@ -366,7 +372,7 @@ local function townLines(town: KingdomState): { BattleView.Line }
 		},
 	}
 	local army = BoardingSim.CleanArmy(Parties.ArmyAtHome(town))
-	local away = BoardingSim.ArmySize(town.Army) - BoardingSim.ArmySize(army)
+	local away = awayFrom(town)
 	local absent = if away > 0 then ` {away} {if away == 1 then "is" else "are"} in the mine or resting.` else ""
 	table.insert(lines, {
 		Icon = "Brace",
@@ -444,7 +450,9 @@ function BattleController.Enter()
 		}, nil)
 		return
 	end
-	if cardSeen then
+	local away = awayFrom(town)
+	if cardSeen and away <= awaySeen then
+		awaySeen = away
 		sendEnter()
 		return
 	end
@@ -459,7 +467,7 @@ function BattleController.Enter()
 		Yes = "Enter",
 		No = "Not now",
 	}, function()
-		cardSeen = true
+		cardSeen, awaySeen = true, away
 		sendEnter()
 	end)
 end

@@ -492,7 +492,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 				Parent = about,
 			})
 			if #info.Card.Cost > 0 then
-				Pieces.Row(about, Pieces.CostItems(info.Card.Cost, true), 45, priceY, aboutW - 44, 12)
+				Pieces.Row(about, Pieces.CostLine(info.Card.Cost, aboutW - 44, 12), 45, priceY, aboutW - 44, 12)
 			else
 				Kit.Label({
 					Name = "Free",

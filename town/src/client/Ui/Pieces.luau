@@ -67,6 +67,16 @@ function Pieces.CostItems(parts: { CityWords.CostPart }, have: boolean?): { Item
 	return items
 end
 
+-- The price for one line of a width: "3/12" where there is room for it, else "12", still red.
+function Pieces.CostLine(parts: { CityWords.CostPart }, width: number, size: number): { Item }
+	local items = Pieces.CostItems(parts, true)
+	local wide = 0
+	for _, item in items do
+		wide += if item.Icon then size + 6 else Pieces.Width(item.Text or "", size) + 3
+	end
+	return if wide > width then Pieces.CostItems(parts) else items
+end
+
 function Pieces.FlowItems(flow: CityWords.Flow): { Item }
 	local items: { Item } = {}
 	for _, part in flow.From do

@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityCarve = require(script.Parent.CityCarve)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityGap = require(script.Parent.CityGap)
+local CityLand = require(script.Parent.CityLand)
 local CityReach = require(script.Parent.CityReach)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
@@ -1174,6 +1175,9 @@ export type Goal = {
 	Building: number?, -- to be looked at
 	Grid: GridId?, -- where, if they said so or there is only one sensible place
 	Cell: number?, -- a way to dig or draw to, or where stairs will stand
+	Cells: { number }?, -- what has to be dug or drawn next for a way into a district; empty while it is being dug
+	Way: string?, -- the same in a sentence
+	Step: string?, -- which step of that way it is: another one means that the last is done
 	Floor: GridId?, -- to be reached by new stairs
 	Place: string?, -- in the world
 	Page: ("Goods" | "People" | "Castle")?, -- of the kingdom sheet, when there is nothing to show in the world
@@ -1321,6 +1325,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 	local kind: string?, tool: Tool?, building: Building?, cell: number? = nil, nil, nil, nil
 	local page: ("Goods" | "People" | "Castle")? = nil
 	local sheet: Sheet?, floor: GridId? = nil, nil
+	local cells: { number }?, words: string?, step: string? = nil, nil, nil
 	if verb == "Build" and CityConfig[what] then
 		kind = what
 	elseif verb == "People" then
@@ -1343,20 +1348,20 @@ function CityWords.Goal(state: State, config: any): Goal?
 		building = CityWords.Riser(state, level) or CityWords.Riser(state)
 		page = "People"
 	elseif verb == "Join" then
-		for _, way in GridConfig.Ways do
-			local onA = way.B == what
-			if (onA or way.A == what) and state.Open[if onA then way.A else way.B] then
-				if grid == nil or grid == (if onA then way.A else way.B) then
-					grid = if onA then way.A else way.B
-					local columns = GridConfig.Grids[grid :: GridId].Columns
-					cell = if onA
-						then (way.RowA - 1) * columns + way.ColumnA
-						else (way.RowB - 1) * columns + way.ColumnB
-					break
+		-- One step at a time, from where people can walk now: a tunnel, then a road, or a square that was left out
+		local gap = if GridConfig.Grids[what :: GridId] then CityGap.Way(state, what :: GridId) else nil
+		if gap then
+			grid, tool, cell = gap.Grid, gap.Tool, gap.Cells[#gap.Cells]
+			local marked = if gap.Tool == "Dig" then CityLand.Set(state, gap.Grid) else {}
+			local left: { number } = {}
+			for _, each in gap.Cells do
+				if not marked[each] then
+					table.insert(left, each)
 				end
 			end
-		end
-		if grid then
+			cells, words = left, CityGap.WayWords(gap, #left)
+			step = `{gap.Grid} {gap.Tool} {gap.Next}`
+		elseif grid then
 			tool = if CityWords.IsRock(grid) then "Dig" else "Road"
 		end
 	elseif verb == "Storey" then
@@ -1429,6 +1434,9 @@ function CityWords.Goal(state: State, config: any): Goal?
 		Building = if building then building.Id else nil,
 		Grid = grid,
 		Cell = cell,
+		Cells = cells,
+		Way = words,
+		Step = step,
 		Floor = floor,
 		Place = config.Place,
 		Page = page,
