@@ -45,6 +45,8 @@ local function refusal(player: Player, id: string): string?
 		return "Come up from the Deep first."
 	elseif battle and battle:IsFighting(player.UserId) then
 		return "Finish your fight first."
+	elseif services.ModeService and services.ModeService:IsIn(player) then
+		return "Leave the war first."
 	elseif host:GetAttribute("Sitting") then
 		return "Stand up first, your people are still building."
 	end

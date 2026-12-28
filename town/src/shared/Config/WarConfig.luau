@@ -219,11 +219,17 @@ return table.freeze({
 		HealAfter = 10,
 		DownSeconds = 18,
 		UpShare = 0.6, -- of its courage, when it gets up
+		Speed = 1.5, -- times its usual pace
 		Moves = table.freeze({
 			Stomp = table.freeze({ Radius = 42, Squads = 46, Bodies = 90, Cooldown = 6, WindUp = 0.55, Range = 0 }),
 			Throw = table.freeze({ Radius = 20, Squads = 52, Bodies = 70, Cooldown = 8, WindUp = 1.5, Range = 320 }),
 		}),
 	}),
+
+	-- The first squads of a player, and how far from the golem they stand
+	Start = table.freeze({ Squads = table.freeze({ "Spears", "Archers", "Climbers" }), Out = 34 }),
+	PlayerColors = table.freeze({ "Blue", "Gold", "Green", "Purple" }), -- Red and Dark are for whoever is no player
+	MostCoins = 600, -- one run pays no more to a player
 
 	-- What one sees
 	Look = table.freeze({

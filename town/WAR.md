@@ -45,7 +45,7 @@ Studs everywhere, X east and Z south as in the overworld. Heights are only for d
 ## `Shared/Sim/WarSim` (pure, runs in the `luau` CLI)
 
 ```lua
-WarSim.New(random: () -> number): War
+WarSim.New(random: () -> number, kinds: { [string]: WarConfig.Kind }?): War   -- kinds: squads that only this mode has
 WarSim.WildId(war): number                                   -- a fresh negative side id
 WarSim.AddSide(war, id, { Name, Team, Color: "Blue"|"Red"|..., Supplies: number? }): Side
 WarSim.RemoveSide(war, id)                                   -- with its squads and bodies; its places go free
@@ -66,6 +66,9 @@ WarSim.HurtSquad(war, id, damage, by) ; WarSim.HurtBody(war, id, damage, by)
 WarSim.Recruit(war, side, kind): (Squad?, string?)           -- costs Supplies, appears beside the side's golem or a place it holds
 WarSim.Step(war, dt): { Event }
 WarSim.Near(war, x, z, radius, notTeam: number?): ({ Squad }, { Body })
+WarSim.Give(war, side, supplies)                             -- more, or less
+WarSim.TakeMen(war, squad, many): number                     -- men leave the squad and are the mode's; no loss, nobody runs home
+WarSim.CountSquads(war, side) ; WarSim.CountPlaces(war, side) ; WarSim.Men(squad) ; WarSim.CanRecruit(war, side, kind): (boolean, string?)
 ```
 
 `war.Sides`, `war.Squads`, `war.Bodies`, `war.Places` are dictionaries by id; read them freely, change them only through these functions.
@@ -81,7 +84,7 @@ a golem strikes, soldiers hold.
 **Damage**: spears beat climbers, climbers beat archers, archers beat spears (`WarConfig.Beats`). Kinds have an extra share against bodies (`Siege`).
 
 **Events** (`{ Kind, Side?, By?, Squad?, Body?, Place?, X?, Z?, Amount? }`): `SquadBorn`, `SquadLost`, `BodyDown`, `BodyUp`, `PlaceTaken` (Side = new owner, By = the one
-before), `PlaceAttacked` (once in 15 s), `Struck`.
+before), `PlaceAttacked` (once in 15 s), `Struck`. Golem moves: `WindStomp`, `WindThrow` when they begin, `Stomp`, `Throw` when they land (`Body`, `Amount` = radius).
 A body at no health is `Down` and stays, unhurt and harmless, until the mode raises or removes it.
 
 ## The server: `ModeService` and `server/Modes/<Id>`
@@ -92,20 +95,34 @@ return {
 	Join = function(run: Run, player: Player) end,  -- call run.AddPlayer(player, team): makes their side, golem body and first squads
 	Leave = function(run: Run, player: Player) end, -- the core has removed the side already
 	Step = function(run: Run, dt: number, events: { WarSim.Event }) end, -- 5 times a second, after WarSim.Step
+	Ask = function(run: Run, player: Player, action: string, a, b, c) end, -- optional: kit.Ask of a player in the run. Check every value
 	Stop = function(run: Run) end,                  -- destroy everything you made
 }
 ```
 
+`type Run = ModeService.Run` (`require(script.Parent.Parent.Services.ModeService)`). Squads that only your mode has: a table `Kinds` in `Config/Modes/<Id>`, with the
+fields of `WarConfig.Kinds` (`Damage` is per man and second; `Class` nil stands outside of what beats what). With `Look = "Mode"` the core draws only banner and
+health, and gives you `kit.MenAt(squad)`, where its men stand; draw at most three parts for each.
+
 `Run` has `Id`, `Mode`, `War`, `Players: { [Player]: true }`, `Clock` (seconds since the start), `Info: { [string]: any }` (small, plain, yours; clients get it whenever it
 changed, twice a second at most), `Services`, `Folder` (server parts of this run go in here; destroyed at the end) and
 
-- `run.AddPlayer(player, team, squads: { string }?)`
+- `run.AddPlayer(player, team, squads: { string }?, { NoGolem: boolean?, Color: string? }?)`: put the player where they begin (`run.Services.BodyService:Teleport`)
+  before this, or the squads stand where the golem was. Without `Join` the core does it, team 1
+- `run.GolemOf(player): Body?`
+- `run.Tell(payload, player?)`: at once, to `Told` of the client's mode
+- `run.Hold(player, on)`: the player's character no longer moves the golem in the war, it makes no moves, and nobody can hurt it (`Body.Safe`): for a player who is
+  something else for a while
 - `run.Say(text, tone: "Info"|"Good"|"Bad", player?)`: a line on the war screen
 - `run.Finish({ Won: { [Player]: boolean }, Title: string, Text: string, Coins: { [Player]: number }? })`: ends the run, shows the result, pays
 
+`ModeService:Strike(body, "Stomp" | "Throw", x, z, ready)` lets a golem that no player leads do its moves; `ready` is an empty table you keep for it.
+
+When somebody leaves, or the run ends, the core puts them back where they stood before it, at their own speed. What else you changed on them (`HoldScale`) you undo.
+
 An error in a mode ends its run and takes the players home; it never stops the server.
 
-`ModeService:Start(player, id)`, `:Join(player)`, `:Leave(player)`, `:Now(): Run?`, `:IsIn(player)`, `:Refusal(player): string?`, `:Reward(player, coins, goods?)`.
+`ModeService:Go(player, id)` (starts it, or joins it), `:Join(player)`, `:Leave(player)`, `:Now(): Run?`, `:IsIn(player)`, `:Refusal(player): string?`, `:Reward(player, coins, goods?)`.
 
 The golem of every player in a run is a body of `WarConfig.Golem`. With no courage left it sits down for `DownSeconds` and gets up again by itself; a mode
 hears `BodyDown`. Its moves, on keys and by touch, are the same in every mode: **Stomp** around it and **Throw** a rock at a spot.
@@ -120,6 +137,7 @@ return {
 	Update = function(kit: Kit) end,                -- new state: kit.War (what WarView.Read gives), kit.Info
 	Step = function(kit: Kit, dt: number) end,      -- each frame, optional
 	Events = function(kit: Kit, events: { any }) end, -- optional
+	Told = function(kit: Kit, payload: any) end,    -- optional: run.Tell
 	Stop = function(kit: Kit) end,
 }
 ```
@@ -130,6 +148,13 @@ return {
 - `kit.BodyAt(id): CFrame?`: where a body is drawn right now, smoothly between two messages. The core draws a ring and health for each body;
   the thing itself (wagon, giant) is the mode's, unless it is a player's golem
 - `kit.Root`: a frame for a screen of your own, over the war screen; nothing may cover the bar with the squads
+- `kit.Free(): { X, Y, W, H }`: the part of it that stays free, at least 172 x 176 px on every phone, held upright or sideways: a column at the left edge. Ask again
+  when `kit.Root` changes its size
+- `kit.Ask(action, a?, b?, c?)`: numbers and strings of at most 40 letters, to `Ask` of the server's mode
+- `kit.Keys({ { Id, Text, Icon?, Color? } }, onPress: (id) -> (), hideMoves: boolean?)`: up to four keys of yours beside Stomp and Throw, or instead of them; `{}` takes
+  them away
+- `kit.Camera(fn: ((dt: number) -> CFrame?)?)`: your camera, each frame; nil gives it back
+- `kit.ColorOf(side): Color3` ; `kit.MenAt(squad): { CFrame }` ; `kit.Me`: this player's side
 
 ## Trying a mode alone
 
