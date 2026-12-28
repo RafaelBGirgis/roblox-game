@@ -54,7 +54,7 @@ local function apart(ax: number, az: number, bx: number, bz: number): number
 end
 
 -- What a squad is worth in a fight
-local function worth(war: WarSim.War, squad: WarSim.Squad): number
+function Warlord.Worth(war: WarSim.War, squad: WarSim.Squad): number
 	local kind = war.Kinds[squad.Kind]
 	return math.sqrt(squad.Health * squad.Health / squad.PerMan * kind.Damage)
 end
@@ -63,7 +63,7 @@ local function enemiesAt(war: WarSim.War, side: number, x: number, z: number, ra
 	local sum = 0
 	for _, squad in war.Squads do
 		if WarSim.Enemies(war, side, squad.Side) and apart(squad.X, squad.Z, x, z) <= radius then
-			sum += worth(war, squad)
+			sum += Warlord.Worth(war, squad)
 		end
 	end
 	for _, body in war.Bodies do
@@ -129,7 +129,7 @@ local function plan(war: WarSim.War, lord: Lord, body: WarSim.Body)
 		local ids: { number }, sent = {}, 0
 		while #free > 0 and (need == nil or sent < need) do
 			local squad = table.remove(free, 1) :: WarSim.Squad
-			sent += worth(war, squad)
+			sent += Warlord.Worth(war, squad)
 			-- The same order again would only make it look for its way anew
 			local old = squad.Order
 			if old.Do ~= order.Do or old.Place ~= order.Place or old.Body ~= order.Body then
@@ -161,7 +161,7 @@ local function plan(war: WarSim.War, lord: Lord, body: WarSim.Body)
 			if danger > 0 then
 				local all = 0
 				for _, squad in free do
-					all += worth(war, squad)
+					all += Warlord.Worth(war, squad)
 				end
 				if all >= danger * 0.7 then
 					send(place.X, place.Z, danger * 1.3, { Do = "Defend", Place = id })
@@ -173,7 +173,7 @@ local function plan(war: WarSim.War, lord: Lord, body: WarSim.Body)
 	-- The rest is the army: it goes where the most is to be had for the least
 	local army, middleX, middleZ = 0, 0, 0
 	for _, squad in free do
-		army += worth(war, squad)
+		army += Warlord.Worth(war, squad)
 		middleX += squad.X
 		middleZ += squad.Z
 	end
@@ -226,7 +226,12 @@ local function plan(war: WarSim.War, lord: Lord, body: WarSim.Body)
 end
 
 -- The blow it strikes now, if any. `ready`: when its moves can be made again (ModeService.Strike keeps it).
-local function blow(war: WarSim.War, lord: Lord, body: WarSim.Body, ready: { [string]: number }): Blow?
+function Warlord.Blow(
+	war: WarSim.War,
+	lord: { Side: number, BlowAt: number, Numbers: { Aim: number, Pause: number } },
+	body: WarSim.Body,
+	ready: { [string]: number }
+): Blow?
 	if war.Clock < lord.BlowAt then
 		return nil
 	end
@@ -273,7 +278,7 @@ function Warlord.Step(war: WarSim.War, lord: Lord, ready: { [string]: number }):
 		lord.ThinkAt = war.Clock + lord.Numbers.ThinkEvery
 		plan(war, lord, body)
 	end
-	return if body.Down then nil else blow(war, lord, body, ready)
+	return if body.Down then nil else Warlord.Blow(war, lord :: any, body, ready)
 end
 
 return table.freeze(Warlord)

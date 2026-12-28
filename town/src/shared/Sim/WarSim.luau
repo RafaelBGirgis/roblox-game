@@ -2,18 +2,21 @@
 -- The war itself (WAR.md): sides, squads that take orders, bodies, places that are held, blows. Pure: the server steps it, and what
 -- a mode adds to it goes through the functions here.
 local Shared = script.Parent.Parent
+local Battlefield = require(Shared.World.Battlefield)
 local Land = require(Shared.World.Land)
 local WarConfig = require(Shared.Config.WarConfig)
 local WarRoute = require(Shared.World.WarRoute)
 
 export type Order = {
-	Do: "Move" | "Attack" | "Defend" | "Capture",
+	Do: "Move" | "Attack" | "Defend" | "Capture" | "Charge",
 	X: number?,
 	Z: number?,
 	Squad: number?,
 	Body: number?,
 	Place: string?,
+	Face: number?, -- a battlefield: the way they look once they are there
 }
+export type Form = "Line" | "Wall" | "Loose"
 export type Side = {
 	Id: number,
 	Name: string,
@@ -21,6 +24,8 @@ export type Side = {
 	Color: string, -- of WarConfig.Look.Colors
 	Supplies: number?, -- nil: this side calls nobody
 	PerMinute: number, -- what it gets right now
+	Troops: { [string]: number }?, -- men by kind who wait inside its golem; nil: it calls for supplies
+	NextOut: number, -- when the next of them can come out
 }
 export type Squad = {
 	Id: number,
@@ -42,6 +47,8 @@ export type Squad = {
 	Fighting: boolean,
 	Moving: boolean,
 	HurtAt: number,
+	Form: Form,
+	Heart: number, -- 0..1; at 0 they run home. Only on a battlefield
 }
 export type Body = {
 	Id: number,
@@ -99,6 +106,8 @@ export type War = {
 	NextWild: number,
 	Kinds: { [string]: WarConfig.Kind }, -- those of WarConfig, and the mode's own
 	Random: () -> number,
+	Field: Battlefield.Field?, -- the battlefield it is fought on; nil: the overworld
+	Gate: number?, -- the body that shuts the castle's gate, as long as it stands
 }
 export type NewSide = { Name: string, Team: number, Color: string, Supplies: number? }
 export type NewBody = {
@@ -130,6 +139,7 @@ export type NewPlace = {
 local FREE = 0 -- the free people of the land
 local FIRST_WILD = -1000
 local MOST = WarConfig.Most
+local HEART, FORMS, LINE = WarConfig.Heart, WarConfig.Forms, WarConfig.Line
 
 local WarSim = {}
 
@@ -155,7 +165,8 @@ local function newId(war: War): number
 end
 
 -- `kinds`: squads that only this mode has, with the fields of WarConfig.Kinds (Class nil: outside the circle of what beats what)
-function WarSim.New(random: () -> number, kinds: { [string]: WarConfig.Kind }?): War
+-- `field`: the battlefield it is fought on. There squads have heart and forms, stand in lines and mind the walls of a castle
+function WarSim.New(random: () -> number, kinds: { [string]: WarConfig.Kind }?, field: Battlefield.Field?): War
 	local all = table.clone(WarConfig.Kinds) :: { [string]: WarConfig.Kind }
 	for id, kind in (kinds or {}) :: { [string]: WarConfig.Kind } do
 		assert(all[id] == nil, `there is a kind {id} already`)
@@ -172,6 +183,8 @@ function WarSim.New(random: () -> number, kinds: { [string]: WarConfig.Kind }?):
 		NextWild = FIRST_WILD,
 		Kinds = all,
 		Random = random,
+		Field = field,
+		Gate = nil,
 	}
 	WarSim.AddSide(war, FREE, { Name = "Free people", Team = FREE, Color = "Grey" })
 	return war
@@ -193,6 +206,8 @@ function WarSim.AddSide(war: War, id: number, new: NewSide): Side
 		Color = new.Color,
 		Supplies = new.Supplies,
 		PerMinute = 0,
+		Troops = nil,
+		NextOut = 0,
 	}
 	war.Sides[id] = side
 	return side
@@ -310,6 +325,8 @@ function WarSim.AddSquad(war: War, side: number, kind: string, x: number, z: num
 		Fighting = false,
 		Moving = false,
 		HurtAt = -math.huge,
+		Form = "Line",
+		Heart = 1,
 	}
 	war.Squads[squad.Id] = squad
 	tell(war, { Kind = "SquadBorn", Squad = squad.Id, Side = side, X = x, Z = z })
@@ -341,11 +358,23 @@ function WarSim.HurtSquad(war: War, id: number, damage: number, by: number?)
 	if squad == nil or damage <= 0 then
 		return
 	end
+	local men = WarSim.Men(squad)
 	squad.Health -= damage
 	squad.HurtAt = war.Clock
+	if war.Field then
+		local fallen = men - math.max(0, WarSim.Men(squad))
+		if fallen > 0 then
+			tell(
+				war,
+				{ Kind = "ManLost", Squad = id, Side = squad.Side, By = by, X = squad.X, Z = squad.Z, Amount = fallen }
+			)
+		end
+	end
 	if squad.Health <= 0 then
 		war.Squads[id] = nil
 		tell(war, { Kind = "SquadLost", Squad = id, Side = squad.Side, By = by, X = squad.X, Z = squad.Z })
+	elseif war.Field and war.Kinds[squad.Kind].Heart ~= false then
+		squad.Heart = math.max(0, squad.Heart - damage / squad.Most * HEART.PerLoss)
 	end
 end
 
@@ -410,6 +439,14 @@ function WarSim.HurtBody(war: War, id: number, damage: number, by: number?)
 	body.HurtAt = war.Clock
 	if body.Health <= 0 then
 		body.Down = true
+		if war.Field and body.Kind == "Golem" then
+			-- Their home has fallen
+			for _, squad in war.Squads do
+				if squad.Side == body.Side and war.Kinds[squad.Kind].Heart ~= false then
+					squad.Heart = math.max(0.05, squad.Heart - HEART.GolemDown)
+				end
+			end
+		end
 		tell(war, { Kind = "BodyDown", Body = id, Side = body.Side, By = by, X = body.X, Z = body.Z })
 	end
 end
@@ -491,10 +528,45 @@ local function wrong(war: War, side: number, order: Order): string?
 		elseif not (place or body) and (order.X == nil or order.Z == nil) then
 			return "Where?"
 		end
-	else
+	elseif order.Do ~= "Charge" then
 		return "Nobody understands that."
 	end
 	return nil
+end
+
+-- Squads that are sent to one spot of a battlefield make a line there, right across the way they came: archers behind the others.
+-- Each gets its own place, in the order in which they stand already, so that nobody has to cross
+local function lineUp(squads: { Squad }, war: War, order: Order): { [Squad]: Order }
+	local x, z = order.X :: number, order.Z :: number
+	local mx, mz = 0, 0
+	for _, squad in squads do
+		mx += squad.X / #squads
+		mz += squad.Z / #squads
+	end
+	local dx, dz = x - mx, z - mz
+	local far = math.sqrt(dx * dx + dz * dz)
+	local face = order.Face or (if far > 12 then math.atan2(-dx, -dz) else squads[1].Turn)
+	local ax, az = -math.sin(face), -math.cos(face) -- ahead
+	local rows: { { Squad } } = { {}, {} }
+	for _, squad in squads do
+		table.insert(rows[if war.Kinds[squad.Kind].Reach > LINE.Reach then 2 else 1], squad)
+	end
+	if #rows[1] == 0 then
+		rows = { rows[2] }
+	end
+	local given: { [Squad]: Order } = {}
+	for index, row in rows do
+		table.sort(row, function(a: Squad, b: Squad): boolean
+			local one, two = -a.X * az + a.Z * ax, -b.X * az + b.Z * ax
+			return if one == two then a.Id < b.Id else one < two
+		end)
+		for column, squad in row do
+			local side = (column - (#row + 1) / 2) * LINE.Wide
+			local back = (index - 1) * LINE.Deep
+			given[squad] = { Do = order.Do, X = x - az * side - ax * back, Z = z + ax * side - az * back, Face = face }
+		end
+	end
+	return given
 end
 
 function WarSim.Order(war: War, side: number, squads: { number }, order: Order): (number, string?)
@@ -506,16 +578,98 @@ function WarSim.Order(war: War, side: number, squads: { number }, order: Order):
 		return 0, reason
 	end
 	local many = 0
+	local lines: { [Squad]: Order } = {}
+	if war.Field and #squads > 0 and order.X and order.Z and (order.Do == "Move" or order.Do == "Defend") then
+		local own: { Squad } = {}
+		for _, id in squads do
+			local squad = war.Squads[id]
+			if squad and squad.Side == side and not table.find(own, squad) then
+				table.insert(own, squad)
+			end
+		end
+		if #own > 0 then
+			lines = lineUp(own, war, order)
+		end
+	end
 	for _, id in squads do
 		local squad = war.Squads[id]
 		if squad and squad.Side == side then
-			squad.Order = table.clone(order)
+			squad.Order = lines[squad] or table.clone(order)
 			squad.FoeSquad, squad.FoeBody = nil, nil
 			squad.Way, squad.WayTo = nil, nil
 			many += 1
 		end
 	end
 	return many, if many == 0 then "Choose a squad first." else nil
+end
+
+-- How they stand and fight: WarConfig.Forms. How many did it.
+function WarSim.Form(war: War, side: number, squads: { number }, form: Form): number
+	local many = 0
+	for _, id in squads do
+		local squad = war.Squads[id]
+		if squad and squad.Side == side and FORMS[form] then
+			squad.Form = form
+			many += 1
+		end
+	end
+	return many
+end
+
+-- Troops -----------------------------------------------------------------------------------------------------------------
+
+-- So many squads of each kind wait inside the side's golem and march out of it when they are called
+function WarSim.SetTroops(war: War, side: number, squads: { [string]: number })
+	local own = war.Sides[side]
+	if own then
+		local troops: { [string]: number } = {}
+		for kind, many in squads do
+			troops[kind] = math.floor(many * war.Kinds[kind].Men + 0.5)
+		end
+		own.Troops = troops
+	end
+end
+
+-- The same in men, which is what a mode keeps between two fights
+function WarSim.SetMen(war: War, side: number, men: { [string]: number })
+	local own = war.Sides[side]
+	if own then
+		own.Troops = table.clone(men)
+	end
+end
+
+-- Squads that could still come out, and the men in them
+function WarSim.CountTroops(war: War, side: number): (number, number)
+	local own = war.Sides[side]
+	local squads, men = 0, 0
+	for kind, many in (if own then own.Troops or {} else {}) :: { [string]: number } do
+		squads += math.ceil(many / war.Kinds[kind].Men)
+		men += many
+	end
+	return squads, men
+end
+
+-- Everybody a side still has, by kind: on the field and in the golem
+function WarSim.MenOf(war: War, side: number): { [string]: number }
+	local own = war.Sides[side]
+	local men = table.clone(if own and own.Troops then own.Troops else {})
+	for _, squad in war.Squads do
+		if squad.Side == side then
+			men[squad.Kind] = (men[squad.Kind] or 0) + WarSim.Men(squad)
+		end
+	end
+	return men
+end
+
+-- They run home into the golem, and are troops again
+local function flee(war: War, squad: Squad)
+	local own = war.Sides[squad.Side]
+	local men = WarSim.Men(squad)
+	if own.Troops then
+		own.Troops[squad.Kind] = (own.Troops[squad.Kind] or 0) + men
+	end
+	war.Squads[squad.Id] = nil
+	tell(war, { Kind = "SquadFled", Squad = squad.Id, Side = squad.Side, X = squad.X, Z = squad.Z, Amount = men })
 end
 
 -- Blows ------------------------------------------------------------------------------------------------------------------
@@ -554,7 +708,8 @@ function WarSim.Strike(
 		for _, squad in squads do
 			-- Less at the edge of the blow
 			local out = apart(squad.X, squad.Z, x, z) / math.max(1, radius)
-			WarSim.HurtSquad(war, squad.Id, damage * (1 - 0.4 * out), side)
+			local form = if war.Field then FORMS[squad.Form].Blows else 1
+			WarSim.HurtSquad(war, squad.Id, damage * (1 - 0.4 * out) * form, side)
 			hits += 1
 		end
 	end
@@ -574,8 +729,20 @@ end
 
 function WarSim.CanRecruit(war: War, side: number, kind: string): (boolean, string?)
 	local what, own = war.Kinds[kind], war.Sides[side]
-	if what == nil or own == nil or own.Supplies == nil then
+	if what == nil or own == nil or (own.Supplies == nil and own.Troops == nil) then
 		return false, "Nobody answers that call."
+	end
+	if own.Troops then
+		if (own.Troops[kind] or 0) <= 0 then
+			return false, `No more {what.Name} wait inside your golem.`
+		elseif war.Clock < own.NextOut then
+			return false, "They are still coming down."
+		elseif WarSim.CountSquads(war, side) >= MOST.SideSquads then
+			return false, `You lead {MOST.SideSquads} squads. That is all you can.`
+		elseif count(war.Squads) >= MOST.Squads then
+			return false, "There is no room for more squads."
+		end
+		return true, nil
 	end
 	if not table.find(WarConfig.Trained, kind) then
 		local held = false
@@ -615,10 +782,65 @@ local function musterAt(war: War, side: number, kind: string): (number?, number?
 	return nil, nil
 end
 
+-- The way from a golem to its enemies: the nearest golem, else the nearest squad, else the middle of the field
+local function ahead(war: War, side: number, x: number, z: number): (number, number)
+	local field = war.Field
+	local gx, gz = if field then field.X else x, if field then field.Z else z - 1
+	local least = math.huge
+	for _, squad in war.Squads do
+		local far = apart(squad.X, squad.Z, x, z)
+		if WarSim.Enemies(war, side, squad.Side) and far < least then
+			gx, gz, least = squad.X, squad.Z, far
+		end
+	end
+	for _, body in war.Bodies do
+		if WarSim.Enemies(war, side, body.Side) and body.Kind == "Golem" and not body.Down then
+			gx, gz = body.X, body.Z
+		end
+	end
+	local far = apart(gx, gz, x, z)
+	if far < 1 then
+		return 0, -1
+	end
+	return (gx - x) / far, (gz - z) / far
+end
+
+-- The soldiers' place beside their golem: rows of four before it, looking at the enemy
+local function escort(war: War, squad: Squad, body: Body): (number, number, number)
+	local dx, dz = ahead(war, squad.Side, body.X, body.Z)
+	local side = (squad.Seat % LINE.Escort - (LINE.Escort - 1) / 2) * LINE.Wide
+	local out = body.Radius + LINE.Before + math.floor(squad.Seat / LINE.Escort) * LINE.Deep
+	return body.X + dx * out - dz * side, body.Z + dz * out + dx * side, math.atan2(-dx, -dz)
+end
+
+-- Out of the golem, between its feet, to their place before it
+local function marchOut(war: War, own: Side, kind: string): (Squad?, string?)
+	local troops = own.Troops :: { [string]: number }
+	for _, body in war.Bodies do
+		if body.Side == own.Id and body.Kind == "Golem" and not body.Down and not body.Safe then
+			local men = math.min(war.Kinds[kind].Men, troops[kind])
+			local dx, dz = ahead(war, own.Id, body.X, body.Z)
+			local squad = WarSim.AddSquad(war, own.Id, kind, body.X + dx * 6, body.Z + dz * 6, men)
+			if squad then
+				troops[kind] -= men
+				own.NextOut = war.Clock + LINE.OutEvery
+				squad.Turn = math.atan2(-dx, -dz)
+				squad.Order = { Do = "Defend", Body = body.Id }
+			end
+			return squad, if squad then nil else "There is no room for more squads."
+		end
+	end
+	return nil, "Your golem is down. Nobody can come out."
+end
+
 function WarSim.Recruit(war: War, side: number, kind: string): (Squad?, string?)
 	local can, reason = WarSim.CanRecruit(war, side, kind)
 	if not can then
 		return nil, reason
+	end
+	local own = war.Sides[side]
+	if own.Troops then
+		return marchOut(war, own, kind)
 	end
 	local x, z = musterAt(war, side, kind)
 	if x == nil or z == nil then
@@ -627,7 +849,6 @@ function WarSim.Recruit(war: War, side: number, kind: string): (Squad?, string?)
 	local turn = war.Random() * math.pi * 2
 	local squad = WarSim.AddSquad(war, side, kind, x + math.cos(turn) * 24, z + math.sin(turn) * 24)
 	if squad then
-		local own = war.Sides[side]
 		own.Supplies = (own.Supplies or 0) - war.Kinds[kind].Cost
 	end
 	return squad, nil
@@ -636,8 +857,8 @@ end
 -- A step -----------------------------------------------------------------------------------------------------------------
 
 -- Where a squad stands among others at the same goal: a sunflower of seats
-local function seatAt(squad: Squad, x: number, z: number): (number, number)
-	if squad.Seat == 0 then
+local function seatAt(war: War, squad: Squad, x: number, z: number): (number, number)
+	if squad.Seat == 0 or squad.Order.Face then
 		return x, z
 	end
 	local out = WarConfig.Apart * math.sqrt(squad.Seat)
@@ -653,15 +874,21 @@ local function march(war: War, squad: Squad, x: number, z: number, near: number,
 	end
 	local to = squad.WayTo
 	if squad.Way == nil or to == nil or apart(to[1], to[2], x, z) > math.max(20, far * 0.15) then
-		squad.Way = WarRoute.Find(squad.X, squad.Z, x, z)
+		local field = war.Field
+		squad.Way = if field then field.Find(squad.X, squad.Z, x, z) else WarRoute.Find(squad.X, squad.Z, x, z)
 		squad.WayAt, squad.WayTo = 1, { x, z }
 	end
 	local way = squad.Way :: { WarRoute.Point }
 	-- The goal itself may move a little on the way there
 	local kind = war.Kinds[squad.Kind]
-	local _, afloat = Land.TravelAt(squad.X, squad.Z)
-	local edge = Land.RoadAt(squad.X, squad.Z)
-	local pace = if afloat then WarConfig.WetSpeed elseif edge and edge <= 0 then WarConfig.RoadSpeed else 1
+	local pace = 1
+	if war.Field then
+		pace = FORMS[squad.Form].Speed
+	else
+		local _, afloat = Land.TravelAt(squad.X, squad.Z)
+		local edge = Land.RoadAt(squad.X, squad.Z)
+		pace = if afloat then WarConfig.WetSpeed elseif edge and edge <= 0 then WarConfig.RoadSpeed else 1
+	end
 	local left = math.min(kind.Speed * pace * dt, far - near)
 	squad.Moving = true
 	while left > 0 do
@@ -726,6 +953,22 @@ local function factor(own: string?, other: string?): number
 	return 1
 end
 
+-- The shut gate that stands between a squad and where it wants to go; nil when nothing does
+local function shutGate(war: War, squad: Squad, x: number, z: number): Body?
+	local field = war.Field
+	local gate = if war.Gate then war.Bodies[war.Gate] else nil
+	if
+		field == nil
+		or gate == nil
+		or gate.Down
+		or not WarSim.Enemies(war, squad.Side, gate.Side)
+		or field.InYard(squad.X, squad.Z) == field.InYard(x, z)
+	then
+		return nil
+	end
+	return gate
+end
+
 type Blow = { Squad: number?, Body: number?, Damage: number, By: number }
 
 -- Goes for its foe, and strikes when it is near enough
@@ -734,9 +977,25 @@ local function fight(war: War, squad: Squad, dt: number, blows: { Blow }, onMarc
 	local foe = if squad.FoeSquad then war.Squads[squad.FoeSquad] else nil
 	local big = if squad.FoeBody then war.Bodies[squad.FoeBody] else nil
 	local x, z, room: number, harm: number
+	if foe or big then
+		-- Arrows fly over a wall; whoever has to go there first needs the gate
+		local at: { X: number, Z: number } = foe or big :: any
+		local reach = kind.Reach + (if foe then 4 else (big :: Body).Radius)
+		local gate = if apart(squad.X, squad.Z, at.X, at.Z) > reach or kind.Reach <= LINE.Reach
+			then shutGate(war, squad, at.X, at.Z)
+			else nil
+		if gate then
+			foe, big = nil, gate
+			squad.FoeSquad, squad.FoeBody = nil, gate.Id
+		end
+	end
 	if foe then
 		x, z, room = foe.X, foe.Z, 4
 		harm = factor(kind.Class, war.Kinds[foe.Kind].Class)
+		if war.Field then
+			local form = FORMS[foe.Form]
+			harm *= LINE.Harm * FORMS[squad.Form].Hand * (if kind.Reach > LINE.Reach then form.Arrows else form.Hands)
+		end
 	elseif big and not big.Down and not big.Safe then
 		x, z, room = big.X, big.Z, big.Radius
 		harm = kind.Siege
@@ -765,7 +1024,7 @@ local function fight(war: War, squad: Squad, dt: number, blows: { Blow }, onMarc
 end
 
 local function settle(squad: Squad, x: number, z: number)
-	squad.Order = { Do = "Defend", X = x, Z = z }
+	squad.Order = { Do = "Defend", X = x, Z = z, Face = squad.Order.Face }
 end
 
 local function stepSquad(war: War, squad: Squad, dt: number, blows: { Blow })
@@ -777,12 +1036,25 @@ local function stepSquad(war: War, squad: Squad, dt: number, blows: { Blow })
 			settle(squad, squad.X, squad.Z)
 		end
 		return
+	elseif order.Do == "Charge" then
+		squad.FoeSquad, squad.FoeBody = findFoe(war, squad, squad.X, squad.Z, math.huge)
+		fight(war, squad, dt, blows, false)
+		return
 	elseif order.Do == "Move" then
-		local x, z = seatAt(squad, order.X :: number, order.Z :: number)
+		local x, z = seatAt(war, squad, order.X :: number, order.Z :: number)
 		squad.FoeSquad, squad.FoeBody = findFoe(war, squad, squad.X, squad.Z, war.Kinds[squad.Kind].Reach + 4)
+		if war.Field then
+			local gate = shutGate(war, squad, x, z)
+			if gate then
+				squad.FoeSquad, squad.FoeBody = nil, gate.Id
+				fight(war, squad, dt, blows, false)
+				return
+			end
+		end
 		fight(war, squad, dt, blows, true)
 		if march(war, squad, x, z, WarConfig.Arrived, dt) then
 			settle(squad, x, z)
+			squad.Turn = order.Face or squad.Turn
 		end
 		return
 	end
@@ -816,8 +1088,14 @@ local function stepSquad(war: War, squad: Squad, dt: number, blows: { Blow })
 	end
 	local sx, sz = x, z
 	if order.Place or order.Body then
-		sx, sz = seatAt(squad, x, z)
-		if body then
+		sx, sz = seatAt(war, squad, x, z)
+		if body and war.Field and body.Kind == "Golem" then
+			local face
+			sx, sz, face = escort(war, squad, body)
+			if apart(squad.X, squad.Z, sx, sz) <= WarConfig.Arrived + 1 then
+				squad.Turn = face
+			end
+		elseif body then
 			-- Around the body, not under its feet
 			local out = body.Radius + 14
 			local turn = squad.Seat * 2.4
@@ -827,7 +1105,39 @@ local function stepSquad(war: War, squad: Squad, dt: number, blows: { Blow })
 			sx, sz = x + math.cos(turn) * (place.Radius - 6), z + math.sin(turn) * (place.Radius - 6)
 		end
 	end
-	march(war, squad, sx, sz, WarConfig.Arrived, dt)
+	if war.Field then
+		local gate = shutGate(war, squad, sx, sz)
+		if gate then
+			squad.FoeSquad, squad.FoeBody = nil, gate.Id
+			fight(war, squad, dt, blows, false)
+			return
+		end
+	end
+	if march(war, squad, sx, sz, WarConfig.Arrived, dt) and order.Face then
+		squad.Turn = order.Face
+	end
+end
+
+-- Heart comes back when they are left alone, faster beside their golem. Without any they run
+local function stepHeart(war: War, squad: Squad, dt: number)
+	if war.Kinds[squad.Kind].Heart == false then
+		return
+	elseif squad.Heart <= 0 then
+		flee(war, squad)
+		return
+	elseif squad.Heart >= 1 or war.Clock - squad.HurtAt < HEART.After then
+		return
+	end
+	local home: Body? = nil
+	for _, body in war.Bodies do
+		if body.Side == squad.Side and body.Kind == "Golem" and not body.Down then
+			home = body
+		end
+	end
+	if home then
+		local near = apart(home.X, home.Z, squad.X, squad.Z) <= WarConfig.Rest.Within
+		squad.Heart = math.min(1, squad.Heart + dt * (if near then HEART.Near else HEART.PerSecond))
+	end
 end
 
 local function stepPlace(war: War, place: Place, dt: number)
@@ -884,6 +1194,10 @@ end
 
 -- Men come back to a squad that rests beside its golem or in a place of its side
 local function rest(war: War, squad: Squad, dt: number)
+	if war.Field then
+		stepHeart(war, squad, dt)
+		return -- whoever fell stays away until the fight is over
+	end
 	local rules = WarConfig.Rest
 	if squad.Health >= squad.Most or squad.Fighting or war.Clock - squad.HurtAt < rules.After then
 		return
@@ -917,7 +1231,7 @@ local function spread(war: War, dt: number)
 			local two = list[other]
 			local dx, dz = two.X - one.X, two.Z - one.Z
 			local far = math.sqrt(dx * dx + dz * dz)
-			local want = WarConfig.Apart * 0.7
+			local want = if war.Field then LINE.Wide * 0.62 else WarConfig.Apart * 0.7
 			if far < want and not (one.Moving and two.Moving) and not WarSim.Enemies(war, one.Side, two.Side) then
 				if far < 0.1 then
 					local turn = one.Id * 2.4
