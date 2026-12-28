@@ -7,17 +7,19 @@ local Shared = ReplicatedStorage.Shared
 local Caravans = require(Shared.Sim.War.Caravans)
 local CaravansConfig = require(Shared.Config.Modes.Caravans)
 local Land = require(Shared.World.Land)
+local ModeService = require(script.Parent.Parent.Services.ModeService)
 local RealmConfig = require(Shared.Config.RealmConfig)
 local TravelConfig = require(Shared.Config.TravelConfig)
 local Unlocks = require(Shared.Unlocks)
 local WarConfig = require(Shared.Config.WarConfig)
 local WarSim = require(Shared.Sim.WarSim)
 
-type Run = any -- ModeService.Run
+type Run = ModeService.Run
 
 local WAGON = CaravansConfig.Wagon
 local COMPUTER = CaravansConfig.Computer
 local SPEAK_EVERY = 12 -- seconds between two warnings that one's wagons are attacked
+local ASTRAY = 20 -- studs that a goal may have moved before a squad is told anew
 
 -- Of the run that is on: there is never more than one
 type Field = {
@@ -93,16 +95,14 @@ local function bring(run: Run, player: Player, x: number, z: number)
 		return
 	end
 	local spot = Vector3.new(x + CaravansConfig.ComeTo, 0, z)
-	spot = Vector3.new(spot.X, Land.StandAt(spot.X, spot.Z) + TravelConfig.Lift, spot.Z)
+	spot = Vector3.new(spot.X, Land.StandAt(spot.X, spot.Z), spot.Z)
+	-- The land there soon, or the golem would fall through it on the player's own machine
 	task.spawn(function()
-		-- The land there first, or the golem would fall through it on the player's own machine
 		pcall(function()
 			player:RequestStreamAroundAsync(spot, TravelConfig.StreamSeconds)
 		end)
-		if field and run.Players[player] then
-			bodies:Teleport(player, CFrame.lookAt(spot, Vector3.new(x, spot.Y, z)))
-		end
 	end)
+	bodies:Teleport(player, CFrame.lookAt(spot, Vector3.new(x, spot.Y, z)))
 end
 
 -- Everybody who can fight now, for the rules of the road
@@ -159,6 +159,17 @@ local function place(run: Run, now: Field)
 	end
 end
 
+-- Whether a squad does this already: told anew, it would look for its way again
+local function isDoing(run: Run, squad: number, order: WarSim.Order): boolean
+	local now = run.War.Squads[squad].Order
+	return now.Do == order.Do
+		and now.Body == order.Body
+		and (
+			order.Body ~= nil
+			or math.abs((now.X or 0) - (order.X or 0)) + math.abs((now.Z or 0) - (order.Z or 0)) < ASTRAY
+		)
+end
+
 local function think(run: Run, now: Field)
 	local id = now.Computer
 	if id == nil or now.State.Clock < now.ThinkAt then
@@ -186,11 +197,13 @@ local function think(run: Run, now: Field)
 	WarSim.Recruit(run.War, id, wanted)
 	for _, wish in Caravans.Think(now.State, id, squads, WarConfig.Kinds.Spears.Speed) do
 		local prey, ward = wish.Attack and now.Bodies[wish.Attack], wish.Guard and now.Bodies[wish.Guard]
-		local order: any = if prey
+		local order: WarSim.Order = if prey
 			then { Do = "Attack", Body = prey }
 			elseif ward then { Do = "Defend", Body = ward }
 			else { Do = "Move", X = wish.X, Z = wish.Z }
-		WarSim.Order(run.War, id, { wish.Squad }, order)
+		if not isDoing(run, wish.Squad, order) then
+			WarSim.Order(run.War, id, { wish.Squad }, order)
+		end
 	end
 end
 
@@ -326,8 +339,8 @@ function CaravansMode.Join(run: Run, player: Player)
 	end
 	local id = player.UserId
 	local x, z = CaravansConfig.Depots[depot][1], CaravansConfig.Depots[depot][2]
+	bring(run, player, x, z) -- first: the squads step out beside the golem
 	run.AddPlayer(player, id, CaravansConfig.Squads)
-	bring(run, player, x, z)
 	-- Wagons go only where their golem may walk
 	local town = run.Services.TownService:GetState(id)
 	local markets: { string } = {}
@@ -369,7 +382,7 @@ function CaravansMode.Ask(run: Run, player: Player, action: string, value: any)
 	end
 end
 
-function CaravansMode.Step(run: Run, dt: number, events: { any })
+function CaravansMode.Step(run: Run, dt: number, events: { WarSim.Event })
 	local now = field
 	if now == nil or now.State.Over then
 		return

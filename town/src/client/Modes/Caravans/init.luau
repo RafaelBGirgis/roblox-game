@@ -18,7 +18,6 @@ type Kit = any -- ModeController's
 
 local GOLD = Color3.fromRGB(246, 184, 62)
 local PICK_EVERY = 0.5 -- seconds between two looks at which wagons are near
-local MARGIN = 10
 
 local CaravansMode = {}
 
@@ -70,8 +69,8 @@ local function showKeys(kit: Kit)
 		})
 	end
 	local width, height = Panel.Size(#offers)
-	local free: Vector2 = kit.Root.AbsoluteSize
-	panel.Place({ X = MARGIN, Y = math.max(MARGIN, (free.Y - height) * 0.4), W = width, H = height })
+	local free = kit.Free()
+	panel.Place({ X = free.X, Y = free.Y + math.max(0, free.H - height) / 2, W = width, H = height })
 	panel.Set(offers, "Send wagons for gold", why)
 end
 

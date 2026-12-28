@@ -5,7 +5,6 @@ return table.freeze({
 	Length = 600, -- of a war
 	Goal = 1000, -- gold: who has it first wins at once
 	Sides = 2, -- the computer fills up to so many
-	MostPlayers = 4,
 
 	-- Each player gets one: beside a road of the meadow, about as far from the markets as the others. x, z
 	Depots = table.freeze({ { 27, 89 }, { 123, -216 }, { 69, 355 }, { -81, 92 } }) :: { { number } },
@@ -44,7 +43,7 @@ return table.freeze({
 
 	Wagons = 3,
 	-- Of each wagon, a body of WarSim with a few guards
-	Wagon = table.freeze({ Health = 260, Radius = 7, Damage = 10, Reach = 26, Every = 1.2 }),
+	Wagon = table.freeze({ Health = 120, Radius = 7, Damage = 3, Reach = 26, Every = 1.5 }),
 
 	-- What falls off a broken wagon lies on the road for whoever stands there alone
 	Sack = table.freeze({ Reach = 14, Seconds = 1.5, Stay = 45 }),
