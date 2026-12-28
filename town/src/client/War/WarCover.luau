@@ -10,6 +10,21 @@ local LONGEST = 25
 
 local WarCover = {}
 
+-- What fills the screen has to fill all of it, also beside a phone's notch and under Roblox's own bar, where our screens end
+local PAST = 200
+function WarCover.Shade(sheet: GuiObject): Frame
+	return Kit.new("Frame", {
+		Name = "Shade",
+		BackgroundColor3 = Theme.Shade,
+		BorderSizePixel = 0,
+		Active = true,
+		Position = UDim2.fromOffset(-PAST, -PAST),
+		Size = UDim2.new(1, PAST * 2, 1, PAST * 2),
+		ZIndex = 0,
+		Parent = sheet,
+	})
+end
+
 function WarCover.new(root: Frame)
 	local cover = {}
 	local sheet: TextButton = Kit.new("TextButton", {
@@ -17,12 +32,13 @@ function WarCover.new(root: Frame)
 		Text = "",
 		AutoButtonColor = false,
 		Selectable = false,
-		BackgroundColor3 = Theme.Shade,
+		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
 		ZIndex = 20,
 		Parent = root,
 	})
+	local shade = WarCover.Shade(sheet)
 	local title = Kit.Label({
 		Name = "Where",
 		Heading = "Title",
@@ -50,7 +66,7 @@ function WarCover.new(root: Frame)
 
 	local function paint()
 		sheet.Visible = shown > 0
-		sheet.BackgroundTransparency = 1 - shown
+		shade.BackgroundTransparency = 1 - shown
 		title.TextTransparency, text.TextTransparency = 1 - shown, 1 - shown
 	end
 

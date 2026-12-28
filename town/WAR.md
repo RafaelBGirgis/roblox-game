@@ -41,6 +41,8 @@ type Spec = {
 	Castle: string?,    -- a kingdom of RealmConfig: its castle stands on the east side, its gate looks at the middle
 	Night: boolean?,    -- stars, and light enough to see dark figures
 	Golem: number?,     -- size at which the golems of players are held; FieldConfig.Golem unless said. Their towns are on them as usual
+	Name: string?,      -- what the cover says on the way there ("The road to Hoarhold"); the name of the place unless said
+	Road: number?,      -- half the width of a strip from north to south through the middle that stays free of trees and rocks
 }
 Battlefield.New(spec): Field
 field.Spec ; field.X, field.Z       -- the middle. Always the same: FieldConfig.Middle. The ground there is at height 0

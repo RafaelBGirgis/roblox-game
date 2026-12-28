@@ -10,6 +10,7 @@ local MapLayout = require(Client.Ui.MapLayout)
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Theme = require(Client.Ui.Theme)
 local WarConfig = require(Shared.Config.WarConfig)
+local WarCover = require(War.WarCover)
 local WarLayout = require(War.WarLayout)
 local WarMap = require(War.WarMap)
 
@@ -39,11 +40,12 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 		Text = "",
 		AutoButtonColor = false,
 		Selectable = false,
-		BackgroundColor3 = Theme.Shade,
+		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
 		Parent = root,
 	})
+	WarCover.Shade(sheet)
 	local map: TextButton = Kit.new("TextButton", {
 		Name = "Land",
 		Text = "",
