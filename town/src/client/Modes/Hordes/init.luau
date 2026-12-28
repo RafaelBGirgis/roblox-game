@@ -138,7 +138,15 @@ local function stepPacks(kit: Kit)
 		while #pack.Beasts < #men do
 			table.insert(pack.Beasts, Beasts.Make(squad.Kind, kind.Size))
 		end
+		-- The war places them for men of one size; bigger ones stand further apart
+		local middle = Vector3.zero
+		for _, at in men do
+			middle += at.Position / #men
+		end
+		local apart = math.max(1, kind.Size / Hordes.RoomFor)
 		for index, at in men do
+			local off = (at.Position - middle) * apart
+			at = at.Rotation + ground(middle.X + off.X, middle.Z + off.Z)
 			local beat = clock * 10 + index * 1.9 + id
 			local hop = if squad.Moving then math.abs(math.sin(beat)) * 0.14 * kind.Size else 0
 			local rock = if squad.Moving then math.sin(beat) * 0.09 else 0
