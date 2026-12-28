@@ -243,7 +243,7 @@ local function targets(fight: Fight, body: WarSim.Body, reach: number): { Target
 		end
 	end
 	-- Always in the same order, whatever the tables' own is
-	table.sort(list, function(a, b)
+	table.sort(list, function(a: Target, b: Target)
 		return if a.X ~= b.X then a.X < b.X else a.Z < b.Z
 	end)
 	return list

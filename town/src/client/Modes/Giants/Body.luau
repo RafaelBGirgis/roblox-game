@@ -61,7 +61,9 @@ local function wear(rig: Rig.Rig, giant: GiantsConfig.Giant)
 	falls.Name = "Falls"
 	falls.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	falls.Color = ColorSequence.new(
-		if look == "Rock" or look == "Wind" then Color3.fromRGB(176, 164, 142) else GiantsConfig.Colors[look]
+		if look == "Rock" or look == "Wind"
+			then Color3.fromRGB(176, 164, 142)
+			else (GiantsConfig.Colors :: any)[look] :: Color3
 	)
 	falls.Transparency = NumberSequence.new(0.7, 1)
 	falls.Size = NumberSequence.new(0.12 * scale, 0.4 * scale)
