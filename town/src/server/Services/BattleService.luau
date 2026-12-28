@@ -16,6 +16,7 @@ local BattleSim = require(Shared.Sim.BattleSim)
 local Body = require(Shared.Body)
 local Grid = require(Shared.Grid)
 local KingdomTypes = require(Shared.KingdomTypes)
+local Models = require(Shared.Models)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 local TownConfig = require(Shared.Config.TownConfig)
@@ -751,6 +752,16 @@ local function enter(player: Player)
 	local ready, reason = BattleSim.CanEnter(town)
 	if not ready then
 		notify(player, reason or "Your town is not ready yet.", "Bad")
+		return
+	end
+	-- The whole isle has its shapes before anybody stands there, or its rocks would block the way unseen. This may yield.
+	local isle = { RULES.Isle.Center }
+	for index = 1, RULES.MaxFighters do
+		table.insert(isle, services.WorldService:IsleSpawn(index).Position)
+	end
+	Models.Dress(isle)
+	if playerCount() >= RULES.MaxFighters or services.BodyService:GetHost(player) ~= host or isDead(host) then
+		notify(player, "Your giant is not ready yet.", "Bad")
 		return
 	end
 	services.BodyService:SetSitting(player, false)
