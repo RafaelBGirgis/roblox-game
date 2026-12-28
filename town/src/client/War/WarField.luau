@@ -235,7 +235,7 @@ function WarField.new(
 		return (column - (inRow - 1) / 2) * GAP + odd, (row - (rows - 1) / 2) * GAP + math.cos(index * 7.7) * 0.6
 	end
 
-	local function ground(figure: Figure, dt: number)
+	local function ground(figure: Figure)
 		if clock >= figure.YAt then
 			local first = figure.YAt < 0
 			figure.YAt = clock + GROUND_EVERY * (0.7 + math.random() * 0.6)
@@ -280,7 +280,7 @@ function WarField.new(
 					lift, lean = math.max(0, beat) * 0.35, -0.28 * math.max(0, beat)
 				end
 			end
-			ground(figure, dt)
+			ground(figure)
 			local frame = CFrame.new(figure.X, figure.Y + lift, figure.Z)
 				* CFrame.Angles(0, turn, 0)
 				* CFrame.Angles(lean, 0, 0)

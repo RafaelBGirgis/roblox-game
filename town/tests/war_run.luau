@@ -5,7 +5,7 @@ local roblox = require("@lune/roblox")
 local Loader = require("./roblox_loader")
 
 local environment = Loader.Environment
-local Vector3, CFrame = roblox.Vector3, roblox.CFrame
+local Vector3 = roblox.Vector3
 
 local function check(value, text)
 	if not value then
