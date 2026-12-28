@@ -503,9 +503,12 @@ end
 -- Closes the sheets of the other controllers. False when one can't be closed now.
 local function closeOthers(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
-	local trade: any = controllers.TradeController
+	local trade: any, war: any = controllers.TradeController, controllers.ModeController
 	if trade and trade.IsOpen() then
 		trade.Close()
+	end
+	if war and war.IsSheetOpen() then
+		war.CloseSheet()
 	end
 	if controllers.MapController and controllers.MapController.IsOpen() then
 		controllers.MapController.Close()
@@ -581,8 +584,9 @@ end
 
 function HudController.IsSheetOpen(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
-	local trade: any = controllers.TradeController
+	local trade: any, war: any = controllers.TradeController, controllers.ModeController
 	return open ~= nil
+		or (war ~= nil and war.IsSheetOpen())
 		or (trade ~= nil and trade.IsOpen())
 		or (trips ~= nil and trips.IsOpen())
 		or (soldiers ~= nil and soldiers.IsOpen())
@@ -639,6 +643,10 @@ end
 local function fight()
 	if hasBattle() and not fighting and not controllers.CityController.IsOpen() then
 		show(nil)
+		local war: any = controllers.ModeController
+		if war and war.OpenSheet() then
+			return -- Battle Isle is in there, beside the war modes
+		end
 		local battle: any = controllers.BattleController
 		battle.Enter()
 	end
@@ -684,7 +692,10 @@ function HudController.Toast(text: string, tone: string)
 		return -- down there DeepController shows what the server says
 	end
 	local kind: "Info" | "Good" | "Bad" = if tone == "Good" or tone == "Bad" then tone else "Info"
-	if fighting and hasBattle() then
+	local war: any = controllers.ModeController
+	if war and war.IsOn() then
+		war.Message(text, kind)
+	elseif fighting and hasBattle() then
 		local battle: any = controllers.BattleController
 		battle.Message(text, kind)
 	else
@@ -850,6 +861,10 @@ function HudController:Start()
 	if battle and battle.Changed then
 		battle.Changed:Connect(onBattle)
 		onBattle()
+	end
+	local war: any = controllers.ModeController
+	if war then
+		war.Changed:Connect(onBattle)
 	end
 	local inside: any = controllers.InsideController
 	if inside then

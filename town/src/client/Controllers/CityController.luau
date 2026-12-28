@@ -4618,11 +4618,15 @@ function CityController:Start()
 	end)
 	local battle = controllers.BattleController
 	if battle and battle.Changed then
-		battle.Changed:Connect(function()
+		local function fought()
 			if controllers.TownStore.IsFighting() then
 				close(true)
 			end
-		end)
+		end
+		battle.Changed:Connect(fought)
+		if controllers.ModeController then
+			controllers.ModeController.Changed:Connect(fought)
+		end
 	end
 	UserInputService.InputBegan:Connect(Act.onBegan)
 	UserInputService.InputChanged:Connect(Act.onChanged)

@@ -858,6 +858,9 @@ function MapController:Start()
 	if battle then
 		battle.Changed:Connect(blocked)
 	end
+	if controllers.ModeController then
+		controllers.ModeController.Changed:Connect(blocked)
+	end
 	if deep then
 		deep.Changed:Connect(blocked)
 	end

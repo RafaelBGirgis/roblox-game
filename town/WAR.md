@@ -148,7 +148,7 @@ return {
 - `kit.BodyAt(id): CFrame?`: where a body is drawn right now, smoothly between two messages. The core draws a ring and health for each body;
   the thing itself (wagon, giant) is the mode's, unless it is a player's golem
 - `kit.Root`: a frame for a screen of your own, over the war screen; nothing may cover the bar with the squads
-- `kit.Free(): { X, Y, W, H }`: the part of it that stays free, at least 172 x 176 px on every phone, held upright or sideways: a column at the left edge. Ask again
+- `kit.Free(): { X, Y, W, H }`: the part of it that stays free, at least 172 x 176 px on phones, held upright or sideways (only the smallest, 320 px wide and upright, has 138 px of height): a column at the left edge. Ask again
   when `kit.Root` changes its size
 - `kit.Ask(action, a?, b?, c?)`: numbers and strings of at most 40 letters, to `Ask` of the server's mode
 - `kit.Keys({ { Id, Text, Icon?, Color? } }, onPress: (id) -> (), hideMoves: boolean?)`: up to four keys of yours beside Stomp and Throw, or instead of them; `{}` takes
