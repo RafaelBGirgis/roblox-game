@@ -208,12 +208,16 @@ return function(h)
 		local WakingSpots = h.load("WakingSpots")
 		local others = {}
 		for index = 1, 8 do
-			local x, z = WakingSpots.Pick(9, 0, 14, others)
+			-- Size 4: the save has not come yet, and then the golem grows where it stands
+			local x, z = WakingSpots.Pick(9, 0, 4, others)
 			for _, other in others do
 				local apart = math.sqrt((other.X - x) ^ 2 + (other.Z - z) ^ 2)
 				check(apart >= WakingSpots.Apart(14, 14), `golem {index}: only {apart} studs`)
 			end
-			table.insert(others, { X = x, Z = z, Scale = 14 })
+			table.insert(others, { X = x, Z = z, Scale = 4 })
+		end
+		for _, other in others do
+			other.Scale = 14
 		end
 		expect((WakingSpots.Pick(9, 0, 14, others))).toBe(9)
 	end)
