@@ -58,7 +58,7 @@ local Giants: { [string]: Giant } = {
 			Reach = 190,
 			Later = 0.35,
 			Golems = 130,
-			Squads = 42,
+			Squads = 25,
 			Walls = 6,
 		},
 		Order = 1,
@@ -86,7 +86,7 @@ local Giants: { [string]: Giant } = {
 			Reach = 230,
 			Later = 0.28,
 			Golems = 150,
-			Squads = 45,
+			Squads = 27,
 			Walls = 6,
 		},
 		Order = 2,
@@ -114,7 +114,7 @@ local Giants: { [string]: Giant } = {
 			Reach = 112,
 			Later = 0.06,
 			Golems = 140,
-			Squads = 44,
+			Squads = 26,
 			Walls = 6,
 		},
 		Order = 3,
@@ -142,7 +142,7 @@ local Giants: { [string]: Giant } = {
 			Reach = 210,
 			Later = 0.22,
 			Golems = 135,
-			Squads = 46,
+			Squads = 28,
 			Walls = 6,
 		},
 		Order = 4,
@@ -170,7 +170,7 @@ local Giants: { [string]: Giant } = {
 			Reach = 240,
 			Later = 0.2,
 			Golems = 145,
-			Squads = 44,
+			Squads = 26,
 			Walls = 6,
 		},
 		Order = 5,
@@ -198,7 +198,7 @@ local Giants: { [string]: Giant } = {
 			Reach = 112,
 			Later = 0.06,
 			Golems = 140,
-			Squads = 44,
+			Squads = 26,
 			Walls = 6,
 		},
 		Order = 6,
@@ -227,7 +227,7 @@ local Giants: { [string]: Giant } = {
 			Reach = 190,
 			Later = 0.3,
 			Golems = 140,
-			Squads = 44,
+			Squads = 26,
 			Walls = 6,
 		},
 		Order = 7,
@@ -273,9 +273,9 @@ return table.freeze({
 	PowerEvery = { 17, 24 },
 	-- Units: how big the spot is, and how far ahead of him its middle
 	Blows = table.freeze({
-		Slam = table.freeze({ Radius = 1, Golems = 170, Squads = 52, Walls = 95 }),
-		Sweep = table.freeze({ Radius = 1.55, Golems = 120, Squads = 34, Walls = 60, Ahead = 1.5 }),
-		Stomp = table.freeze({ Radius = 1.95, Golems = 110, Squads = 30, Walls = 0, Ahead = 0 }),
+		Slam = table.freeze({ Radius = 1, Golems = 170, Squads = 32, Walls = 125 }),
+		Sweep = table.freeze({ Radius = 1.55, Golems = 120, Squads = 20, Walls = 60, Ahead = 1.5 }),
+		Stomp = table.freeze({ Radius = 1.95, Golems = 110, Squads = 18, Walls = 0, Ahead = 0 }),
 	}),
 	-- How likely he goes for one of these, when they are near
 	Likes = table.freeze({ Wall = 3, Golem = 2.2, Squad = 0.8 }),
@@ -304,7 +304,9 @@ return table.freeze({
 	-- How it looks, on each player's own screen
 	Show = table.freeze({
 		Parts = table.freeze({ High = 90, Medium = 60, Low = 30 }), -- that fly about, at most
-		Ring = table.freeze({ Thick = 5, Edge = 0.78, Fill = 0.62 }), -- a warning; how clear the disc is, and the one that grows in it
+		Ring = table.freeze({ Thick = 5, Edge = 0.72, Fill = 0.5 }), -- a warning; how clear the disc is, and the one that grows in it
+		View = 19, -- body units of the player's own golem: from how far away it is seen in this fight
+		Ghost = table.freeze({ Clear = 0.72, Units = 1.7 }), -- he fades while he stands before the player's golem: how clear, and how wide he is
 		Follow = 7, -- how fast he turns to where the server says
 		Lids = table.freeze({ Walk = 0.42, Kneel = 0.75 }), -- he walks in his sleep
 		Hear = 34, -- Units: at this distance his steps are only half as loud

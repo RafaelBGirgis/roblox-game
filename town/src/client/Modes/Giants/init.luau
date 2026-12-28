@@ -60,6 +60,11 @@ local function clockOf(view: any): number
 	return workspace:GetServerTimeNow() - view.Zero
 end
 
+-- "the Ember" within a sentence
+local function within(name: string): string
+	return (string.gsub(name, "^The ", "the "))
+end
+
 local function tellGoal(kit: any, view: any)
 	local giant = GiantsConfig.Giants[view.Giant]
 	local wall = view.Walls[view.Leg]
@@ -76,7 +81,7 @@ local function tellGoal(kit: any, view: any)
 	else
 		kit.Clock(nil)
 		if view.Phase == "March" then
-			kit.Goal(`Tire {giant.Name} out before he is at {realm}.`, tired)
+			kit.Goal(`Tire {within(giant.Name)} out before he is at {realm}.`, tired)
 		elseif view.Phase == "Siege" then
 			kit.Goal(`{giant.Name} breaks the walls of {realm}. Stop him!`, tired)
 		elseif view.Phase == "Sleep" then
@@ -163,6 +168,7 @@ end
 function Giants.Start(kit: any)
 	take(kit, kit.Info)
 	SoundController.Play("DeepWakes")
+	CameraController.SetFight(SHOW.View)
 end
 
 function Giants.Update(kit: any)
@@ -190,6 +196,14 @@ function Giants.Step(kit: any, dt: number)
 	local now = clockOf(view)
 	local at: CFrame? = kit.BodyAt(view.Body)
 	local foot = state.Body.Step(view, if at then at.Position else nil, now, dt)
+	local mine: Vector3? = nil
+	for id, body in kit.War.Bodies do
+		if body.Kind == "Golem" and body.Side == kit.Me then
+			local frame = kit.BodyAt(id)
+			mine = if frame then frame.Position else nil
+		end
+	end
+	state.Body.Fade(mine)
 	if foot then
 		thud(state.Body.Foot(foot), scale * 0.7, "BattleStomp", 0.45, 0.8)
 	end
@@ -213,6 +227,7 @@ end
 function Giants.Stop(_kit: any)
 	local state = show
 	show = nil
+	CameraController.SetFight(nil)
 	if state then
 		state.Blows.Destroy()
 		state.Ruins.Destroy()

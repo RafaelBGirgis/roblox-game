@@ -158,6 +158,7 @@ Loader.Replace("src/client/Colossus/Rig.luau", {
 		})
 		return {
 			Scale = scale,
+			Model = new("Model"),
 			Parts = parts,
 			Wear = function() end,
 			Eyes = function(lids)
@@ -198,7 +199,7 @@ Loader.Replace("src/client/Ui/Settings.luau", {
 		return 0.5
 	end,
 })
-Loader.Replace("src/client/Controllers/CameraController.luau", { Shake = function() end })
+Loader.Replace("src/client/Controllers/CameraController.luau", { Shake = function() end, SetFight = function() end })
 local SoundConfig = Loader.Require("src/shared/Config/SoundConfig.luau")
 Loader.Replace("src/client/Controllers/SoundController.luau", {
 	Play = function(name)
@@ -281,6 +282,7 @@ local function play(id, fights)
 		War = WarView.New(),
 		Info = run.Info,
 		Folder = new("Folder"),
+		Me = 1,
 		Goal = function(text)
 			check(#text > 5 and #text < 80, text)
 		end,

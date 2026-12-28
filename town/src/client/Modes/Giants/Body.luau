@@ -15,6 +15,7 @@ export type Body = {
 	Ground: Vector3, -- under his middle
 	Up: boolean, -- he is drawn, and his bed is empty
 	Step: (view: any, at: Vector3?, now: number, dt: number) -> string?, -- "Left" or "Right": this foot comes down now
+	Fade: (mine: Vector3?) -> (), -- see-through while he stands between the camera and this golem
 	Foot: (side: string) -> Vector3,
 	Destroy: () -> (),
 }
@@ -117,12 +118,27 @@ function Body.new(parent: Instance, id: string): Body
 	local turn: number? = nil
 	local walked, pace, kneel, sit, nod = 0, 0, 0, 1, 0
 	local frames: Colossus.Frames? = nil
+	local body: Body
+	local ghost = 0 -- 0 solid .. 1 as clear as he gets
+	local ghostShown = 0
+
+	-- Whether he is in the way from the camera to there
+	local function isBefore(eye: Vector3, mine: Vector3): boolean
+		local way = V(mine.X - eye.X, 0, mine.Z - eye.Z)
+		local far = way.Magnitude
+		if far < 1 then
+			return false
+		end
+		local him = V(body.Ground.X - eye.X, 0, body.Ground.Z - eye.Z)
+		local along = him:Dot(way) / far
+		local aside = (him - way / far * along).Magnitude
+		return along > -scale and along < far - scale * 0.3 and aside < SHOW.Ghost.Units * scale
+	end
 
 	local function height(x: number, z: number): number
 		return (Land.TravelAt(x, z))
 	end
 
-	local body: Body
 	body = {
 		Giant = giant,
 		Ground = V(giant.Wake[1], height(giant.Wake[1], giant.Wake[2]), giant.Wake[2]),
@@ -232,6 +248,24 @@ function Body.new(parent: Instance, id: string): Body
 				return if math.floor(walked / half) % 2 == 0 then "Left" else "Right"
 			end
 			return nil
+		end,
+		Fade = function(mine: Vector3?)
+			local camera, shown = workspace.CurrentCamera, rig
+			if camera == nil or shown == nil then
+				return
+			end
+			local wants = if mine and isBefore(camera.CFrame.Position, mine) then 1 else 0
+			ghost += math.clamp(wants - ghost, -0.08, 0.08)
+			local step = math.round(ghost * 5) / 5 -- in a few steps: each one touches all his stones
+			if step == ghostShown then
+				return
+			end
+			ghostShown = step
+			for _, part in shown.Model:GetDescendants() do
+				if part:IsA("BasePart") then
+					part.LocalTransparencyModifier = step * SHOW.Ghost.Clear
+				end
+			end
 		end,
 		Foot = function(side: string): Vector3
 			local foot = if frames then frames[`{side}Foot`] else nil

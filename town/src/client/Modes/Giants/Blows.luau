@@ -66,6 +66,14 @@ function Blows.new(): Blows
 		return part
 	end
 
+	local function disc(size: Vector3, color: Color3, clear: number): BasePart?
+		local part = take("Cylinder", size, color, clear)
+		if part then
+			part.Material = Enum.Material.Neon -- seen at night as well
+		end
+		return part
+	end
+
 	local function give(part: BasePart?)
 		if part then
 			mine -= 1
@@ -223,8 +231,8 @@ function Blows.new(): Blows
 				local radius, look = spot[3], spot[6]
 				local color = COLORS[look]
 				rings[key] = {
-					Disc = take("Cylinder", V(SHOW.Ring.Thick, radius * 2, radius * 2), color, SHOW.Ring.Edge),
-					Fill = take("Cylinder", V(SHOW.Ring.Thick + 0.6, 1, 1), color, SHOW.Ring.Fill),
+					Disc = disc(V(SHOW.Ring.Thick, radius * 2, radius * 2), color, SHOW.Ring.Edge),
+					Fill = disc(V(SHOW.Ring.Thick + 0.6, 1, 1), color, SHOW.Ring.Fill),
 					Frame = lie(spot[1], spot[2], radius),
 					Radius = radius,
 					From = spot[4],
