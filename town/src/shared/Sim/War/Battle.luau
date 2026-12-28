@@ -26,9 +26,8 @@ function Battle.ShutGate(war: WarSim.War, side: number): WarSim.Body?
 	return gate
 end
 
--- Can this team still fight? Not without soldiers on the field once nobody can come out any more
+-- Can this team still fight? As long as a golem of theirs is up, or soldiers are on the field
 function Battle.Stands(war: WarSim.War, team: number): boolean
-	local golem, troops = false, false
 	for _, squad in war.Squads do
 		if war.Sides[squad.Side].Team == team then
 			return true
@@ -36,11 +35,10 @@ function Battle.Stands(war: WarSim.War, team: number): boolean
 	end
 	for _, body in war.Bodies do
 		if body.Kind == "Golem" and not body.Down and war.Sides[body.Side].Team == team then
-			golem = true
-			troops = troops or WarSim.CountTroops(war, body.Side) > 0
+			return true
 		end
 	end
-	return golem and troops
+	return false
 end
 
 -- The team that has won, of 1 and 2; 0 when both are beaten; nil while they fight
