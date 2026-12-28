@@ -328,7 +328,10 @@ return function(h)
 				local away = far(x, z, giant.Wake[1], giant.Wake[2])
 				check(away > 150 and away < 580, `{id}: {index} is {away} studs away`)
 				for _, other in spots do
-					check(far(x, z, other[1], other[2]) >= GiantsConfig.Start.Apart - 0.01, `{id}: two stand in each other`)
+					check(
+						far(x, z, other[1], other[2]) >= GiantsConfig.Start.Apart - 0.01,
+						`{id}: two stand in each other`
+					)
 				end
 				table.insert(spots, { x, z })
 			end
