@@ -20,7 +20,9 @@ type Bit = {
 	Place: (seconds: number, share: number) -> CFrame,
 }
 
-local SHOW, COLORS = GiantsConfig.Show, GiantsConfig.Colors
+local COLORS: { [string]: Color3 } = GiantsConfig.Colors :: any
+local MOST_PARTS: { [string]: number } = GiantsConfig.Show.Parts :: any
+local SHOW = GiantsConfig.Show
 local V = Vector3.new
 local FALL_SECONDS = 1.1 -- what comes out of the sky is seen this long
 local FLAT = CFrame.Angles(0, 0, math.pi / 2) -- a Cylinder lies along X
@@ -56,7 +58,7 @@ function Blows.new(): Blows
 	local dice = Random.new()
 
 	local function take(shape: PartPool.Shape, size: Vector3, color: Color3, clear: number): BasePart?
-		if mine >= SHOW.Parts[Settings.Level()] then
+		if mine >= MOST_PARTS[Settings.Level()] then
 			return nil
 		end
 		local part = PartPool.Take(shape, size, color, clear, math.huge)
@@ -256,8 +258,9 @@ function Blows.new(): Blows
 					give(ring.Fill)
 					if ring.At ~= math.huge then
 						land(ring, now)
-						if self.OnLand then
-							self.OnLand(ring.Frame.Position, ring.Radius, ring.Look)
+						local onLand = self.OnLand
+						if onLand then
+							onLand(ring.Frame.Position, ring.Radius, ring.Look)
 						end
 					end
 					continue
@@ -310,7 +313,7 @@ function Blows.new(): Blows
 			table.clear(dropped)
 			PartPool.Flush()
 		end,
-	}
+	} :: Blows
 	return self
 end
 

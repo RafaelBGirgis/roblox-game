@@ -230,6 +230,14 @@ local function play(id, fights)
 	end
 	local solid = new("Part", "Solid", if giant.Only then region else landmark)
 	solid.Size, solid.CanCollide, solid.Position = Vector3.one, true, Vector3.new(giant.Wake[1], 5, giant.Wake[2])
+	-- A crown between the camera and him, and one far away
+	local crowns, woods = {}, new("Folder", "Woods", region)
+	for index, share in { 0.9, -9 } do
+		local crown = new("Part", "CrownWide", woods)
+		crown.Size = Vector3.new(60, 40, 60)
+		crown.Position = Vector3.new(giant.Wake[1] * share, 40, giant.Wake[2] * share)
+		crowns[index] = crown
+	end
 	local realm = new("Folder", giant.Path[1].Realm, new("Folder", "Realms", island))
 	local tower = new("Part", "Tower", realm)
 	tower.Size, tower.CFrame = Vector3.new(10, 30, 10), CFrame.new(10, 15, 10)
@@ -295,7 +303,7 @@ local function play(id, fights)
 	}
 	WarView.Read(kit.War, WarView.Pack(war))
 	Client.Start(kit)
-	local seconds, wasGone = 0, false
+	local seconds, wasGone, clearest = 0, false, 0
 	while not ended and seconds < 900 do
 		local dt = WarConfig.StepSeconds
 		serverTime += dt
@@ -309,6 +317,8 @@ local function play(id, fights)
 		kit.Info = run.Info
 		Client.Update(kit)
 		Client.Step(kit, dt)
+		clearest = math.max(clearest, crowns[1].LocalTransparencyModifier or 0)
+		check((crowns[2].LocalTransparencyModifier or 0) == 0, `{id}: a tree out of the way fades`)
 		wasGone = wasGone or landmark.Parent == nil or #landmark.Children < (if giant.Only then 2 * #giant.Only else 0)
 	end
 	check(ended, `{id}: it never ends`)
@@ -320,6 +330,8 @@ local function play(id, fights)
 	Server.Stop(run)
 	check(landmark.Parent == region and #landmark.Children >= 2, `{id}: he is not back in his bed`)
 	check(solid.CanCollide and tower.CFrame.Y == 15, `{id}: the land is not as it was`)
+	check((clearest > 0.8) == (giant.Forest == true), `{id}: the tree before him is {clearest} clear`)
+	check((crowns[1].LocalTransparencyModifier or 0) == 0, `{id}: the tree stays clear`)
 	check(rigs == 0 and taken == 0, `{id}: {rigs} giants and {taken} parts are left`)
 	return seconds
 end

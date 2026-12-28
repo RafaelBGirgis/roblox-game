@@ -216,7 +216,7 @@ function Field.new(folder: Folder, play: (sound: string, loud: number?) -> (), s
 		}
 		if one.Bot then
 			local kind = CONFIG.Bot.Kinds[-one.Id] or CONFIG.Bot.Kinds[1]
-			made.Rig = Rig.new(folder, kind, CONFIG.SiegerScale, -one.Id)
+			made.Rig = Rig.new(folder, kind, CONFIG.SiegerScale, -one.Id, true)
 		end
 		climbers[one.Id] = made
 		return made
