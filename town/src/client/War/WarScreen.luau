@@ -321,13 +321,14 @@ function WarScreen.new(root: Frame, actions: Actions)
 		local any = (leads or calls) and not onBoard
 		supplies.Visible = has and not onBoard
 		local now = if onField then FIELD else WORLD
+		local slots = if layout then layout.Orders else nil
 		for name, one in orders do
 			local slot = table.find(now, name)
 			one.Key.Root.Visible = slot ~= nil
 				and not onBoard
 				and (name == "Map" or (if name == "Call" then calls else any))
-			if slot and layout then
-				place(one.Key.Root, layout.Orders[slot])
+			if slot and slots then
+				place(one.Key.Root, slots[slot])
 			end
 			one.Chip.Text = if hints then one.Hint else ""
 		end
