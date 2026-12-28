@@ -809,7 +809,8 @@ function KingdomSim.Bonus(kind: string, grid: GridId): number
 end
 
 -- Puts goods (and "Coins") in the stores, as much as fits. Returns what fitted.
-function KingdomSim.Deposit(state: KingdomState, goods: Goods): Goods
+-- With `whole`, a good that does not fit completely goes in by whole pieces only.
+function KingdomSim.Deposit(state: KingdomState, goods: Goods, whole: boolean?): Goods
 	local fitted: Goods = {}
 	for good, amount in goods do
 		if type(amount) ~= "number" or not (amount > 0 and amount < math.huge) then
@@ -818,7 +819,9 @@ function KingdomSim.Deposit(state: KingdomState, goods: Goods): Goods
 			state.Coins += amount
 			fitted.Coins = amount
 		elseif GoodsConfig[good] then
-			fitted[good] = Core.Give(state, good, amount)
+			local room = state.Limits[good] - state.Goods[good]
+			local fits = if whole and amount > room then math.max(0, math.floor(room)) else amount
+			fitted[good] = if fits > 0 then Core.Give(state, good, fits) else 0
 		end
 	end
 	return fitted

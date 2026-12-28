@@ -208,7 +208,9 @@ function Parties.CanGo(state: KingdomState, level: number, hero: string, crew: C
 	for kind, wanted in crew do
 		local free = Parties.Free(state, kind)
 		if wanted > free then
-			return false, `Only {free} {string.lower(PartyConfig.Kinds[kind].Name)} can go now.`
+			local name = string.lower(PartyConfig.Kinds[kind].Name)
+			return false,
+				if free > 0 then `Only {free} of your {name} can go now.` else `None of your {name} can go now.`
 		end
 	end
 	if #state.Expeditions >= ExpeditionConfig.MostParties then

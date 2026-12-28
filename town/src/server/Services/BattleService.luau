@@ -857,11 +857,11 @@ local function giveSpoils()
 			ore += RULES.SpoilsWinner.Ore
 		end
 		-- At once, so that no way of leaving can lose them
+		local fitted: { [string]: number } = {}
 		try("spoils", function()
-			services.TownService:GiveSpoils(player, { Wood = wood, Ore = ore })
+			fitted = services.TownService:GiveSpoils(player, { Wood = wood, Ore = ore }) or {}
 		end)
-		local spoils = if ore > 0 then `{wood} wood and {ore} ore` else `{wood} wood`
-		notify(player, `{spoils} to take home!`, "Good")
+		notify(player, BattleSim.SpoilsText({ Wood = wood, Ore = ore }, fitted), "Good")
 	end
 end
 

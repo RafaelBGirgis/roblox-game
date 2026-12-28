@@ -37,6 +37,7 @@ local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
 local TravelConfig = require(ReplicatedStorage.Shared.Config.TravelConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Validate = require(ReplicatedStorage.Shared.Util.Validate)
+local WakingSpots = require(ReplicatedStorage.Shared.WakingSpots)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local Sleeper = require(script.Parent.Parent.World.Sleeper)
@@ -265,7 +266,17 @@ local function meadowSpot(player: Player): CFrame
 	local spot = WorldConfig.SpawnPosition
 	-- Side by side when several arrive at once
 	local angle = (player.UserId % 8) * math.pi / 4
-	local at = Vector3.new(spot.X + math.cos(angle) * 9, 0, spot.Z + math.sin(angle) * 9)
+	local others: { WakingSpots.Standing } = {}
+	for other, body in bodies do
+		if other ~= player then
+			-- The golem of a hero waits where it sat down
+			local hero = heroes[other]
+			local place = if hero then hero.Seat.Position else body.Root.Position
+			table.insert(others, { X = place.X, Z = place.Z, Scale = if hero then hero.Scale else body.Scale })
+		end
+	end
+	local x, z = WakingSpots.Pick(spot.X + math.cos(angle) * 9, spot.Z + math.sin(angle) * 9, tierScale(player), others)
+	local at = Vector3.new(x, 0, z)
 	-- Facing the mountain and Old Moss
 	local moss = WorldConfig.OldMoss.Position
 	return CFrame.lookAt(at, Vector3.new(moss.X, 0, moss.Z))

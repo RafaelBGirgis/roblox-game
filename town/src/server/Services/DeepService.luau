@@ -265,7 +265,7 @@ local function bank(session: Session, now: number)
 	session.BankAt = now + RULES.BankSeconds
 	session.StateAt = 0
 	local town = services.TownService
-	local ok, fitted = pcall(town.Deposit, town, session.Player, table.clone(miner.Bag))
+	local ok, fitted = pcall(town.Deposit, town, session.Player, table.clone(miner.Bag), true)
 	if not ok then
 		warn(`[DeepService] banking for {session.Player.Name}: {fitted}`)
 		return
@@ -273,7 +273,8 @@ local function bank(session: Session, now: number)
 	local banked: Goods = {}
 	for good, amount in fitted do
 		local have = miner.Bag[good] or 0
-		local out = math.min(have, amount)
+		-- What fitted is the difference of two stocks, so 7 can come back as 6.999999999999886
+		local out = math.min(have, math.round(amount * 1000) / 1000)
 		if out > 0 then
 			-- A crumb of rounding is not goods: it would keep the bag from ever being empty
 			miner.Bag[good] = if have - out > 0.001 then have - out else nil
@@ -350,7 +351,7 @@ local function go(session: Session, number: number)
 		session.BankAt = 0
 	else
 		local level = levelOf(number)
-		local entry = level.Map.Entry
+		local entry = DeepSim.EntrySpot(level)
 		DeepSim.Enter(level, miner, entry)
 		put(session, entry.X, entry.Z, lookFrom(level.Map, entry.X, entry.Z))
 		services.TownService:CountDeep(session.Player, { Deepest = math.min(number, LAST) })
