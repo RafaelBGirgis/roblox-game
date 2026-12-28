@@ -1021,6 +1021,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			stop.Text.Size = UDim2.fromOffset(textW, if place.Tall then rowH - 44 else rowH - 22)
 			stop.Lamp.BackgroundTransparency = if can == "Locked" then 0.75 else 0
 			stop.Name.TextColor3 = if can == "Locked" then Theme.TextSoft else Theme.Text
+			local risks: { [number]: string } = ride.Risk or {}
 			if can == "Locked" then
 				local gate = if level == ride.Deepest + 1 then ride.Gate else nil
 				stop.Text.Text = if gate then gate else `Find the shaft on level {level - 1}.`
@@ -1036,12 +1037,11 @@ function DeepView.new(root: Frame, actions: Actions)
 			elseif level == 0 then
 				stop.Text.Text = "Safe and warm. The anvil is here."
 			else
-				local risk = if ride.Risk then ride.Risk[level] else nil
+				local risk: string? = risks[level]
 				stop.Text.Text = if risk
 					then `{risk} {DeepConfig.Levels[level].Text}`
 					else DeepConfig.Levels[level].Text
 			end
-			local risks: { [number]: string } = ride.Risk or {}
 			local warned = can == "Go" and risks[level] ~= nil
 			stop.Text.TextColor3 = if warned then Theme.Berry else Theme.TextSoft
 		end
