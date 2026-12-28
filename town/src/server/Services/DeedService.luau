@@ -49,7 +49,7 @@ local function send(player: Player, run: Going, now: number)
 		run.Deed.Id,
 		math.min(progress.Step, #run.Deed.Steps),
 		progress.Share,
-		progress.State,
+		if progress.State == "Dropped" and not progress.Tried then "Passed" else progress.State,
 		math.ceil(DeedRules.SecondsLeft(progress, run.Deed))
 	)
 end
@@ -145,7 +145,9 @@ local function drop(player: Player, now: number)
 	end
 	going[player] = nil
 	run.Progress.State = "Dropped"
-	wait(player, run.Deed, DeedConfig.RetrySeconds, now)
+	if run.Progress.Tried then
+		wait(player, run.Deed, DeedConfig.RetrySeconds, now)
+	end
 	if player.Parent == Players then
 		send(player, run, now)
 	end
@@ -218,6 +220,9 @@ local function tick(player: Player, dt: number, now: number)
 	elseif change == "Dropped" then
 		local late = run.Progress.Why == "Late"
 		drop(player, now)
+		if not run.Progress.Tried then
+			return -- it only walked by: nothing was lost
+		end
 		Remotes.FireClient(
 			"Notify",
 			player,

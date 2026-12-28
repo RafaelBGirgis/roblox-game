@@ -94,6 +94,8 @@ environment.workspace = workspaceStub
 
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
 local Grid = Loader.Require("src/shared/Grid.luau")
+local Words = Loader.Require("src/client/Ui/CityWords.luau")
+local Requests = Loader.Require("src/shared/Config/KingdomRequestConfig.luau")
 local host = Stub.New("Model")
 host.Name = "Golem"
 for id, info in GridConfig.Grids do
@@ -673,6 +675,97 @@ local function playGap()
 	local gapOther = Gap.Find(server, other)
 	same(City.Grid(), gapOther.Grid, "where its gap is")
 	same(City.Tool(), gapOther.Tool, "with the tool that closes it")
+	key("Backspace")
+end
+
+-- With a mouse, the place that is offered for a thing in hand: the way to the key on the panel doesn't carry it off, and a
+-- click on it builds it right there
+local function playOffer()
+	local deck = "LeftShoulder"
+	local function start()
+		local server = States.New()
+		server.Goods.Wood = 200
+		fire("TownState", server)
+		key("Backspace")
+		if City.IsOpen() then
+			City.Toggle()
+		end
+		frames(60)
+		City.GoOutside()
+		frames(60)
+		press("KingdomBuild", "^/Tools/Place$")
+		frames(5)
+		press("KingdomBuild", "/House$")
+		frames(60)
+		return server, (Grid.FindRoom(server, deck, "House"))
+	end
+	local function move(point, over)
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, point), over == true)
+		frames(2)
+	end
+	local function built()
+		local call = calls[#calls]
+		return if call.Name == "Build" then call[3] else call.Name
+	end
+	local server, plot = start()
+	local panel = City.Layout().Panel
+	local onPanel = Vector2.new(panel.X + panel.W / 2, panel.Y + panel.H / 2)
+	local from = pixel(deck, plot)
+	-- Over the land it follows the mouse
+	for step = 1, 8 do
+		move(from:Lerp(onPanel, step / 8))
+	end
+	move(onPanel, true)
+	press("KingdomBuild", "^/Panel/Hold/Place$")
+	frames(5)
+	same(built(), plot, "the key on the panel builds at the offered place")
+
+	-- A click beside its middle, but on it: there, with its road
+	server, plot = start()
+	local column, row = Grid.At(deck, plot)
+	local function click(point)
+		move(point)
+		local button = event(Enum.UserInputType.MouseButton1, point)
+		input.InputBegan:Fire(button, false)
+		frames(1)
+		button.UserInputState = Enum.UserInputState.End
+		input.InputEnded:Fire(button, false)
+		frames(5)
+	end
+	click(pixel(deck, Grid.Cell(deck, column + 1, row)))
+	same(built(), plot, "a click on the offered thing builds it where it is shown")
+
+	-- And elsewhere it goes where the mouse is
+	server, plot = start()
+	local away = Grid.Cell(deck, column, if row > 12 then row - 8 else row + 8)
+	click(pixel(deck, away))
+	check(built() ~= plot, "it follows the mouse to another place")
+	key("Backspace")
+
+	-- A sign over a building opens its card, also with the road in hand; a stroke that begins there draws all the same
+	server, plot = start()
+	key("Backspace")
+	local lone = States.Building(server, "House", deck, column, row, { Lacks = "Road" })
+	fire("TownState", server)
+	frames(60)
+	press("KingdomBuild", "^/Tools/Road$")
+	frames(5)
+	local ring = nil
+	for _, entry in Stub.Rects(gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+		if string.find(entry.Path, "/Marks/Ring$") then
+			ring = entry
+		end
+	end
+	check(ring ~= nil, "a sign over a house without a road")
+	if ring then
+		local count = #calls
+		click(Vector2.new(ring.X + ring.W / 2, ring.Y + ring.H / 2))
+		check(find("KingdomBuild", "^/Panel/Building/") ~= nil, "a click on the sign opens the card")
+		for index = count + 1, #calls do
+			check(calls[index].Name ~= "Paint", "and paints no road")
+		end
+	end
+	check(lone ~= nil, "a house")
 	key("Backspace")
 end
 
@@ -2344,6 +2437,47 @@ local function playCity()
 	frames(40)
 end
 
+-- A way to a new part of the body: one step is done, then the next is in the hand by itself, up to where it is joined
+local function playWay()
+	local WayGap = Loader.Require("src/client/Ui/CityGap.luau")
+	local town = States.New()
+	town.Open.Skull, town.Open.Crown = true, true
+	town.Request = { Id = 960, Kind = "ReachCrown", Progress = 0 }
+	fire("TownState", town)
+	frames(3)
+	clock += 1
+	City.ShowRequest()
+	frames(45)
+	local places = {}
+	for _ = 1, 8 do
+		local goal = Words.Goal(town, Requests.ReachCrown)
+		if goal == nil or goal.Cells == nil then
+			break
+		end
+		table.insert(places, City.Grid())
+		same(City.Tool(), goal.Tool, "what comes next is in the hand")
+		same(City.Grid(), goal.Grid, "where it has to be done")
+		town = table.clone(town)
+		town.Land = table.clone(town.Land)
+		local land = table.clone(town.Land[goal.Grid])
+		for _, cell in WayGap.Way(town, "Crown").Cells do -- those that are marked already as well
+			land.Cells = Grid.Set(land.Cells, cell, Grid.Leaves(goal.Tool, goal.Grid))
+		end
+		town.Land[goal.Grid] = land
+		fire("TownState", town)
+		frames(45)
+	end
+	same(table.concat(places, " "), "Chest Skull", "first a tunnel in the chest, then one in the skull")
+	check(Grid.Reached(town).Crown == true, "and the crown is joined")
+	key("Backspace")
+	key("Backspace")
+	clock += 1
+	if City.IsOpen() then
+		City.Toggle()
+	end
+	frames(40)
+end
+
 local function play()
 	check(not gui:FindFirstChild("TownHud").Root.Visible, "nothing is shown before there is a kingdom")
 	same(calls[1] and calls[1].Name, "Ready", "the client says it is ready")
@@ -3049,6 +3183,7 @@ local function play()
 		same(calls[#calls].Name, "Paint", "rock is dug first")
 		same(calls[#calls][3], "Dig", "with the pick")
 	end
+	playOffer()
 	playUndo()
 	playGap()
 	playEntrances()
@@ -3056,6 +3191,7 @@ local function play()
 	City.Toggle()
 	frames(60)
 	check(not City.IsOpen(), "building ends")
+	playWay()
 	playCity()
 	playWalking()
 	-- The body falls apart and comes back

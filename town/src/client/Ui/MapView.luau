@@ -53,6 +53,7 @@ export type Actions = {
 }
 
 local BACKS: { [string]: Color3 } = { Door = Theme.Sky, Moss = Theme.Leaf:Lerp(Theme.Slate, 0.5) }
+local MIST = Color3.fromRGB(226, 230, 234) -- over a region that is still shut
 local TONES: { [string]: Color3 } = { Info = Theme.TextSoft, Good = Theme.Good, Bad = Theme.Bad }
 
 -- Words that stand on the land itself.
@@ -139,7 +140,17 @@ function MapView.new(root: Frame, actions: Actions)
 	local function layer(name: string, order: number): Frame
 		return Kit.Box({ Name = name, Size = UDim2.fromScale(1, 1), ZIndex = order, Parent = map })
 	end
-	local land, lines, glowLayer = layer("Land", 1), layer("Lines", 2), layer("Glows", 3)
+	local land, lines = layer("Land", 1), layer("Lines", 2)
+	local mist: CanvasGroup = Kit.new("CanvasGroup", {
+		Name = "Mist",
+		BackgroundTransparency = 1,
+		GroupTransparency = 0.2,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Visible = false,
+		Parent = map,
+	})
+	local glowLayer = layer("Glows", 3)
 	local signLayer, stoneLayer, walkers = layer("Signs", 4), layer("Stones", 5), layer("Walkers", 6)
 	local wayLayer = layer("Way", 4) -- after the signs' layer, so over them
 
@@ -691,6 +702,22 @@ function MapView.new(root: Frame, actions: Actions)
 	-- Whether the sheet has a place for the moment; without one it belongs in the line under the title.
 	function view.HasBanner(): boolean
 		return sheet ~= nil and sheet.Moment.H > 0
+	end
+
+	-- The puffs lie over each other, so the layer is see-through as a whole and not each of them
+	function view.SetMist(puffs: { Layout.Rect })
+		mist:ClearAllChildren()
+		mist.Visible = #puffs > 0
+		for _, puff in puffs do
+			local cloud = Kit.new("Frame", {
+				Name = "Puff",
+				BackgroundColor3 = MIST,
+				Position = UDim2.fromScale(puff.X, puff.Y),
+				Size = UDim2.fromScale(puff.W, puff.H),
+				Parent = mist,
+			})
+			Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = cloud })
+		end
 	end
 
 	local glowing = ""

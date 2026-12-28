@@ -25,6 +25,7 @@ export type Progress = {
 	Count: number, -- stomps
 	State: "Going" | "Done" | "Dropped",
 	Why: string?, -- why it was dropped: "Late" or "Far"
+	Tried: boolean, -- more was done for it than to walk by: only then is it lost, and not just passed
 }
 
 -- "Nothing", or the biggest thing that happened in this step of time
@@ -37,7 +38,7 @@ local function distance(step: Types.Step, sample: Sample): number
 end
 
 function DeedRules.new(_deed: Types.Deed): Progress
-	return { Step = 1, Share = 0, Clock = 0, Held = 0, Count = 0, State = "Going", Why = nil }
+	return { Step = 1, Share = 0, Clock = 0, Held = 0, Count = 0, State = "Going", Why = nil, Tried = false }
 end
 
 -- A deed begins by coming to its first step.
@@ -107,16 +108,19 @@ function DeedRules.step(progress: Progress, deed: Types.Deed, sample: Sample, dt
 		local left = math.max(0, far - step.Radius)
 		share = if way - step.Radius > 1 then math.clamp(1 - left / (way - step.Radius), 0, 1) else 0
 		done = inside
+		progress.Tried = progress.Tried or share >= 0.5 or (done and progress.Step > 1)
 	elseif kind == "Stomp" then
 		local most = math.max(1, step.Count or 1)
 		if inside and sample.Impact >= DeedConfig.StompImpact then
 			progress.Count += 1
+			progress.Tried = true
 		end
 		share = math.min(1, progress.Count / most)
 		done = progress.Count >= most
 	else
 		local seconds = math.max(0.1, step.Seconds or 1)
 		progress.Held += counts(step, sample, inside, dt)
+		progress.Tried = progress.Tried or progress.Held >= 1
 		share = math.min(1, progress.Held / seconds)
 		done = progress.Held >= seconds
 	end

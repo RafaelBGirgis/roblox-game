@@ -32,6 +32,9 @@ opened never shuts again. Digging is never locked: Rafael could not find the cav
   `UnlockService:Refusal(player, id)` says why not, in words. Never leave a row for something that isn't in the game.
 - **On screen**: the thin line at the foot of the crest with the people (top left), the page "Path" of the kingdom sheet, a moment when something opens
   (`HudController.Opened`). A `Quiet` step makes no moment, because something else already does.
+- **Asked for once**: what opens is also asked for by a request, one at a time (`KingdomRequestConfig`): the first party in the mine,
+  the first trip, caravan, round on Battle Isle and rock on the golem, then soldiers, the Keep and the endless depths. "Show me"
+  leads to the right sheet (`CityWords.Goal`). A trip, a caravan and a round are put off after four minutes, like all outings.
 - **Shut land**: `UnlockController` draws mist along the border (`Shared/MistLine`, from `Land.RegionAt`) with an unseen wall
   in it, on the player's own machine only. The sea is open, so the line runs along the coast of shut land too. `UnlockService`
   puts back whoever gets further in than `Guard.Slack`. Travel, requests, the map and special moments keep to open regions.

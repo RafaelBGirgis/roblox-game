@@ -110,7 +110,8 @@ function CityCarve.Raises(state: State, id: GridId, cells: { number }): boolean
 end
 
 -- What is all that a building lacks at a place of a cavern: rock to be dug away, or a higher ceiling; and whether people
--- are to do that already. nil when it stands there as it is, and when more than that is wrong.
+-- are to do that already. nil when it stands there as it is, and when more than that is wrong: then the third result says
+-- what is in the way besides the rock.
 function CityCarve.Room(
 	state: State,
 	id: GridId,
@@ -118,9 +119,9 @@ function CityCarve.Room(
 	plot: number,
 	turn: number,
 	level: number
-): ("Dig" | "Roof" | nil, boolean)
+): ("Dig" | "Roof" | nil, boolean, string?)
 	if not Carve.Is(id) or state.Open[id] ~= true then
-		return nil, false
+		return nil, false, nil
 	end
 	local rock = Carve.Rock(id, state.Land[id])
 	local needed = Carve.Tall(kind, level)
@@ -137,7 +138,7 @@ function CityCarve.Room(
 		end
 	end
 	if #cells == 0 or #dig + #low == 0 then
-		return nil, false
+		return nil, false, nil
 	elseif level == 1 then
 		-- With the room there, would it stand?
 		local copy = table.clone(state)
@@ -145,8 +146,9 @@ function CityCarve.Room(
 		local land = table.clone(state.Land[id])
 		copy.Land[id] = land
 		Carve.Put(id, land, Carve.Lift(id, Carve.Set(rock, dig, needed), cells, needed))
-		if not Grid.Fits(copy, id, kind, plot, turn) then
-			return nil, false
+		local fits, reason = Grid.Fits(copy, id, kind, plot, turn)
+		if not fits then
+			return nil, false, reason
 		end
 	end
 	local lists = if #dig > 0 then state.Carving else state.Raising
@@ -158,7 +160,7 @@ function CityCarve.Room(
 	for _, nook in if #dig > 0 then dig else low do
 		waits = waits and waiting[nook] == true
 	end
-	return if #dig > 0 then "Dig" else "Roof", waits
+	return if #dig > 0 then "Dig" else "Roof", waits, nil
 end
 
 -- What is to be done about the ceiling over a building that wants its next level, on a cavern's own ground or on a floor above

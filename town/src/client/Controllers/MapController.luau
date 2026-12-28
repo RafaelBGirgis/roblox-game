@@ -357,6 +357,14 @@ local function regionOf(id: string): string?
 	return if at then Land.RegionAt(at.X, at.Z) else nil
 end
 
+-- What still keeps the golem from something on the map, "Frostcrown opens when 52 people live on you.", or nil.
+local function shutBy(id: string): string?
+	local state = mine()
+	local place = regionOf(id)
+	local step = if id == DOOR then Unlocks.Step("Deep") elseif place then Unlocks.OfRegion(place) else nil
+	return if state and step then Unlocks.Refusal(state, step.Id) else nil
+end
+
 local ABOUT, ABOUT_SHORT = "About the region", "Region"
 
 -- Everything about a region, a page at a time.
@@ -388,9 +396,13 @@ local function refreshCard()
 	if id == nil then
 		if looked then
 			local name, text = describe(looked)
+			local shut = shutBy(looked)
+			if shut then
+				text = if looked == DOOR then `{shut} {text}` else shut
+			end
 			local inRegions = regionOf(looked) ~= nil
 			if destination() == nil then
-				if Destinations.Sites[looked] and not isFound(looked) then
+				if Destinations.Sites[looked] and not isFound(looked) and shut == nil then
 					text ..= " Go there once, and you can travel back."
 				end
 				local walk = walkKey()
@@ -444,9 +456,10 @@ local function refreshCard()
 	local place = DiscoveryConfig[id]
 	if not isFound(id) then
 		local walk = walkKey()
+		local shut = shutBy(id)
 		view.SetCard({
-			Name = "Not found yet",
-			Text = place.Hint,
+			Name = if shut then regionName(id) else "Not found yet",
+			Text = shut or place.Hint,
 			CanGo = false,
 			More = if walk then ABOUT_SHORT else ABOUT,
 			Walk = walk,
@@ -483,6 +496,31 @@ local function refreshSub()
 	local here = hereNow()
 	local id = if here then Land.RegionAt(here.X, here.Z) else nil
 	view.SetSub(if id then `You are in {RegionConfig.Regions[id].Name}.` else "You are out at sea.", "Info")
+end
+
+-- The same mist that stands at the edge of shut land in the world
+local misty = ""
+local function refreshMist()
+	local state = mine()
+	if state == nil then
+		return
+	end
+	local shut: { [string]: boolean } = {}
+	local what = ""
+	for _, id in MapGuide.Regions do
+		if not Unlocks.IsRegionOpen(state, id) then
+			shut[id] = true
+			what ..= id .. " "
+		end
+	end
+	if what ~= misty then
+		misty = what
+		view.SetMist(if what == ""
+			then {}
+			else MapLayout.Mist(function(id: string): boolean
+				return shut[id] == true
+			end))
+	end
 end
 
 -- The banner over the card, and circles on the land: where the moment is, and which region the card is about.
@@ -578,6 +616,7 @@ local function refresh()
 		asked = nil
 	end
 	refreshSigns()
+	refreshMist()
 	refreshCard()
 	refreshMoment()
 	refreshSub()
@@ -889,7 +928,7 @@ function MapController:Start()
 				seen.Until[deed.Id] = os.clock() + (if type(seconds) == "number" then seconds else 0)
 				return
 			end
-			seen.Going = if state == "Done" or state == "Dropped" then nil else deed.Id
+			seen.Going = if state == "Done" or state == "Dropped" or state == "Passed" then nil else deed.Id
 			if open then
 				refresh()
 			end

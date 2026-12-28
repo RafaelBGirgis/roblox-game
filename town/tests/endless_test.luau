@@ -29,6 +29,22 @@ return function(h)
 
 	h.section("Endless depths: floors")
 
+	test("where veins have to be dug there are enough for a blunt pick", function()
+		local floors = 0
+		for number = #DeepConfig.Levels + 1, #DeepConfig.Levels + 60 do
+			local plan = DeepConfig.Levels[number]
+			if plan.Goal and plan.Goal.Kind == "Dig" then
+				floors += 1
+				local soft = 0
+				for kind, count in plan.Veins do
+					soft += if DeepConfig.Veins[kind].Pick == 0 then count else 0
+				end
+				check(soft > plan.Goal.Need, `floor {number}: {soft} soft veins for {plan.Goal.Need}`)
+			end
+		end
+		check(floors > 5, "no floor asks for it")
+	end)
+
 	test("the levels are still five, and below them there is always one more", function()
 		expect(#DeepConfig.Levels).toBe(5)
 		local count = 0

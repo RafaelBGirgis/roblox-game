@@ -920,6 +920,13 @@ function BookView.new(root: Frame, actions: Actions)
 		Kit.Bump(panel, 0.03)
 	end
 
+	-- To this page of the open book, if there is one.
+	function view.TurnTo(key: string)
+		if isOpen and tabs[key] then
+			turn(key)
+		end
+	end
+
 	-- To the page before or after.
 	function view.Step(direction: number)
 		for index, page in pages do
