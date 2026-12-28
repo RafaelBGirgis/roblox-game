@@ -52,6 +52,20 @@ return function(h)
 		end
 	end)
 
+	test("a convoy waits behind a stopped one of its own side", function()
+		local state = war()
+		local first = send(state, 1)
+		run(state, Config.LoadSeconds + 0.5)
+		local second = send(state, 1)
+		local x, z = Caravans.PlaceOf(state, first, 1)
+		run(state, 20, { unit(2, x, z) })
+		local length = Config.Wagons * Config.Gap
+		check(second.Studs - first.Studs >= length - 0.01, `{second.Studs - first.Studs} studs between them`)
+		check(second.Studs - first.Studs <= length + Config.Pace, "it stopped long before")
+		run(state, 6)
+		check(second.Studs - first.Studs >= length - 0.01, "it ran into the first one on the way")
+	end)
+
 	test("the long way pays more a second, but not much more", function()
 		local side = Caravans.Side(war(), 1)
 		local last = 0

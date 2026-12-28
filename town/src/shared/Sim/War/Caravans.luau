@@ -288,10 +288,32 @@ local function look(state: State, convoy: Convoy, units: { Unit }, events: { Eve
 		else CaravansConfig.Pace * (if hurried then CaravansConfig.Hurry else 1)
 end
 
+-- How far it may walk before it runs into the last wagon of its own side's other convoy, on the same way
+local function room(state: State, convoy: Convoy): number
+	local least = math.huge
+	for _, other in state.Convoys do
+		if
+			other ~= convoy
+			and other.Side == convoy.Side
+			and other.Realm == convoy.Realm
+			and other.Leg == convoy.Leg
+			and #other.Wagons > 0
+		then
+			local ahead = if convoy.Leg == "Out" then convoy.Studs - other.Studs else other.Studs - convoy.Studs
+			-- Where both are level, the older one goes first
+			if ahead > 0 or (ahead == 0 and other.Id < convoy.Id) then
+				least = math.min(least, math.max(0, ahead - #other.Wagons * CaravansConfig.Gap))
+			end
+		end
+	end
+	return least
+end
+
 local function walk(state: State, convoy: Convoy, dt: number, events: { Event })
 	local side = Caravans.Side(state, convoy.Side) :: Side
+	local far = math.min(convoy.Pace * dt, room(state, convoy))
 	if convoy.Leg == "Out" then
-		convoy.Studs -= convoy.Pace * dt
+		convoy.Studs -= far
 		if convoy.Studs <= 0 then
 			convoy.Studs, convoy.Leg, convoy.Wait = 0, "Market", CaravansConfig.MarketSeconds
 			table.insert(events, { Kind = "Sold", Side = side.Id, Convoy = convoy.Id })
@@ -302,7 +324,7 @@ local function walk(state: State, convoy: Convoy, dt: number, events: { Event })
 			convoy.Wait, convoy.Leg = 0, "Home"
 		end
 	else
-		convoy.Studs += convoy.Pace * dt
+		convoy.Studs += far
 		if convoy.Studs >= routeOf(side, convoy.Realm).Length then
 			local gold = 0
 			for _, wagon in convoy.Wagons do
