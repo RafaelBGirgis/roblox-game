@@ -1,0 +1,287 @@
+--!nonstrict
+-- The battlefields (WAR.md, "Battlefields"): the ground of every place, ways through the gate, troops, lines, forms, heart, and whole
+-- battles between two captains.
+return function(h)
+	local test, check, expect = h.test, h.check, h.expect
+	local Battle = h.load("Sim/War/Battle")
+	local Battlefield = h.load("World/Battlefield")
+	local Captain = h.load("Sim/War/Captain")
+	local FieldConfig = h.load("Config/FieldConfig")
+	local RealmConfig = h.load("Config/RealmConfig")
+	local RegionConfig = h.load("Config/RegionConfig")
+	local WarConfig = h.load("Config/WarConfig")
+	local WarSim = h.load("Sim/WarSim")
+	local DT = WarConfig.StepSeconds
+	local MOVES = WarConfig.Golem.Moves
+
+	local function dice(seed)
+		return function()
+			seed = (seed * 48271) % 2147483647
+			return seed / 2147483647
+		end
+	end
+	local function far(a, x, z)
+		return math.sqrt((a.X - x) ^ 2 + (a.Z - z) ^ 2)
+	end
+	local function new(spec, seed)
+		local field = Battlefield.New(spec)
+		local war = WarSim.New(dice(seed or 5), nil, field)
+		for team = 1, 2 do
+			WarSim.AddSide(
+				war,
+				team,
+				{ Name = `Team {team}`, Team = team, Color = if team == 1 then "Blue" else "Red" }
+			)
+			WarSim.AddBody(war, {
+				Side = team,
+				Kind = "Golem",
+				Name = `Golem {team}`,
+				X = field.Starts[team].X,
+				Z = field.Starts[team].Z,
+				Radius = WarConfig.Golem.Radius,
+				Health = WarConfig.Golem.Health,
+			})
+		end
+		return war, field
+	end
+	local function golem(war, side)
+		for _, body in war.Bodies do
+			if body.Side == side and body.Kind == "Golem" then
+				return body
+			end
+		end
+	end
+	local function run(war, seconds)
+		local all = {}
+		for _ = 1, math.ceil(seconds / DT) do
+			for _, event in WarSim.Step(war, DT) do
+				all[event.Kind] = (all[event.Kind] or 0) + 1
+			end
+		end
+		return all
+	end
+
+	test("every place makes a field: level in the middle, closed in by hills, then the shore", function()
+		local specs = {}
+		for id in RealmConfig.Realms do
+			table.insert(specs, { Land = id, Castle = id })
+			table.insert(specs, { Land = id })
+		end
+		for id in RegionConfig.Regions do
+			table.insert(specs, { Land = id, Flat = 420 })
+		end
+		table.insert(specs, { Land = { X = -66, Z = 28 }, Night = true })
+		for _, spec in specs do
+			local field = Battlefield.New(spec)
+			local name = if type(spec.Land) == "string" then spec.Land else "spot"
+			expect(field.HeightAt(field.X, field.Z)).toBe(0)
+			for turn = 0, 15 do
+				local x, z = math.cos(turn * math.pi / 8), math.sin(turn * math.pi / 8)
+				local flat = (spec.Flat or FieldConfig.Flat) - 1
+				expect(field.HeightAt(field.X + x * flat, field.Z + z * flat)).toBe(0)
+				local rim = field.HeightAt(field.X + x * 640, field.Z + z * 640)
+				check(rim > 25, `{name}: the hills are {rim} high`)
+				check(field.HeightAt(field.X + x * 825, field.Z + z * 825) < -20, `{name}: no shore`)
+				for out = 0, 440, 40 do
+					local height = field.HeightAt(field.X + x * out, field.Z + z * out)
+					check(height >= FieldConfig.Pond and height <= FieldConfig.Highest, `{name}: {height}`)
+				end
+			end
+			for _, start in field.Starts do
+				check(math.abs(field.HeightAt(start.X, start.Z)) < 26, `{name}: a golem begins on a hill`)
+			end
+			local castle = field.Castle
+			if spec.Castle then
+				expect(field.HeightAt(castle.X, castle.Z)).toBe(0)
+				check(field.InYard(castle.X, castle.Z) and not field.InYard(field.X, field.Z), name)
+				check(field.IsInside(castle.X + castle.Radius, castle.Z), `{name}: the castle sticks out`)
+			end
+		end
+	end)
+
+	test("ways go through the gate and round the walls", function()
+		for id in RealmConfig.Realms do
+			local field = Battlefield.New({ Land = id, Castle = id })
+			local castle = field.Castle
+			local way = field.Find(field.X, field.Z + 100, castle.X, castle.Z)
+			check(
+				far({ X = way[#way - 1][1], Z = way[#way - 1][2] }, castle.GateX, castle.GateZ) < 30,
+				`{id}: not by the gate`
+			)
+			-- From the north to the south side, past the castle
+			local x, z = castle.X, castle.Z - castle.Radius - 30
+			for _, point in field.Find(x, z, castle.X, castle.Z + castle.Radius + 30) do
+				for part = 0, 20 do
+					local px, pz = x + (point[1] - x) * part / 20, z + (point[2] - z) * part / 20
+					check(not field.InYard(px, pz), `{id}: through the wall`)
+				end
+				x, z = point[1], point[2]
+			end
+		end
+	end)
+
+	test("soldiers come out of the golem, and nobody does once it is down", function()
+		local war = new({ Land = "Harrowmead" })
+		WarSim.SetTroops(war, 1, { Spears = 2, Archers = 1 })
+		expect((WarSim.CountTroops(war, 1))).toBe(3)
+		local body = golem(war, 1)
+		local squad = WarSim.Recruit(war, 1, "Spears")
+		check(squad and far(squad, body.X, body.Z) < body.Radius, "not out of the golem")
+		check(WarSim.Recruit(war, 1, "Archers") == nil, "all at once")
+		check(WarSim.Recruit(war, 1, "Climbers") == nil, "who isn't there")
+		run(war, 6)
+		check(far(squad, body.X, body.Z) > body.Radius + 10, "stands under the golem")
+		check(WarSim.Recruit(war, 1, "Archers") ~= nil, "the second")
+		run(war, 2)
+		WarSim.HurtBody(war, body.Id, 1e6, 2)
+		local none, reason = WarSim.Recruit(war, 1, "Spears")
+		check(none == nil and reason ~= nil, "out of a fallen golem")
+	end)
+
+	test("squads sent to a spot make a line there, bows behind", function()
+		local war, field = new({ Land = "Harrowmead" })
+		local ids = {}
+		for index, kind in { "Archers", "Spears", "Climbers", "Spears" } do
+			table.insert(ids, WarSim.AddSquad(war, 1, kind, field.X - 150, field.Z + index * 20 - 50).Id)
+		end
+		WarSim.Order(war, 1, ids, { Do = "Move", X = field.X, Z = field.Z })
+		run(war, 14)
+		local bows = war.Squads[ids[1]]
+		for index = 2, 4 do
+			local squad = war.Squads[ids[index]]
+			check(math.abs(squad.X - field.X) < 12, `not in line: {squad.X - field.X}`)
+			check(bows.X < squad.X - 12, "the bows stand in front")
+			check(math.abs(math.sin(squad.Turn) + 1) < 0.1, "looks the wrong way")
+			for other = index + 1, 4 do
+				check(far(squad, war.Squads[ids[other]].X, war.Squads[ids[other]].Z) > 20, "on each other's feet")
+			end
+		end
+	end)
+
+	test("a loose line minds a stomp less, and who loses heart runs home", function()
+		local war, field = new({ Land = "Harrowmead" })
+		local line = WarSim.AddSquad(war, 1, "Spears", field.X, field.Z)
+		local loose = WarSim.AddSquad(war, 1, "Spears", field.X, field.Z)
+		WarSim.Form(war, 1, { loose.Id }, "Loose")
+		expect(WarSim.Form(war, 2, { loose.Id }, "Wall")).toBe(0)
+		WarSim.Strike(war, 2, field.X, field.Z, 40, 40, "Squads")
+		check(loose.Health > line.Health + 15, "no difference")
+		WarSim.SetTroops(war, 1, {})
+		WarSim.HurtSquad(war, line.Id, line.Most * 0.45, 2)
+		local events = run(war, 1)
+		check(events.SquadFled == 1 and war.Squads[line.Id] == nil, "nobody ran")
+		check((select(2, WarSim.CountTroops(war, 1))) > 0, "their men are gone")
+	end)
+
+	test("a shut gate keeps them out until it breaks", function()
+		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
+		local gate = Battle.ShutGate(war, 2)
+		local castle = field.Castle
+		local squad = WarSim.AddSquad(war, 1, "Hammers", castle.GateX - 60, castle.GateZ)
+		WarSim.Order(war, 1, { squad.Id }, { Do = "Move", X = castle.X - 30, Z = castle.Z })
+		run(war, 8)
+		check(not field.InYard(squad.X, squad.Z), "through a shut gate")
+		check(gate.Health < gate.Most, "nobody knocks")
+		WarSim.HurtBody(war, gate.Id, 1e6, 1)
+		run(war, 10)
+		check(field.InYard(squad.X, squad.Z), "stays outside of a broken gate")
+	end)
+
+	-- What the server does for a captain's golem
+	local function lead(war, captain, state)
+		local body = war.Bodies[captain.Body]
+		if state.Blow and war.Clock >= state.Blow.At then
+			local blow, move = state.Blow, MOVES[state.Blow.Move]
+			state.Blow = nil
+			if not body.Down then
+				WarSim.Strike(war, captain.Side, blow.X, blow.Z, move.Radius, move.Squads, "Squads")
+				WarSim.Strike(war, captain.Side, blow.X, blow.Z, move.Radius, move.Bodies, "Bodies")
+			end
+		end
+		if not body.Down then
+			local way = war.Field.Find(body.X, body.Z, captain.GoX, captain.GoZ)[1]
+			local dx, dz = way[1] - body.X, way[2] - body.Z
+			local long = math.sqrt(dx * dx + dz * dz)
+			if long > 4 then
+				local go = math.min(1, captain.Numbers.Speed * DT / long)
+				WarSim.MoveBody(war, body.Id, body.X + dx * go, body.Z + dz * go)
+			end
+		end
+		state.Ready = state.Ready or {}
+		local blow = Captain.Step(war, captain, state.Ready)
+		if blow then
+			state.Ready[blow.Move] = war.Clock + MOVES[blow.Move].Cooldown
+			state.Blow = { At = war.Clock + MOVES[blow.Move].WindUp, Move = blow.Move, X = blow.X, Z = blow.Z }
+		end
+	end
+	local KEEN = { ThinkEvery = 1.5, Out = 6, Wait = 10, Dare = 0.5, Speed = 28, Aim = 8, Pause = 5, Forms = true }
+	local EASY = { ThinkEvery = 3, Out = 4, Wait = 26, Dare = 0.4, Speed = 20, Aim = 20, Pause = 10, Forms = false }
+	local function battle(seed, spec, one, two, troopsOne, troopsTwo)
+		local war = new(spec, seed)
+		WarSim.SetTroops(war, 1, troopsOne)
+		WarSim.SetTroops(war, 2, troopsTwo)
+		if spec.Castle then
+			Battle.ShutGate(war, 2)
+		end
+		local captains = { Captain.New(war, 1, golem(war, 1).Id, one), Captain.New(war, 2, golem(war, 2).Id, two) }
+		local states = { {}, {} }
+		local most, gateAt = 0, nil
+		while war.Clock < 600 do
+			lead(war, captains[1], states[1])
+			lead(war, captains[2], states[2])
+			WarSim.Step(war, DT)
+			local men = 0
+			for _, squad in war.Squads do
+				men += WarSim.Men(squad)
+			end
+			most = math.max(most, men)
+			if war.Gate and war.Bodies[war.Gate].Down then
+				gateAt = gateAt or war.Clock
+			end
+			local won = if war.Clock > 5 then Battle.Winner(war) else nil
+			if won then
+				return won, war.Clock, most, gateAt, war
+			end
+		end
+		return nil, war.Clock, most, gateAt, war
+	end
+	local TROOPS = { Spears = 4, Archers = 3, Climbers = 3 }
+
+	test("a battle between equals is won by both sides, in a few minutes", function()
+		local won = { [0] = 0, 0, 0 }
+		for seed = 1, 10 do
+			local by, at, most, _, war = battle(seed * 71, { Land = "Harrowmead" }, KEEN, KEEN, TROOPS, TROOPS)
+			print(
+				`  {by} at {math.floor(at)} s, {most} men; golems {math.floor(golem(war, 1).Health)} {math.floor(
+					golem(war, 2).Health
+				)}`
+			)
+			check(by ~= nil, "nobody wins")
+			won[by] += 1
+			check(at > 60 and at < 420, `{at} s`)
+		end
+		check(won[1] >= 2 and won[2] >= 2, `{won[1]} to {won[2]}`)
+	end)
+	test("a castle can be stormed, and held", function()
+		local won = { [0] = 0, 0, 0 }
+		for seed = 1, 10 do
+			local by, at, most, gate, war = battle(
+				seed * 37,
+				{ Land = "Harrowmead", Castle = "Harrowmead" },
+				KEEN,
+				EASY,
+				TROOPS,
+				{ Spears = 3, Reapers = 3, Archers = 2 }
+			)
+			print(
+				`  {by} at {math.floor(at)} s, {most} men, gate at {gate and math.floor(gate)}; golems {math.floor(
+					golem(war, 1).Health
+				)} {math.floor(golem(war, 2).Health)}`
+			)
+			check(by ~= nil, "nobody wins")
+			won[by] += 1
+			check(gate and gate > 15, "the gate")
+		end
+		check(won[1] >= 5, `{won[1]} to {won[2]}`)
+	end)
+end

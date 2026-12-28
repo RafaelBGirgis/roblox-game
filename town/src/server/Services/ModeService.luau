@@ -6,13 +6,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Battlefield = require(Shared.World.Battlefield)
+local FieldConfig = require(Shared.Config.FieldConfig)
 local Land = require(Shared.World.Land)
 local ModeConfig = require(Shared.Config.ModeConfig)
+local RealmConfig = require(Shared.Config.RealmConfig)
+local RegionConfig = require(Shared.Config.RegionConfig)
 local Remotes = require(Shared.Remotes)
 local Validate = require(Shared.Util.Validate)
 local WarConfig = require(Shared.Config.WarConfig)
 local WarSim = require(Shared.Sim.WarSim)
 local WarView = require(Shared.WarView)
+
+local FieldBuilder = require(script.Parent.Parent.World.FieldBuilder)
 
 export type Tone = "Info" | "Good" | "Bad"
 export type Finish = {
@@ -24,7 +30,35 @@ export type Finish = {
 }
 export type Result = { Id: string, Won: boolean, Title: string, Text: string, Coins: number }
 -- What every client knows of the run; no Id: none
-export type Now = { Id: string?, In: boolean, Names: { string }, Open: boolean }
+export type Now = {
+	Id: string?,
+	In: boolean,
+	Names: { string },
+	Open: boolean,
+	Field: Battlefield.Spec?, -- the battlefield they fight on
+	Fight: number, -- counts the fights of this run
+	Going: string?, -- where to, while its ground is still being made
+	Night: boolean?,
+	Rise: boolean?, -- a fallen golem gets up again
+}
+-- What stands on the war map of a mode with a map: armies, wagons, kingdoms. In studs of the overworld
+export type Token = {
+	X: number,
+	Z: number,
+	Icon: string,
+	Color: string, -- of WarConfig.Look.Colors
+	Name: string,
+	Men: number?,
+	Realm: boolean?,
+	Share: number?, -- 0..1, how far something is with it
+	ToX: number?,
+	ToZ: number?,
+}
+export type Battle = {
+	Field: Battlefield.Spec,
+	Start: ((run: Run) -> ())?,
+	Step: ((run: Run, dt: number, events: { WarSim.Event }) -> ())?,
+}
 export type Run = {
 	Id: string,
 	Mode: any, -- the table of server/Modes/<Id>
@@ -34,18 +68,25 @@ export type Run = {
 	Info: { [string]: any },
 	Services: { [string]: any },
 	Folder: Folder,
-	AddPlayer: (
-		player: Player,
-		team: number,
-		squads: { string }?,
-		options: { NoGolem: boolean?, Color: string? }?
-	) -> WarSim.Side,
+	AddPlayer: (player: Player, team: number, squads: { string }?, options: Options?) -> WarSim.Side,
+	Field: Battlefield.Field?,
+	Built: FieldBuilder.Built?,
+	Rise: boolean, -- golems that are down get up again after a while
+	Board: { Tokens: { [string]: Token } }?,
+	Battle: (battle: Battle) -> (),
+	EndBattle: () -> (),
+	Night: (on: boolean) -> (),
+	Fighting: Battle?,
+	Fight: number,
+	Busy: string?, -- a battlefield is being made: nothing moves
+	IsNight: boolean?,
 	GolemOf: (player: Player) -> WarSim.Body?,
 	Say: (text: string, tone: Tone, player: Player?) -> (),
 	Tell: (payload: any, player: Player?) -> (),
 	Hold: (player: Player, on: boolean) -> (),
 	Finish: (finish: Finish) -> (),
 }
+export type Options = { NoGolem: boolean?, Color: string?, Troops: { [string]: number }? }
 type Member = {
 	Host: Model?, -- the body it had when we last looked
 	Home: CFrame, -- the ground it stood on before
@@ -53,9 +94,12 @@ type Member = {
 	Held: boolean,
 	UpAt: number?, -- when it gets up again
 	Ready: { [string]: number }, -- when a move can be made again
+	Calls: { string }, -- kinds that march out by themselves at the beginning
 }
 type Blow = { At: number, Side: number, Body: number, Move: string, X: number, Z: number }
 type Mode = {
+	Field: ((run: Run, player: Player) -> Battlefield.Spec)?,
+	Tap: ((run: Run, player: Player, id: string?, x: number, z: number) -> ())?,
 	Start: ((run: Run) -> ())?,
 	Join: ((run: Run, player: Player) -> ())?,
 	Leave: ((run: Run, player: Player) -> ())?,
@@ -78,7 +122,7 @@ local blows: { Blow } = {}
 local events: { WarSim.Event } = {} -- for the clients
 local ending: Finish? = nil
 local ended = false -- while the run that is there is being taken down
-local stateAt, movesAt, waited = 0, 0, 0
+local stateAt, movesAt, waited, boardAt = 0, 0, 0, 0
 local stop: (finish: Finish?) -> ()
 
 local function notify(player: Player, text: string, tone: Tone)
@@ -117,6 +161,11 @@ local function tellNow()
 			In = run ~= nil and run.Players[player] == true,
 			Names = names,
 			Open = run ~= nil and ModeConfig[run.Id].Open,
+			Field = if run and run.Field then run.Field.Spec else nil,
+			Fight = if run then run.Fight else 0,
+			Going = if run and run.Busy and (members[player] or run.Players[player]) then run.Busy else nil,
+			Night = if run then run.IsNight else nil,
+			Rise = if run then run.Rise else nil,
 		}
 		Remotes.FireClient("ModeState", player, now)
 	end
@@ -187,18 +236,62 @@ local function colorFor(run: Run): string
 	return WarConfig.PlayerColors[1]
 end
 
-local function newRun(id: string, mode: Mode): Run
-	local own = Shared.Config.Modes:FindFirstChild(id)
-	local numbers: any = if own then (require :: any)(own) else {}
+local numbersOf: (id: string) -> any
+
+local function newWar(id: string, field: Battlefield.Field?): WarSim.War
 	local dice = Random.new()
+	return WarSim.New(function(): number
+		return dice:NextNumber()
+	end, numbersOf(id).Kinds, field)
+end
+
+function numbersOf(id: string): any
+	local own = Shared.Config.Modes:FindFirstChild(id)
+	return if own then (require :: any)(own) else {}
+end
+
+local function nameOf(spec: Battlefield.Spec): string
+	local land: any = spec.Castle or spec.Land
+	local realm = if type(land) == "string" then RealmConfig.Realms[land] else nil
+	local region = if type(land) == "string" then (RegionConfig.Regions :: any)[land] else nil
+	return if realm then realm.Name elseif region then region.Name else "The battlefield"
+end
+
+-- Makes the ground, and a war on it. Yields for seconds; false when the run is gone meanwhile
+local function makeField(run: Run, spec: Battlefield.Spec): boolean
+	local field = Battlefield.New(spec)
+	run.Busy = nameOf(spec)
+	tellNow()
+	local built = FieldBuilder.Build(field)
+	if current ~= run then
+		built.Destroy()
+		return false
+	end
+	if run.Built then
+		run.Built.Destroy()
+	end
+	run.Built, run.Field, run.Busy = built, field, nil
+	run.War = newWar(run.Id, field)
+	run.IsNight = spec.Night
+	run.Fight += 1
+	return true
+end
+
+local function newRun(id: string, mode: Mode): Run
 	local folder = Instance.new("Folder")
 	folder.Name = "War"
 	local run: Run = {
 		Id = id,
 		Mode = mode,
-		War = WarSim.New(function(): number
-			return dice:NextNumber()
-		end, numbers.Kinds),
+		War = newWar(id),
+		Field = nil,
+		Built = nil,
+		Rise = true,
+		Board = nil,
+		Fighting = nil,
+		Fight = 0,
+		Busy = nil,
+		IsNight = nil,
 		Players = {},
 		Clock = 0,
 		Info = {},
@@ -206,12 +299,7 @@ local function newRun(id: string, mode: Mode): Run
 		Folder = folder,
 	} :: any
 
-	run.AddPlayer = function(
-		player: Player,
-		team: number,
-		squads: { string }?,
-		options: { NoGolem: boolean?, Color: string? }?
-	): WarSim.Side
+	run.AddPlayer = function(player: Player, team: number, squads: { string }?, options: Options?): WarSim.Side
 		local member = members[player]
 		assert(member, "only players in the run")
 		local war = run.War
@@ -221,7 +309,38 @@ local function newRun(id: string, mode: Mode): Run
 			player.UserId,
 			{ Name = player.DisplayName, Team = team, Color = color, Supplies = WarConfig.Supplies.Start }
 		)
+		local field = run.Field
+		if field then
+			-- To the others of the team, one beside the other
+			local before = -1
+			for _, other in war.Sides do
+				if other.Team == team and Players:GetPlayerByUserId(other.Id) then
+					before += 1
+				end
+			end
+			local start = field.Starts[if team == 2 then 2 else 1]
+			local x, z = start.X, start.Z + math.ceil(before / 2) * 62 * (if before % 2 == 0 then 1 else -1)
+			local foot = Vector3.new(x, field.HeightAt(x, z), z)
+			local body: any = services.BodyService
+			body:HoldScale(player, field.Spec.Golem or FieldConfig.Golem, true)
+			body:Teleport(player, CFrame.lookAt(foot, Vector3.new(start.LookX, foot.Y, start.LookZ)))
+			WarSim.SetTroops(
+				war,
+				player.UserId,
+				if options and options.Troops then options.Troops else WarConfig.Troops
+			)
+			side.Supplies = nil
+			member.Calls = {}
+			for _, kind in squads or WarConfig.Start.Squads :: any do
+				table.insert(member.Calls, kind)
+			end
+			squads = {}
+		end
 		local at = positionOf(player) or Vector3.zero
+		if field then
+			local start = field.Starts[if team == 2 then 2 else 1]
+			at = Vector3.new(start.X, 0, at.Z)
+		end
 		if not (options and options.NoGolem) then
 			local body = WarSim.AddBody(war, {
 				Side = side.Id,
@@ -274,6 +393,45 @@ local function newRun(id: string, mode: Mode): Run
 	run.Finish = function(finish: Finish)
 		ending = ending or finish
 	end
+	run.Night = function(on: boolean)
+		run.IsNight = on
+		workspace:SetAttribute("BattleNight", on)
+	end
+	run.Battle = function(battle: Battle)
+		if run.Busy or run.Field then
+			return
+		end
+		run.Fighting, run.Busy = battle, nameOf(battle.Field)
+		task.spawn(function()
+			if not makeField(run, battle.Field) then
+				return
+			end
+			call("Battle.Start", battle.Start, run)
+			tellNow()
+			sendState(run)
+		end)
+	end
+	run.EndBattle = function()
+		if run.Field == nil then
+			return
+		end
+		run.Field, run.Fighting, run.IsNight = nil, nil, nil
+		run.War = newWar(id)
+		table.clear(blows)
+		for player, member in members do
+			member.Body, member.UpAt = nil, nil
+			member.Calls, member.Ready = {}, {}
+			local body: any = services.BodyService
+			body:SetSitting(player, false)
+			body:HoldScale(player, nil, true)
+			body:Teleport(player, member.Home)
+		end
+		if run.Built then
+			run.Built.Destroy()
+			run.Built = nil
+		end
+		tellNow()
+	end
 	return run
 end
 
@@ -284,6 +442,10 @@ local function release(player: Player, member: Member)
 		body:SetSitting(player, false)
 		body:SetSpeedShare(player, 1)
 		if player.Parent == Players then
+			local run = current
+			if run and run.Fight > 0 then
+				body:HoldScale(player, nil, true)
+			end
 			body:Teleport(player, member.Home)
 		end
 	end)
@@ -307,13 +469,14 @@ local function enter(run: Run, player: Player): boolean
 		Held = false,
 		UpAt = nil,
 		Ready = {},
+		Calls = {},
 	}
 	run.Players[player] = true
 	services.BodyService:SetSitting(player, false)
 	services.BodyService:SetSpeedShare(player, GOLEM.Speed)
 	local mode: Mode = run.Mode
 	call("Join", mode.Join, run, player)
-	if ending == nil and run.War.Sides[player.UserId] == nil then
+	if ending == nil and run.Board == nil and run.War.Sides[player.UserId] == nil then
 		run.AddPlayer(player, 1)
 	end
 	return true
@@ -366,6 +529,9 @@ function stop(finish: Finish?)
 		leave(player, true)
 	end
 	run.Folder:Destroy()
+	if run.Built then
+		run.Built.Destroy()
+	end
 	current, ending, ended = nil, nil, false
 	table.clear(blows)
 	table.clear(events)
@@ -404,6 +570,8 @@ local function join(player: Player, free: boolean): (boolean, string?)
 		return false, reason
 	elseif not config.Open and not free then
 		return false, `{config.Name} is under way. Wait until it is over.`
+	elseif run.Busy then
+		return false, "They are on their way to the battlefield. Try again in a moment."
 	elseif many >= config.Most then
 		return false, `{config.Name} is full.`
 	elseif not enter(run, player) then
@@ -445,6 +613,28 @@ local function start(player: Player, id: string, free: boolean): (boolean, strin
 	current, ending, ended = run, nil, false
 	stateAt, movesAt, waited = 0, 0, 0
 	run.Folder.Parent = workspace
+	local pick = (mode :: Mode).Field
+	if pick then
+		local spec: Battlefield.Spec? = nil
+		run.Players[player] = true -- so that they see where they are going
+		if call("Field", function()
+			spec = pick(run, player)
+		end) and spec then
+			local ground, problem = pcall(makeField, run, spec)
+			if not ground then
+				warn(`[ModeService] {id}, its field: {problem}`)
+			end
+		end
+		if current ~= run then
+			return false, nil
+		end
+		run.Players[player] = nil
+		if run.Field == nil or player.Parent ~= Players or ModeService:Refusal(player) then
+			run.Busy = nil
+			stop(nil)
+			return false, "Something went wrong."
+		end
+	end
 	if call("Start", mode.Start, run) and enter(run, player) then
 		tellNow()
 		sendState(run)
@@ -488,7 +678,7 @@ local function moveGolems(run: Run)
 			WarSim.MoveBody(war, body.Id, at.X, at.Z)
 		end
 		if body.Down and member.UpAt == nil then
-			member.UpAt = war.Clock + GOLEM.DownSeconds
+			member.UpAt = if run.Rise then war.Clock + GOLEM.DownSeconds else math.huge
 			services.BodyService:SetSpeedShare(player, 0)
 			services.BodyService:SetSitting(player, true)
 		elseif member.UpAt and (war.Clock >= member.UpAt or not body.Down) then
@@ -500,9 +690,21 @@ local function moveGolems(run: Run)
 			end
 		end
 	end
+	-- The first soldiers come out without being asked
+	for player, member in members do
+		local side = war.Sides[player.UserId]
+		if side and member.Calls[1] and war.Clock > 1.5 and war.Clock >= side.NextOut then
+			WarSim.Recruit(war, side.Id, table.remove(member.Calls, 1) :: string)
+		end
+	end
+	local gate = if war.Gate then war.Bodies[war.Gate] else nil
+	if gate and gate.Down and run.Built then
+		run.Built.BreakGate()
+	end
 	-- Whoever moves a golem, a player or a mode, it takes heart again when it is left alone
+	-- But not in a battle where whoever falls has fallen: that has to come to an end
 	for _, body in war.Bodies do
-		if body.Kind == "Golem" and not body.Down and war.Clock - body.HurtAt >= GOLEM.HealAfter then
+		if run.Rise and body.Kind == "Golem" and not body.Down and war.Clock - body.HurtAt >= GOLEM.HealAfter then
 			body.Health = math.min(body.Most, body.Health + GOLEM.HealPerSecond * WarConfig.StepSeconds)
 		end
 	end
@@ -582,13 +784,33 @@ local function step(run: Run, dt: number)
 	strikeBlows(run)
 	local happened = WarSim.Step(run.War, dt)
 	local mode: Mode = run.Mode
+	local war, battle = run.War, run.Fighting
+	if battle then
+		call("Battle.Step", battle.Step, run, dt, happened)
+	end
 	call("Step", mode.Step, run, dt, happened)
+	if run.War ~= war then
+		return -- that fight is over
+	end
 	for _, event in happened do
-		table.insert(events, event)
+		-- Clients count the men themselves
+		if event.Kind ~= "ManLost" then
+			table.insert(events, event)
+		end
 	end
 end
 
 local function send(run: Run)
+	local board = run.Board
+	if board and run.Field == nil then
+		boardAt += WarConfig.StepSeconds
+		if boardAt >= WarConfig.MovesEvery - 1e-6 then
+			boardAt = 0
+			for player in run.Players do
+				Remotes.FireClient("WarBoard", player, board.Tokens)
+			end
+		end
+	end
 	movesAt += WarConfig.StepSeconds
 	stateAt += WarConfig.StepSeconds
 	-- Something was born, lost or taken: that can't wait for the next state
@@ -620,9 +842,11 @@ function ModeService:Beat(dt: number)
 	local run = current
 	if run == nil then
 		return
+	elseif run.Busy then
+		return -- the ground is still being made
 	end
 	waited = math.min(waited + dt, WarConfig.StepSeconds * MOST_CATCH_UP)
-	while waited >= WarConfig.StepSeconds and ending == nil do
+	while waited >= WarConfig.StepSeconds and ending == nil and not run.Busy do
 		waited -= WarConfig.StepSeconds
 		local ok: boolean, problem: any = (pcall :: any)(step, run, WarConfig.StepSeconds)
 		if not ok then
@@ -651,6 +875,45 @@ local function onGo(player: Player, id: unknown)
 	end
 end
 
+local function readSquads(squads: unknown): { number }?
+	if type(squads) ~= "table" then
+		return nil
+	end
+	local chosen: { number } = {}
+	for index = 1, WarConfig.Most.SideSquads do
+		local one = (squads :: any)[index]
+		if one == nil then
+			break
+		elseif not Validate.Integer(one, 1) then
+			return nil
+		end
+		table.insert(chosen, one)
+	end
+	return chosen
+end
+
+local function onForm(player: Player, squads: unknown, form: unknown)
+	local run = current
+	local chosen = readSquads(squads)
+	if run and members[player] and chosen and run.Field and Validate.Key(form, WarConfig.Forms) then
+		WarSim.Form(run.War, player.UserId, chosen, form :: any)
+		stateAt = WarConfig.StateEvery
+	end
+end
+
+local function onTap(player: Player, id: unknown, x: unknown, z: unknown)
+	local run = current
+	if run == nil or members[player] == nil or run.Field or run.Busy or run.Board == nil then
+		return
+	elseif not Validate.Number(x, -WORLD, WORLD) or not Validate.Number(z, -WORLD, WORLD) then
+		return
+	elseif id ~= nil and not (Validate.String(id, 40) and run.Board.Tokens[id :: string]) then
+		return
+	end
+	local mode: Mode = run.Mode
+	call("Tap", mode.Tap, run, player, id, x, z)
+end
+
 local function onOrder(
 	player: Player,
 	order: unknown,
@@ -663,25 +926,28 @@ local function onOrder(
 	local run = current
 	if run == nil or members[player] == nil or type(squads) ~= "table" then
 		return
-	elseif order ~= "Move" and order ~= "Attack" and order ~= "Defend" and order ~= "Capture" then
+	elseif order ~= "Move" and order ~= "Attack" and order ~= "Defend" and order ~= "Capture" and order ~= "Charge" then
 		return
 	end
-	local chosen: { number } = {}
-	for index = 1, WarConfig.Most.SideSquads do
-		local one = (squads :: any)[index]
-		if one == nil then
-			break
-		elseif not Validate.Integer(one, 1) then
-			return
-		end
-		table.insert(chosen, one)
+	local chosen = readSquads(squads)
+	if chosen == nil then
+		return
 	end
 	local new: WarSim.Order = { Do = order :: any }
-	if kind == nil then
+	if order == "Charge" then
+		-- At whoever is nearest
+	elseif kind == nil then
 		if not Validate.Number(x, -WORLD, WORLD) or not Validate.Number(z, -WORLD, WORLD) then
 			return
 		end
 		new.X, new.Z = x :: number, z :: number
+		local field = run.Field
+		if field and not field.IsInside(new.X :: number, new.Z :: number) then
+			-- As far as one can go
+			local dx, dz = (new.X :: number) - field.X, (new.Z :: number) - field.Z
+			local share = field.Radius / math.sqrt(dx * dx + dz * dz)
+			new.X, new.Z = field.X + dx * share, field.Z + dz * share
+		end
 	elseif kind == "Place" then
 		if not Validate.String(id, 40) then
 			return
@@ -708,7 +974,28 @@ end
 
 local function onRecruit(player: Player, kind: unknown)
 	local run = current
-	if run == nil or members[player] == nil or not Validate.Key(kind, run.War.Kinds) then
+	local member = members[player]
+	if run == nil or member == nil then
+		return
+	end
+	local side = run.War.Sides[player.UserId]
+	if kind == "All" and side and side.Troops then
+		-- Everybody who is inside, one squad after the other
+		table.clear(member.Calls)
+		local room = WarConfig.Most.SideSquads - WarSim.CountSquads(run.War, side.Id)
+		for id, men in side.Troops do
+			for _ = 1, math.ceil(men / run.War.Kinds[id].Men) do
+				table.insert(member.Calls, id)
+			end
+		end
+		table.sort(member.Calls, function(a: string, b: string): boolean
+			return run.War.Kinds[a].Order < run.War.Kinds[b].Order
+		end)
+		while #member.Calls > math.max(0, room) do
+			table.remove(member.Calls)
+		end
+		return
+	elseif not Validate.Key(kind, run.War.Kinds) then
 		return
 	end
 	local squad, reason = WarSim.Recruit(run.War, player.UserId, kind :: string)
@@ -779,6 +1066,8 @@ function ModeService:Start()
 	Remotes.OnServerEvent("WarOrder", onOrder)
 	Remotes.OnServerEvent("WarRecruit", onRecruit)
 	Remotes.OnServerEvent("WarMove", onMove)
+	Remotes.OnServerEvent("WarForm", onForm)
+	Remotes.OnServerEvent("WarTap", onTap)
 	Players.PlayerAdded:Connect(tellNow)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		leave(player)

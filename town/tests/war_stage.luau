@@ -30,11 +30,22 @@ local Players = { PlayerAdded = signal(), PlayerRemoving = signal() }
 function Players.GetPlayers()
 	return table.clone(everybody)
 end
+function Players.GetPlayerByUserId(_, id)
+	for _, player in everybody do
+		if player.UserId == id then
+			return player
+		end
+	end
+	return nil
+end
 local heartbeat, tried = signal(), signal()
 local attributes = {}
 environment.workspace = {
 	GetAttribute = function(_, name)
 		return attributes[name]
+	end,
+	SetAttribute = function(_, name, value)
+		attributes[name] = value
 	end,
 	GetAttributeChangedSignal = function()
 		return tried
@@ -148,6 +159,9 @@ function Stage.Load()
 			end,
 			SetSpeedShare = function(_, player, share)
 				bodies[player].Share = share
+			end,
+			HoldScale = function(_, player, scale)
+				bodies[player].Held = scale
 			end,
 			Teleport = function(_, player, frame)
 				bodies[player].At = frame.Position

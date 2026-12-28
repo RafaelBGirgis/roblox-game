@@ -7,6 +7,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Battlefield = require(Shared.World.Battlefield)
+local FieldConfig = require(Shared.Config.FieldConfig)
 local IslandConfig = require(Shared.Config.IslandConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
@@ -90,6 +92,11 @@ local function step(dt: number)
 	local at = root.Position
 	local center =
 		Vector3.new(math.round(at.X / LOOK.Move) * LOOK.Move, HEIGHT, math.round(at.Z / LOOK.Move) * LOOK.Move)
+	if Battlefield.IsThere(at.X, at.Z) and at.Y < 900 then
+		-- A battlefield is an island of its own, all of it there from the start
+		center = Vector3.new(FieldConfig.Middle.X, HEIGHT, FieldConfig.Middle.Z)
+		inner = FieldConfig.SeaInner
+	end
 	if center ~= shownAt or inner ~= shownInner then
 		shownAt, shownInner = center, inner
 		place(center, inner)
