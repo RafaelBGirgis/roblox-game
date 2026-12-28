@@ -79,6 +79,11 @@ do
 	local wide = Grid.Of("LeftShoulder").Columns
 	local column, row = (shoulder - 1) % wide + 1, (shoulder - 1) // wide + 1
 	check(row <= 18 or math.abs(column - 26) >= 3, `the first house outside is not behind the gate  ({column}, {row})`)
+	-- The other shoulder has a second gate, to the arm: before any way leads there, the first house waits at the one to the chest
+	state.Open.RightShoulder = true
+	local other = Grid.FindRoom(state, "RightShoulder", "House")
+	local side = (other - 1) % Grid.Of("RightShoulder").Columns + 1
+	check(side <= 12, `the first house on the other shoulder stands by the way into the chest  (column {side})`)
 	local house = { Id = 1, Kind = "House", Grid = "Chest", Plot = plot, Turn = turn, Level = 1, Progress = 1 }
 	local gap = { Kind = "Door", Grid = "Chest", Cells = { 1 }, Tool = "Dig", More = 0 }
 	check(string.find(CityGap.Words(house, gap), "1 square of rock is in the way", 1, true) ~= nil, "one square is")

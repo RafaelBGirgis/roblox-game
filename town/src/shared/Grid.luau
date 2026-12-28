@@ -2957,6 +2957,32 @@ function Grid.FindRoom(state: State, id: GridId, kind: string): (number?, number
 		walks = function(cell: number): boolean
 			return joined[cell]
 		end
+	elseif shape.Deck and not shape.Over then
+		-- No way leads here yet: from the gate one will come through, not from one that leads further out
+		local line: { number } = {}
+		local leads: { [number]: boolean } = {}
+		local cells = cellsOf(state, id)
+		for cell, spot in shape.Ways do
+			if memory.Reached[spot.Grid] and string.byte(cells, cell) == ROAD then
+				leads[cell] = true
+				table.insert(line, cell)
+			end
+		end
+		local index = 1
+		while index <= #line do
+			for _, next in beside(shape, line[index]) do
+				if not leads[next] and string.byte(cells, next) == ROAD then
+					leads[next] = true
+					table.insert(line, next)
+				end
+			end
+			index += 1
+		end
+		if #line > 0 then
+			walks = function(cell: number): boolean
+				return leads[cell] == true
+			end
+		end
 	end
 	if shape.Cavern then
 		return roomInCavern(state, shape, kind, walks)
