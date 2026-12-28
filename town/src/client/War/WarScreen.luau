@@ -157,7 +157,9 @@ function WarScreen.new(root: Frame, actions: Actions)
 	local view = {}
 	local layout: WarLayout.War? = nil
 	local hints = false
+	local has = true -- supplies or a golem
 	local leads, calls = true, true -- has squads; can call some
+	local onBoard = false -- the war map is open: only what is about it
 	local onField = false -- a battlefield has other orders, and no map
 	local hud = Kit.Box({ Name = "War", Size = UDim2.fromScale(1, 1), Visible = false, Parent = root })
 
@@ -316,11 +318,14 @@ function WarScreen.new(root: Frame, actions: Actions)
 	local bar = WarScreen.Bar(hud, actions.All, actions.Squad)
 	-- Who has no squads, and can't call any, needs no keys for them
 	local function showOrders()
-		local any = leads or calls
+		local any = (leads or calls) and not onBoard
+		supplies.Visible = has and not onBoard
 		local now = if onField then FIELD else WORLD
 		for name, one in orders do
 			local slot = table.find(now, name)
-			one.Key.Root.Visible = slot ~= nil and (name == "Map" or (if name == "Call" then calls else any))
+			one.Key.Root.Visible = slot ~= nil
+				and not onBoard
+				and (name == "Map" or (if name == "Call" then calls else any))
 			if slot and layout then
 				place(one.Key.Root, layout.Orders[slot])
 			end
@@ -348,13 +353,13 @@ function WarScreen.new(root: Frame, actions: Actions)
 		end
 		local free = 1
 		for index, name in { "Stomp", "Throw" } do
-			moves[name].Root.Visible = not hidden
+			moves[name].Root.Visible = not hidden and not onBoard
 			moves[name].Apply(
 				now.Moves[index],
 				now.Round,
 				if hints then (if name == "Stomp" then "Q" else "E") else nil
 			)
-			if not hidden then
+			if not hidden and not onBoard then
 				free = index + 1
 			end
 		end
@@ -446,6 +451,14 @@ function WarScreen.new(root: Frame, actions: Actions)
 		showOrders()
 	end
 
+	function view.SetBoard(on: boolean)
+		if on ~= onBoard then
+			onBoard = on
+			showOrders()
+			placeMoves()
+		end
+	end
+
 	function view.SetField(on: boolean)
 		onField = on
 		showOrders()
@@ -469,7 +482,7 @@ function WarScreen.new(root: Frame, actions: Actions)
 		local low = if have then 28 else 0
 		golem.Position, golemBar.Root.Position = UDim2.fromOffset(8, 4 + low), UDim2.fromOffset(36, 9 + low)
 		golem.Visible, golemBar.Root.Visible = health ~= nil, health ~= nil
-		supplies.Visible = have ~= nil or health ~= nil
+		has = have ~= nil or health ~= nil
 		supplies.Size = UDim2.fromOffset(supplies.Size.X.Offset, (if health then 32 else 4) + low)
 		calls = have ~= nil
 		showOrders()

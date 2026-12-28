@@ -516,6 +516,41 @@ do
 		hud(where, Fake.Input == "Touch")
 	end)
 	cameraAt(0, 0)
+
+	-- A mode with a war map: it fills the screen between two fights
+	listeners.ModeState({ Id = "Kingdoms", In = true, Names = { "Me" }, Open = true, Fight = 1 })
+	check(modeKit.Field == nil, "still on the field")
+	listeners.WarState({ Clock = 0, Sides = {}, Squads = {}, Bodies = {}, Places = {} }, 15, {})
+	listeners.WarBoard({
+		Mine = { X = -300, Z = 100, Icon = "Golem", Color = "Blue", Name = "Me", Men = 8, ToX = 0, ToZ = -400 },
+		Harrowmead = { X = 0, Z = -400, Icon = "Castle", Color = "Red", Name = "Harrowmead", Realm = true, Share = 0 },
+	})
+	modeKit.Keys(four, function() end)
+	HUD = { "Goal", "Leave", "Message" }
+	page("board", function(where)
+		hud(where, Fake.Input == "Touch", true)
+		local seen = false
+		for _, item in Fake.shown(W, H) do
+			local name = item.Thing.Name
+			seen = seen or name == "Land"
+			check(name ~= "Charge" and name ~= "Follow" and name ~= "Stomp" and name ~= "Supplies", `{where}: {name}`)
+		end
+		check(seen, `{where}: no map`)
+	end)
+	local MapLayout = load(node("src/client/Ui/MapLayout"))
+	local land
+	for _, item in Fake.shown(W, H) do
+		land = if item.Thing.Name == "Land" and item.Thing.ClipsDescendants then item else land
+	end
+	land.Thing.AbsoluteSize = Vector2.new(land.W, land.H)
+	land.Thing.AbsolutePosition = Vector2.new(land.X, land.Y)
+	local fx, fy = MapLayout.At(0, -400)
+	land.Thing.Activated:Fire({ Position = Vector3.new(land.X + fx * land.W, land.Y + fy * land.H, 0) })
+	check(last()[1] == "WarTap" and last()[2] == "Harrowmead", "a tap on a kingdom")
+	count = #calls
+	click(0, 60)
+	check(#calls == count, "a tap through the war map")
+	modeKit.Keys({}, function() end)
 end
 
 -- It ends

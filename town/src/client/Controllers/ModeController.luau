@@ -23,7 +23,8 @@ local Feel = require(Client:WaitForChild("Ui").Feel)
 local Screen = require(Client.Ui.Screen)
 local Settings = require(Client.Ui.Settings)
 local Theme = require(Client.Ui.Theme)
-local WarCover = require(Client:WaitForChild("War").WarCover)
+local WarBoard = require(Client:WaitForChild("War").WarBoard)
+local WarCover = require(Client.War.WarCover)
 local WarField = require(Client:WaitForChild("War").WarField)
 local WarMap = require(Client.War.WarMap)
 local WarScreen = require(Client.War.WarScreen)
@@ -91,6 +92,7 @@ local screen: any = nil
 local map: any = nil
 local sheets: any = nil
 local cover: any = nil
+local board: any = nil
 local rootOfMode: Frame
 local mount: Screen.Mount
 local run: Run? = nil
@@ -98,6 +100,7 @@ local now: any = { In = false, Names = {}, Open = false } -- ModeService.Now
 local chosen: { [number]: boolean } = {}
 local known: { [number]: boolean } = {} -- squads we have seen
 local mapOpen = false
+local boardOpen = false -- the war map of a mode that has one
 local slowIn = 0
 
 local function play(name: string)
@@ -444,7 +447,7 @@ local function screenTarget(at: Vector2): Target?
 end
 
 local function tapWorld(at: Vector2)
-	if run and not mapOpen and sheets.Open() == nil and not run.Camera then
+	if run and not mapOpen and not boardOpen and sheets.Open() == nil and not run.Camera then
 		local target = screenTarget(at)
 		if target then
 			command(target)
@@ -625,11 +628,20 @@ local function showCalls()
 end
 
 local function setMap(open: boolean)
-	mapOpen = open and run ~= nil and run.Battle == nil
+	mapOpen = open and run ~= nil and run.Battle == nil and not boardOpen
 	map.SetOpen(mapOpen)
 	if mapOpen then
 		sheets.Close()
 		slowIn = 0
+	end
+end
+
+local function setBoard(open: boolean)
+	boardOpen = open
+	board.SetOpen(open)
+	screen.SetBoard(open)
+	if open then
+		setMap(false)
 	end
 end
 
@@ -808,6 +820,7 @@ local function stop()
 	rootOfMode:ClearAllChildren()
 	screen.SetKeys({}, function() end)
 	screen.SetOpen(false)
+	setBoard(false)
 	setMap(false)
 	sheets.Close()
 	table.clear(chosen)
@@ -842,6 +855,7 @@ local function raise(current: Run, spec: Battlefield.Spec?, fight: number)
 	table.clear(chosen)
 	table.clear(known)
 	screen.SetField(battle ~= nil)
+	setBoard(false)
 	controllers.CameraController.SetFight(if battle then FieldConfig.Camera else nil)
 	setMap(false)
 end
@@ -1148,6 +1162,13 @@ function ModeController:Init(loaded: { [string]: any })
 	controllers = loaded
 	mount = Screen.Mount("TownWar", 8, function(width: number, height: number, input: Screen.Input)
 		screen.Apply(width, height, input == "Touch", input == "Keys")
+		board.Apply(width, height, input == "Touch")
+	end)
+	board = WarBoard.new(mount.Root, function(id: string?, x: number, z: number)
+		if run and boardOpen then
+			Remotes.FireServer("WarTap", id, x, z)
+			play("Pick")
+		end
 	end)
 	screen = WarScreen.new(mount.Root, {
 		All = chooseAll,
@@ -1210,6 +1231,14 @@ function ModeController:Start()
 		end
 	end)
 	Remotes.OnClientEvent("WarEvents", onEvents)
+	Remotes.OnClientEvent("WarBoard", function(tokens: any)
+		if run and run.Battle == nil then
+			board.Set(tokens)
+			if not boardOpen then
+				setBoard(true)
+			end
+		end
+	end)
 	Remotes.OnClientEvent("WarSay", function(text: string, tone: string)
 		if run then
 			ModeController.Message(text, tone)
