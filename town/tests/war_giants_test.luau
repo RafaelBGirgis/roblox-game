@@ -13,15 +13,8 @@ return function(h)
 	local RegionConfig = h.load("Config/RegionConfig")
 	local WarConfig = h.load("Config/WarConfig")
 	local WarSim = h.load("Sim/WarSim")
-	-- As World/Battlefield makes one
-	local FIELD = {
-		X = 9000,
-		Z = 0,
-		HeightAt = function()
-			return 0
-		end,
-		Castle = { X = 9330, Z = 0, Radius = 60, GateX = 9262, GateZ = 0 },
-	}
+	local FIELD = h.load("World/Battlefield")
+		.New({ Land = "RedSteps", Flat = GiantsConfig.Field.Flat, Castle = "Rustgate" })
 	local DT = WarConfig.StepSeconds
 	local MOVES = WarConfig.Golem.Moves
 
@@ -38,7 +31,7 @@ return function(h)
 		local war = WarSim.New(function()
 			seed = (seed * 48271) % 2147483647
 			return seed / 2147483647
-		end)
+		end, nil, FIELD)
 		local fight = GiantsSim.New(war, id, players, FIELD)
 		local bots, spots = {}, {}
 		for index = 1, players do
@@ -290,7 +283,7 @@ return function(h)
 			local x, z = GiantsField.StartOf(FIELD, spots)
 			check(far(x, z, wakeX, wakeZ) >= GiantsConfig.Start.Away - 0.01, `{index} is too near`)
 			check(far(x, z, FIELD.X, FIELD.Z) < GiantsConfig.Field.Flat, `{index} stands in the hills`)
-			check(far(x, z, FIELD.Castle.X, FIELD.Castle.Z) > FIELD.Castle.Radius + 60, `{index} stands in the castle`)
+			check(far(x, z, FIELD.Castle.X, FIELD.Castle.Z) > FIELD.Castle.Radius + 30, `{index} stands in the castle`)
 			for _, other in spots do
 				check(far(x, z, other[1], other[2]) >= GiantsConfig.Start.Apart - 0.01, "two stand in each other")
 			end

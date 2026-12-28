@@ -162,7 +162,6 @@ end
 function Giants.Start(kit: any)
 	take(kit, kit.Info)
 	SoundController.Play("DeepWakes")
-	CameraController.SetFight(SHOW.View)
 end
 
 function Giants.Update(kit: any)
@@ -221,7 +220,6 @@ end
 function Giants.Stop(_kit: any)
 	local state = show
 	show = nil
-	CameraController.SetFight(nil)
 	if state then
 		state.Blows.Destroy()
 		state.Ruins.Destroy()

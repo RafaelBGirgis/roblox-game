@@ -36,7 +36,7 @@ local Giants: { [string]: Giant } = {
 		Name = "The Ember",
 		Region = "RedSteps",
 		Kind = "Ember",
-		Scale = 26,
+		Scale = 17,
 		Story = "The fire in his chest burns too hot tonight. He walks, and does not know it.",
 		Realm = "Rustgate",
 		Power = {
@@ -46,8 +46,8 @@ local Giants: { [string]: Giant } = {
 			Look = "Fire",
 			Move = "Roar",
 			Spots = 6,
-			Radius = 24,
-			Reach = 190,
+			Radius = 19,
+			Reach = 137,
 			Later = 0.35,
 			Golems = 130,
 			Squads = 25,
@@ -59,7 +59,7 @@ local Giants: { [string]: Giant } = {
 		Name = "The Weeping One",
 		Region = "Fen",
 		Kind = "Clay",
-		Scale = 25,
+		Scale = 17,
 		Story = "He weeps in his dream, and his tears run after whoever wakes him.",
 		Realm = "Sallowmere",
 		Power = {
@@ -69,8 +69,8 @@ local Giants: { [string]: Giant } = {
 			Look = "Water",
 			Move = "Slam",
 			Spots = 6,
-			Radius = 26,
-			Reach = 230,
+			Radius = 21,
+			Reach = 166,
 			Later = 0.28,
 			Golems = 150,
 			Squads = 27,
@@ -82,7 +82,7 @@ local Giants: { [string]: Giant } = {
 		Name = "The Snowed-in One",
 		Region = "Frostcrown",
 		Kind = "Slate",
-		Scale = 28,
+		Scale = 19,
 		Story = "The snow slid off his back, and the cold wind got him to his feet.",
 		Realm = "Hoarhold",
 		Power = {
@@ -92,8 +92,8 @@ local Giants: { [string]: Giant } = {
 			Look = "Snow",
 			Move = "Shake",
 			Spots = 9,
-			Radius = 34,
-			Reach = 112,
+			Radius = 27,
+			Reach = 81,
 			Later = 0.06,
 			Golems = 140,
 			Squads = 26,
@@ -105,7 +105,7 @@ local Giants: { [string]: Giant } = {
 		Name = "The Breathing One",
 		Region = "Downs",
 		Kind = "Fieldstone",
-		Scale = 27,
+		Scale = 18,
 		Story = "He took one deep breath and stood up. His eyes are still shut.",
 		Realm = "Larkmoor",
 		Power = {
@@ -115,8 +115,8 @@ local Giants: { [string]: Giant } = {
 			Look = "Wind",
 			Move = "Roar",
 			Spots = 6,
-			Radius = 30,
-			Reach = 210,
+			Radius = 24,
+			Reach = 151,
 			Later = 0.22,
 			Golems = 135,
 			Squads = 28,
@@ -128,7 +128,7 @@ local Giants: { [string]: Giant } = {
 		Name = "The Rooted One",
 		Region = "Elderwood",
 		Kind = "Fieldstone",
-		Scale = 27,
+		Scale = 18,
 		Story = "The forest let go of him, but its roots still do what he dreams.",
 		Realm = "Thornhallow",
 		Power = {
@@ -138,8 +138,8 @@ local Giants: { [string]: Giant } = {
 			Look = "Root",
 			Move = "Stomp",
 			Spots = 7,
-			Radius = 22,
-			Reach = 240,
+			Radius = 18,
+			Reach = 173,
 			Later = 0.2,
 			Golems = 145,
 			Squads = 26,
@@ -151,7 +151,7 @@ local Giants: { [string]: Giant } = {
 		Name = "The Wader",
 		Region = "Shallows",
 		Kind = "Clay",
-		Scale = 28,
+		Scale = 19,
 		Story = "He walked into the sea once and stopped. Tonight he walks out of it again.",
 		Realm = "Saltmere",
 		Power = {
@@ -161,8 +161,8 @@ local Giants: { [string]: Giant } = {
 			Look = "Water",
 			Move = "Stomp",
 			Spots = 9,
-			Radius = 34,
-			Reach = 112,
+			Radius = 27,
+			Reach = 81,
 			Later = 0.06,
 			Golems = 140,
 			Squads = 26,
@@ -174,9 +174,9 @@ local Giants: { [string]: Giant } = {
 		Name = "The Eldest",
 		Region = "Rest",
 		Kind = "Fieldstone",
-		Scale = 30,
+		Scale = 20,
 		Story = "The first who lay down is the last one should wake. He is up, and the valley shakes.",
-		Realm = "Thornhallow",
+		Realm = "Harrowmead",
 		Power = {
 			Name = "The stones",
 			Text = "Stones fall where the ground is dark. Step out of the rings!",
@@ -184,8 +184,8 @@ local Giants: { [string]: Giant } = {
 			Look = "Rock",
 			Move = "Slam",
 			Spots = 7,
-			Radius = 25,
-			Reach = 190,
+			Radius = 20,
+			Reach = 137,
 			Later = 0.3,
 			Golems = 140,
 			Squads = 26,
@@ -243,7 +243,8 @@ return table.freeze({
 
 	Coins = table.freeze({ Won = 300, PerWall = 300, Lost = 120 }), -- PerWall: when the castle still stands
 
-	Squads = table.freeze({ "Spears", "Archers", "Climbers" }), -- of each player, at the start
+	Squads = table.freeze({ "Spears", "Archers", "Climbers" }), -- of each player, that march out at the start
+	Troops = table.freeze({ Spears = 3, Archers = 4, Climbers = 3 }) :: { [string]: number }, -- all who wait in a golem
 	Colors = table.freeze({
 		Fire = Color3.fromRGB(255, 122, 44),
 		Water = Color3.fromRGB(86, 178, 214),
@@ -255,12 +256,12 @@ return table.freeze({
 	}),
 
 	-- The battlefield, in studs from its middle: he wakes in the west, and the castle stands in the east
-	Field = table.freeze({ Flat = 420, WakeX = -330, WakeZ = 0 }),
+	Field = table.freeze({ Flat = 340, WakeX = -270, WakeZ = 0 }),
 	-- Where the players stand then: between him and the castle, this far from him and beside each other
 	Start = table.freeze({
-		Away = 175,
-		Apart = 130, -- a fully grown golem is 128 wide
-		Step = 20, -- between two places that are tried
+		Away = 125,
+		Apart = 62, -- a golem is 60 wide on a battlefield
+		Step = 15, -- between two places that are tried
 		Edge = 40, -- from the end of the level ground, at least
 	}),
 
@@ -268,7 +269,6 @@ return table.freeze({
 	Show = table.freeze({
 		Parts = table.freeze({ High = 90, Medium = 60, Low = 30 }), -- that fly about, at most
 		Ring = table.freeze({ Thick = 5, Edge = 0.72, Fill = 0.5 }), -- a warning; how clear the disc is, and the one that grows in it
-		View = 19, -- body units of the player's own golem: from how far away it is seen in this fight
 		Ghost = table.freeze({ Clear = 0.72, Units = 1.7 }), -- he fades while he stands before the player's golem: how clear, and how wide he is
 		Follow = 7, -- how fast he turns to where the server says
 		Lids = table.freeze({ Walk = 0.42, Kneel = 0.75 }), -- he walks in his sleep

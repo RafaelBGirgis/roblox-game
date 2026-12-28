@@ -85,7 +85,7 @@ function Giants.Start(run: Run)
 		Meshes.Want(`{set}Light`)
 		Meshes.Want(set)
 	end
-	local fight = GiantsSim.New(run.War, id, 1, (run :: any).Field)
+	local fight = GiantsSim.New(run.War, id, 1, run.Field :: any)
 	local state: State = { Fight = fight, Zero = -math.huge, Act = nil, Phase = "" }
 	states[run] = state
 	publish(run, state)
@@ -93,7 +93,7 @@ end
 
 function Giants.Join(run: Run, player: Player)
 	local fight = states[run].Fight
-	run.AddPlayer(player, GiantsConfig.Players, GiantsConfig.Squads)
+	run.AddPlayer(player, GiantsConfig.Players, GiantsConfig.Squads, { Troops = GiantsConfig.Troops })
 	-- Before him, in the way to the castle, and beside the others
 	local others: { { number } } = {}
 	local own: WarSim.Body? = nil
@@ -112,14 +112,7 @@ function Giants.Join(run: Run, player: Player)
 	local ground = Vector3.new(x, field.HeightAt(x, z), z)
 	run.Services.BodyService:Teleport(player, CFrame.lookAt(ground, Vector3.new(him.X, ground.Y, him.Z)))
 	if own then
-		local dx, dz = x - own.X, z - own.Z
 		WarSim.MoveBody(run.War, own.Id, x, z)
-		for _, squad in run.War.Squads do
-			if squad.Side == own.Side then
-				squad.X += dx
-				squad.Z += dz
-			end
-		end
 	end
 	GiantsSim.SetPlayers(fight, countPlayers(run))
 	run.Say(`{fight.Giant.Name}. {fight.Giant.Story}`, "Info", player)

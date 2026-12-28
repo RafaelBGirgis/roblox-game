@@ -216,15 +216,8 @@ local Client = Loader.Require("src/client/Modes/Giants/init.luau")
 
 local RealmConfig = Loader.Require("src/shared/Config/RealmConfig.luau")
 local RegionConfig = Loader.Require("src/shared/Config/RegionConfig.luau")
--- As World/Battlefield makes one
-local FIELD = {
-	X = 9000,
-	Z = 0,
-	HeightAt = function()
-		return 0
-	end,
-	Castle = { X = 9330, Z = 0, Radius = 60, GateX = 9262, GateZ = 0 },
-}
+local Battlefield = Loader.Require("src/shared/World/Battlefield.luau")
+local FIELD = nil
 
 local function play(id, fights)
 	attributes.TryGiant = id
@@ -277,6 +270,7 @@ local function play(id, fights)
 
 	local spec = Server.Field(run, player)
 	check(RealmConfig.Realms[spec.Castle] and RegionConfig.Regions[spec.Land], `{id}: his land and the castle`)
+	FIELD = Battlefield.New(spec)
 	run.Field = FIELD
 	Server.Start(run)
 	Server.Join(run, player)
