@@ -48,8 +48,10 @@ return function(h)
 				Radius = WarConfig.Golem.Radius,
 				Health = WarConfig.Golem.Health,
 			})
-			for _, kind in GiantsConfig.Squads do
-				WarSim.AddSquad(war, side, kind, x + 20, z)
+			for kind, many in GiantsConfig.Troops do
+				for _ = 1, many do
+					WarSim.AddSquad(war, side, kind, x + 20, z)
+				end
 			end
 			table.insert(
 				bots,
@@ -186,7 +188,7 @@ return function(h)
 				all += fight.War.Clock
 				falls += count(notes, "Falls")
 			end
-			print(`  {id}: {won} of 6 won, {all / 6 // 1} s, {falls / 6} castles fell`)
+			print(`  {id}: {won} of 6 won, {all / 6 // 1} s, {falls / 6} castles`)
 			check(won >= 4, `{id}: only {won} of 6 won`)
 			check(all / 6 > 110 and all / 6 < 360, `{id}: {all / 6} s`)
 		end

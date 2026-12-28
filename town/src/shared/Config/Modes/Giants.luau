@@ -204,7 +204,7 @@ return table.freeze({
 	Giant = 2, -- and his
 
 	-- How much it takes until he is tired out. For each further player so much of it more
-	Health = 7000,
+	Health = 10500,
 	PerPlayer = 0.75,
 	Radius = 1.25, -- Units: as near as this to his middle, he is hit
 	Speed = 0.6, -- Units a second
