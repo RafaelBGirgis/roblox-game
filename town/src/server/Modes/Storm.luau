@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Battle = require(Shared.Sim.War.Battle)
 local Config = require(Shared.Config.Modes.Storm)
+local WarConfig = require(Shared.Config.WarConfig)
 local WarSim = require(Shared.Sim.WarSim)
 
 local LordGolem = require(script.Parent.Parent.War.LordGolem)
@@ -30,7 +31,17 @@ function Mode.Start(run: any)
 end
 
 function Mode.Join(run: any, player: Player)
-	run.AddPlayer(player, OURS, nil, { Troops = Config.Troops })
+	-- Everybody marches out by themselves, as many as there is room for
+	local first: { string } = {}
+	for kind, many in Config.Troops do
+		for _ = 1, many do
+			table.insert(first, kind)
+		end
+	end
+	while #first > WarConfig.Most.SideSquads do
+		table.remove(first)
+	end
+	run.AddPlayer(player, OURS, first, { Troops = Config.Troops })
 	joined += 1
 	local now = lord
 	if now and joined > 1 then

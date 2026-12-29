@@ -272,6 +272,8 @@ Both are a campaign on the war map; every fight is on a battlefield. Nothing of 
 - `run.Rise = false` in `Start`: a golem that falls has fallen, and golems don't heal. `Battle.Winner(war)`: a team is beaten when it has neither a golem on its
   feet nor soldiers on the field. `Battle.ShutGate(war, side)`; arrows over the wall do half harm (`Line.Wall`) while the gate stands.
 - `run.Finish` on a battlefield: everybody still sees the field for `FieldConfig.Aftermath` seconds (`run.Info.Over` is the title meanwhile, and `Step` goes on).
+- Soldiers decide a battle, not two golems that trade blows (`WarConfig.Line`): on a field they hurt a golem more (`ToGolem`), golems hurt each other (`Duel`)
+  and soldiers (`Blow`) less. Defenders stand loosely until the gate is broken, and come out at a golem that stands outside and throws.
 - On a field the camera looks down more steeply (`FieldConfig.Slope`), and walls and trees before the golem fade (`ClearView`).
 - `WarRecruit "All"` lets everybody out, one squad after the other. A computer's golem: `LordGolem.New(run, team, nil, numbers)` with `Captain` and `Troops` or `Men`.
 - The war map (`client/War/WarBoard`; played in Studio by the caravan war) opens when `run.Board` is sent and closes when a battle begins.

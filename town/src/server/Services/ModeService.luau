@@ -748,7 +748,8 @@ local function strikeBlows(run: Run)
 			x, z = body.X, body.Z
 		end
 		local before = #war.Events
-		WarSim.Strike(war, blow.Side, x, z, move.Radius, move.Squads, "Squads")
+		local share = if run.Field then WarConfig.Line.Blow else 1
+		WarSim.Strike(war, blow.Side, x, z, move.Radius, move.Squads * share, "Squads")
 		WarSim.Strike(war, blow.Side, x, z, move.Radius, move.Bodies, "Bodies")
 		for at = #war.Events, before + 1, -1 do
 			if war.Events[at].Kind == "Struck" then

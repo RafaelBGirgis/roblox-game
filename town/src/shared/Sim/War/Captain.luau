@@ -194,7 +194,15 @@ local function plan(war: WarSim.War, captain: Captain, body: WarSim.Body, ready:
 				end
 				if target then
 					tell({ id }, { Do = "Attack", Squad = target })
-				elseif foe and field.InYard(foe.X, foe.Z) then
+				elseif
+					foe
+					and (
+						field.InYard(foe.X, foe.Z)
+						or body.Down
+						or war.Clock - squad.HurtAt < captain.Numbers.ThinkEvery * 3
+					)
+				then
+					-- Also out of the gate, at a golem that stands there and throws, or when there is nobody left to guard
 					tell({ id }, { Do = "Attack", Body = foe.Id })
 				else
 					tell({ id }, { Do = "Defend", X = inX + 14, Z = inZ, Face = math.pi / 2 })
@@ -247,7 +255,12 @@ local function plan(war: WarSim.War, captain: Captain, body: WarSim.Body, ready:
 		end
 	end
 
-	if numbers.Forms then
+	if captain.Mood == "Hold" then
+		-- Behind a shut gate only rocks and arrows reach them: apart from each other they lose fewer
+		for _, id in all do
+			war.Squads[id].Form = if shut then "Loose" else "Line"
+		end
+	elseif numbers.Forms then
 		for _, id in all do
 			local squad = war.Squads[id]
 			local form: WarSim.Form = "Line"

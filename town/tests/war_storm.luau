@@ -108,8 +108,8 @@ end
 
 -- Whoever does nothing is beaten, or the time runs out
 local run = go()
-pass(8)
-check(#mine(run) == 3, `{#mine(run)} squads came out by themselves`)
+pass(20)
+check(#mine(run) == 10, `{#mine(run)} squads came out by themselves`)
 handlers.WarForm(anna, mine(run), "Wall")
 handlers.WarForm(anna, mine(run), "Nonsense")
 for _, id in mine(run) do
@@ -123,7 +123,9 @@ check(bodies[anna].At.X == home.X and bodies[anna].Held == nil and built == 0, "
 print(`doing nothing: {result.Text}`)
 
 local moved = 0 -- studs of the warlord in a battle
--- Somebody plays: `walks` goes from side to side before the warlord, so that his rocks miss; without it they stand still there
+-- Somebody plays: `walks` goes from side to side before the warlord, so that his rocks miss. Without it they play for the first time:
+-- stand still there, throw every ten seconds, and not well
+local left = 0 -- soldiers after a battle that was won
 local function play(tries, walks)
 	local wins, long = 0, 0
 	for try = 1, tries do
@@ -169,9 +171,22 @@ local function play(tries, walks)
 					Vector3.new(at.X + math.clamp(x - at.X, -25, 25), at.Y, at.Z + math.clamp(z - at.Z, -25, 25))
 			end
 			local target = if gate.Down then lord else gate
+			if target == nil or target.Down then
+				for _, squad in run.War.Squads do
+					target = if squad.Side < 0 then squad else target
+				end
+			end
 			if target and not target.Down and not me.Down then
-				handlers.WarMove(anna, "Throw", target.X, target.Z)
-				handlers.WarMove(anna, "Stomp", me.X, me.Z)
+				local miss = if walks then 0 else 24
+				if walks or seconds % 10 == 0 then
+					handlers.WarMove(
+						anna,
+						"Throw",
+						target.X + (math.random() * 2 - 1) * miss,
+						target.Z + (math.random() * 2 - 1) * miss
+					)
+					handlers.WarMove(anna, "Stomp", me.X, me.Z)
+				end
 			end
 			if gate.Down and open == 0 then
 				open = seconds
@@ -180,6 +195,7 @@ local function play(tries, walks)
 			end
 		end
 		local how = last("WarResult", anna)[1]
+		left += if how.Won then run.Info.Ours / tries else 0
 		print(`{try}: {if how.Won then "won" else "lost"} after {seconds} s, gate open after {open} s. {how.Text}`)
 		check(ended >= 4 and ended <= 6, `{ended} s to see the end`)
 		wins += if how.Won then 1 else 0
@@ -192,9 +208,11 @@ print("Who keeps moving:")
 local wins, long = play(12, true)
 check(wins >= 7, `only {wins} of 12 won`)
 check(long > 90 and long < 420, `a battle of {long} s`)
-print("Who stands still:")
+print(`soldiers left: {math.floor(left)}`)
+left = 0
+print("Who plays for the first time:")
 local still = play(12, false)
-print(`{wins} and {still} of 12, he walks {math.floor(moved)} studs`)
+print(`{wins} and {still} of 12, soldiers left: {math.floor(left)}, he walks {math.floor(moved)} studs`)
 check(moved > 60, `the warlord stands about: {moved} studs a battle`)
 check((coins[anna] or 0) > 0 and #warned == 0, `warnings: {table.concat(warned, ", ")}`)
 print("war_storm: ok")
