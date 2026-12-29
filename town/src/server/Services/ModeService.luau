@@ -251,6 +251,9 @@ function numbersOf(id: string): any
 end
 
 local function nameOf(spec: Battlefield.Spec): string
+	if spec.Name then
+		return spec.Name
+	end
 	local land: any = spec.Castle or spec.Land
 	local realm = if type(land) == "string" then RealmConfig.Realms[land] else nil
 	local region = if type(land) == "string" then (RegionConfig.Regions :: any)[land] else nil
