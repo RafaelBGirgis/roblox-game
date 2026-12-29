@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CONFIG = require(Shared.Config.Modes.Siege)
 local Colossus = require(Shared.Colossus)
 local SiegeSim = require(Shared.Sim.War.SiegeSim)
+local SiegeWay = require(Shared.Sim.War.SiegeWay)
 local WAYS = require(Shared.Config.Modes.SiegeRoutes)
 
 local Client = script.Parent.Parent
@@ -28,6 +29,8 @@ type Mine = {
 	Keys: string, -- which keys are shown now
 	Sent: string?, -- the node last asked for
 	SentAt: number,
+	Push: string?, -- Up, Down, Left or Right, while the player pushes
+	Stone: string?, -- the glowing stone that up leads to
 	View: CFrame?, -- the camera, for smoothness
 	Back: Vector3?, -- from the colossus to the sieger, level
 	Swing: number, -- how far the camera went round to keep the rock out of the way, in degrees
@@ -41,8 +44,8 @@ type Mine = {
 }
 
 local SWINGS = { 0, 25, -25, 50, -50, 80, -80, 115, -115, 150, -150, 180 }
-local ORDERS = { "Auto", "Climb", "Draw" }
-local ORDER_TEXT = { Auto = "Crew: free", Climb = "Crew: climb", Draw = "Crew: draw" }
+local ORDERS = { "Auto", "Climb" }
+local ORDER_TEXT = { Auto = "Crew: draws", Climb = "Crew: climbs", Draw = "Crew: draws" }
 
 local me = (Players.LocalPlayer :: Player).UserId
 local runs: { [any]: Mine } = {}
@@ -77,52 +80,83 @@ end
 
 -- Climbing ----------------------------------------------------------------------------------------------------------
 
--- The place that lies the way the player pushes
-local function wayTo(mine: Mine, one: SiegeSim.Shown, pushed: Vector2): (string?, number?)
+-- To the side, where the ways part: the place that lies there on the screen
+local function sideways(mine: Mine, spot: SiegeSim.Spot, right: number): (string?, number?)
 	local frames, camera = mine.Field.Frames, workspace.CurrentCamera
-	if frames == nil or camera == nil or one.Way == nil or one.Share == nil then
+	local node = SiegeSim.NodeAt(spot)
+	if frames == nil or camera == nil or node == nil then
 		return nil, nil
 	end
 	local best, least, bestWay = nil :: string?, 0.35, nil :: number?
-	local spot: SiegeSim.Spot = { Way = one.Way, Share = one.Share }
-	local function try(way: number, to: string)
-		local ends = WAYS[way].To == to
-		local from = if way == spot.Way then spot.Share elseif ends then 0 else 1
-		local here = Surface.At(frames :: any, way, from, CONFIG.Scale)
-		local there = Surface.At(
-			frames :: any,
-			way,
-			if ends then math.min(1, from + 0.45) else math.max(0, from - 0.45),
-			CONFIG.Scale
-		)
+	for _, next in SiegeSim.Around[node] do
+		local ends = WAYS[next.Way].To == next.To
+		local here = Surface.At(frames :: any, next.Way, if ends then 0 else 1, CONFIG.Scale)
+		local there = Surface.At(frames :: any, next.Way, if ends then 0.45 else 0.55, CONFIG.Scale)
 		local line = there - here
 		local flat = Vector2.new(line:Dot(camera.CFrame.RightVector), line:Dot(camera.CFrame.UpVector))
-		if flat.Magnitude < 0.5 then
-			return
+		if flat.Magnitude > 0.5 and flat.Unit.X * right > least then
+			best, least, bestWay = next.To, flat.Unit.X * right, next.Way
 		end
-		local fits = flat.Unit:Dot(pushed.Unit)
-		if fits > least then
-			best, least, bestWay = to, fits, way
-		end
-	end
-	local node = SiegeSim.NodeAt(spot)
-	if node then
-		for _, next in SiegeSim.Around[node] do
-			try(next.Way, next.To)
-		end
-	else
-		try(spot.Way, WAYS[spot.Way].From)
-		try(spot.Way, WAYS[spot.Way].To)
 	end
 	return best, bestWay
 end
 
-local function climb(kit: Kit, mine: Mine, one: SiegeSim.Shown)
+-- Up is always on towards the nearest glowing stone and down always back, however the camera swings (Sim/War/SiegeWay). The
+-- place he goes to counts until he is there or the player pushes another way
+local function wayTo(mine: Mine, state: SiegeSim.Packed, one: SiegeSim.Shown, pushed: Vector2): (string?, number?)
+	if one.Way == nil or one.Share == nil then
+		return nil, nil
+	end
+	local spot: SiegeSim.Spot = { Way = one.Way, Share = one.Share }
+	local pressed = if math.abs(pushed.Y) >= math.abs(pushed.X) * 0.6
+		then (if pushed.Y > 0 then "Up" else "Down")
+		else (if pushed.X > 0 then "Right" else "Left")
+	local fresh = pressed ~= mine.Push
+	mine.Push = pressed
+	local siege: any = { Giant = state.Giant }
+	if pressed == "Up" then
+		local goal = mine.Stone
+		if goal == nil or not SiegeSim.Open(siege, goal) then
+			goal = SiegeWay.Goal(siege, spot)
+		end
+		if fresh and goal and SiegeSim.NodeAt(spot) == goal then
+			-- Pressed again beside the stone: past it, to the next one
+			goal = SiegeWay.Goal(siege, spot, goal) or goal
+		end
+		mine.Stone = goal
+		if goal then
+			return SiegeWay.Up(spot, goal)
+		end
+		return nil, nil
+	end
+	mine.Stone = nil
+	if pressed == "Down" then
+		return SiegeWay.Down(spot)
+	end
+	local way = WAYS[spot.Way]
+	if SiegeSim.NodeAt(spot) == nil then
+		-- On the way: he goes on where he went
+		if not fresh and (one.Toward == way.From or one.Toward == way.To) then
+			return one.Toward, spot.Way
+		elseif not fresh and mine.Sent and (mine.Sent == way.From or mine.Sent == way.To) then
+			return mine.Sent, spot.Way
+		end
+		return nil, nil
+	end
+	if not fresh and mine.Sent and mine.Sent == SiegeSim.NodeAt(spot) then
+		return nil, nil -- there; sideways again takes another press
+	end
+	return sideways(mine, spot, if pressed == "Right" then 1 else -1)
+end
+
+local function climb(kit: Kit, mine: Mine, state: SiegeSim.Packed, one: SiegeSim.Shown)
 	local pushed = push()
 	local now = os.clock()
 	local to, way = nil :: string?, nil :: number?
 	if pushed.Magnitude > 0.2 then
-		to, way = wayTo(mine, one, pushed)
+		to, way = wayTo(mine, state, one, pushed)
+	else
+		mine.Push = nil
 	end
 	if to == nil and one.Toward == nil then
 		mine.Sent = nil
@@ -179,12 +213,16 @@ local function goal(kit: Kit, state: SiegeSim.Packed, one: SiegeSim.Shown?)
 		elseif count >= 4 then
 			text = "Climb to the crown on its head"
 		else
-			text = "Climb to a glowing stone"
+			text = "Hold W or push up: on to a glowing stone"
 		end
 	elseif one.State == "Ground" then
+		local knelt = state.Giant.Knelt ~= nil
+		local near = SiegeSim.CanGrab({ Giant = state.Giant, Clock = state.Clock } :: any, one :: any) ~= nil
 		text = if state.Stuck
 			then "Its fist is stuck. Climb up the arm!"
 			elseif count >= 4 then "The crown is open. Get up there!"
+			elseif knelt and near then "It kneels. Press Climb!"
+			elseif knelt then "It kneels. Run up close and climb!"
 			else "Climb a leg, or shout to draw its fists"
 	else
 		text = "Get up again..."
@@ -543,7 +581,7 @@ function Siege.Step(kit: Kit, dt: number)
 	local one = shownOf(state, me)
 	setCamera(kit, mine, one)
 	if one and one.State == "Climb" and state.Over == nil then
-		climb(kit, mine, one)
+		climb(kit, mine, state, one)
 	elseif one == nil and state.Over == nil then
 		aim(kit, mine, state, dt)
 	end

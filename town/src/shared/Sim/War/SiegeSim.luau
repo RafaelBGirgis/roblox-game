@@ -243,6 +243,16 @@ function SiegeSim.Broken(siege: Siege): number
 	return count
 end
 
+-- Whether a player is among the siegers
+function SiegeSim.Led(siege: Siege): boolean
+	for _, sieger in siege.Siegers do
+		if not sieger.Bot then
+			return true
+		end
+	end
+	return false
+end
+
 -- Whether a stone can be hit now
 function SiegeSim.Open(siege: Siege, stone: string): boolean
 	return siege.Giant.Stones[stone] > 0 and SiegeSim.Broken(siege) >= CONFIG.Stones[stone].After
@@ -272,12 +282,17 @@ function SiegeSim.CanGrab(siege: Siege, sieger: Sieger): string?
 			or node.Grab == "Stuck" and stuck == node.Side
 		if open then
 			local x, z = holdAt(siege, name)
-			local away = far(x, z, sieger.X, sieger.Z)
-			if node.Grab == "Always" then
-				-- A foot is long: its toes will do as well as its heel
-				local toeX, toeZ = SiegeSim.ToWorld(siege.Giant, if node.Side == "Left" then -0.62 else 0.62, -0.7)
-				away = math.min(away, far(toeX, toeZ, sieger.X, sieger.Z))
+			local reach = if node.Grab then CONFIG.GrabAlong[node.Grab] else nil
+			if reach then
+				-- A leg is long: before it, beside it and behind it, all the same
+				local _, along = SiegeSim.ToBody(siege.Giant, sieger.X, sieger.Z)
+				x, z = SiegeSim.ToWorld(
+					siege.Giant,
+					if node.Side == "Left" then -0.62 else 0.62,
+					math.clamp(along, reach[1], reach[2])
+				)
 			end
+			local away = far(x, z, sieger.X, sieger.Z)
 			if away < least then
 				best, least = name, away
 			end
@@ -374,7 +389,10 @@ local function fall(siege: Siege, sieger: Sieger, hit: boolean)
 		sieger.Hearts -= 1
 	end
 	if sieger.Hearts <= 0 then
-		siege.Falls -= 1
+		-- With a player among them, computer players are carried away for free: nobody loses by his helpers
+		if not (sieger.Bot and SiegeSim.Led(siege)) then
+			siege.Falls -= 1
+		end
 		sieger.State = "Out"
 		sieger.Until = siege.Clock + CONFIG.OutFor
 		say(siege, { Kind = "Out", Sieger = sieger.Id, X = sieger.X, Z = sieger.Z })

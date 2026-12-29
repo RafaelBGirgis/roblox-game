@@ -4,6 +4,7 @@
 local Shared = script.Parent.Parent.Parent
 local CONFIG = require(Shared.Config.Modes.Siege)
 local SiegeSim = require(script.Parent.SiegeSim)
+local SiegeWay = require(script.Parent.SiegeWay)
 
 local BOT = CONFIG.Bot
 
@@ -47,6 +48,7 @@ SiegeCrew.NextOn = nextOn
 local function roles(siege: SiegeSim.Siege, crew: Crew)
 	local bots: { number } = {}
 	local drawn = false -- a player on the ground draws the fists himself
+	local led = SiegeSim.Led(siege)
 	for id, sieger in siege.Siegers do
 		if sieger.Bot then
 			table.insert(bots, id)
@@ -60,7 +62,9 @@ local function roles(siege: SiegeSim.Siege, crew: Crew)
 	table.sort(bots)
 	for index, id in bots do
 		local role: "Climb" | "Draw" = "Climb"
-		if siege.Order == "Draw" or (siege.Order == "Auto" and not drawn and index == 1) then
+		-- With a player among them the stones are the player's, the crown above all
+		local leaves = led and (siege.Order == "Auto" or SiegeSim.Open(siege, "Crown"))
+		if leaves or siege.Order == "Draw" or (siege.Order == "Auto" and not drawn and index == 1) then
 			role = "Draw"
 		end
 		crew[id].Role = role
@@ -70,7 +74,7 @@ end
 local function goalOf(siege: SiegeSim.Siege, crew: Crew, id: number, from: string): string?
 	local best, least = nil :: string?, math.huge
 	for stone in CONFIG.Stones do
-		if SiegeSim.Open(siege, stone) then
+		if SiegeSim.Open(siege, stone) and not (stone == "Crown" and SiegeSim.Led(siege)) then
 			local _, away = nextOn(from, stone)
 			for other, mate in crew do
 				if other ~= id and mate.Goal == stone and mate.Role == "Climb" then
@@ -120,7 +124,7 @@ local function climb(siege: SiegeSim.Siege, crew: Crew, sieger: SiegeSim.Sieger,
 	end
 	mate.Goal = goalOf(siege, crew, sieger.Id, node)
 	local ledge = CONFIG.Nodes[node].Ledge
-	if mate.Goal == node and SiegeSim.StoneAt(siege, sieger) then
+	if mate.Goal == node and mate.Role == "Climb" and SiegeSim.StoneAt(siege, sieger) then
 		if sieger.Grip > BOT.LeaveAt then
 			SiegeSim.Hammer(siege, sieger.Id)
 			return
@@ -132,7 +136,9 @@ local function climb(siege: SiegeSim.Siege, crew: Crew, sieger: SiegeSim.Sieger,
 	if ledge and sieger.Grip < BOT.RestUntil then
 		return
 	end
-	if mate.Goal and mate.Goal ~= node then
+	if mate.Role == "Draw" and SiegeSim.Led(siege) then
+		SiegeSim.Go(siege, sieger.Id, (SiegeWay.Down(spot))) -- back to the ground, to shout
+	elseif mate.Goal and mate.Goal ~= node then
 		SiegeSim.Go(siege, sieger.Id, (nextOn(node, mate.Goal)))
 	end
 end

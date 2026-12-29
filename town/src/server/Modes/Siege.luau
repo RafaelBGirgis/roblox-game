@@ -28,6 +28,7 @@ type Field = {
 	Damage: { [Player]: number },
 	EndAt: number?,
 	OrderAt: number,
+	Waits: { [number]: { Order: WarSim.Order, Body: number, X: number, Z: number } }, -- soldiers held back from its feet, by squad
 }
 
 local fields: { [any]: Field } = {}
@@ -187,6 +188,7 @@ function Siege.Start(run: any)
 		Damage = {},
 		EndAt = nil,
 		OrderAt = 0,
+		Waits = {},
 	}
 	fields[run] = field
 	for _, rope in CONFIG.Ropes do
@@ -261,6 +263,49 @@ local function orderAllies(run: any, field: Field)
 		if squad.Side == field.Allies and #free > 0 and squad.Order.Do ~= "Capture" then
 			index += 1
 			WarSim.Order(war, field.Allies :: number, { id }, { Do = "Capture", Place = free[(index - 1) % #free + 1] })
+		end
+	end
+end
+
+-- Soldiers whom nobody has sent anywhere keep with their golem, but not under the feet of the colossus: while the golem is near it
+-- or climbs, they wait out of reach behind. Where a player sends them, they go
+local function holdBack(run: any, field: Field)
+	local war: WarSim.War = run.War
+	local giant = field.Siege.Giant
+	local near = CONFIG.SquadsWait
+	for id, squad in war.Squads do
+		local order = squad.Order
+		local waits = field.Waits[id]
+		if waits and waits.Order ~= order then
+			field.Waits[id], waits = nil, nil -- the player has sent them
+		end
+		local body = war.Bodies[if waits then waits.Body else order.Body or 0]
+		if body == nil or order.Do ~= "Defend" then
+			continue
+		end
+		local dx, dz = body.X - giant.X, body.Z - giant.Z
+		local away = math.sqrt(dx * dx + dz * dz)
+		if away > near + 60 then
+			if waits then
+				field.Waits[id] = nil
+				WarSim.Order(war, squad.Side, { id }, { Do = "Defend", Body = waits.Body })
+			end
+			continue
+		end
+		-- In rows of five across the way from the colossus to their golem, and beyond
+		local turn = (if away > 1 then math.atan2(dx, dz) else giant.Turn) + (squad.Seat % 5 - 2) * 0.2
+		local out = near + math.floor(squad.Seat / 5) * 26
+		local x, z = giant.X + math.sin(turn) * out, giant.Z + math.cos(turn) * out
+		if waits and (waits.X - x) ^ 2 + (waits.Z - z) ^ 2 < 24 ^ 2 then
+			continue
+		end
+		local face = math.atan2(math.sin(turn), math.cos(turn))
+		WarSim.Order(war, squad.Side, { id }, { Do = "Defend", X = x, Z = z, Face = face })
+		field.Waits[id] = { Order = squad.Order, Body = body.Id, X = x, Z = z }
+	end
+	for id in field.Waits do
+		if war.Squads[id] == nil then
+			field.Waits[id] = nil
 		end
 	end
 end
@@ -351,6 +396,7 @@ function Siege.Step(run: any, dt: number, _: { WarSim.Event })
 		SiegeCrew.Think(on, field.Crew, step)
 	end)
 	report(run, field, events)
+	holdBack(run, field)
 	for player in run.Players do
 		local sieger = siege.Siegers[player.UserId]
 		if sieger then

@@ -17,6 +17,7 @@ local Puffs = require(Client:WaitForChild("Juice").Puffs)
 local Settings = require(Client:WaitForChild("Ui").Settings)
 local Kit = require(Client.Ui.Kit)
 local Theme = require(Client.Ui.Theme)
+local Place = require(script.Parent.Place)
 local Surface = require(script.Parent.Surface)
 
 local SCALE = CONFIG.Scale
@@ -31,6 +32,7 @@ type Sign = { Gui: BillboardGui, Grip: Kit.Bar, Hearts: TextLabel }
 type Climber = {
 	Rig: Rig.Rig?, -- of a computer player
 	Model: Model?, -- of a player
+	Held: Place.Held, -- a player's body, see Place
 	Share: number,
 	Way: number,
 	Frame: CFrame?,
@@ -215,6 +217,7 @@ function Field.new(
 			Walked = 0,
 			Pace = 0,
 			Phase = 0,
+			Held = Place.New(),
 			Fallen = 0,
 			Seen = true,
 		}
@@ -420,8 +423,11 @@ function Field.new(
 			local model = if player then player.Character else nil
 			climber.Model = model
 			local root = if model then model.PrimaryPart else nil
-			if frame and root and root.Anchored then
+			if not climbs then
+				Place.Let(climber.Held)
+			elseif frame and root and root.Anchored and Place.May(climber.Held, root.Position, os.clock()) then
 				root.CFrame = frame
+				climber.Held.Wrote = root.Position
 			end
 		end
 

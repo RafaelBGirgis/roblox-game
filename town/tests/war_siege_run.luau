@@ -205,6 +205,11 @@ end
 local CONFIG = Loader.Require("src/shared/Config/Modes/Siege.luau")
 local Colossus = Loader.Require("src/shared/Colossus.luau")
 local SiegeSim = Loader.Require("src/shared/Sim/War/SiegeSim.luau")
+local newSiege = SiegeSim.New
+SiegeSim.New = function(...)
+	SiegeSim.Last = newSiege(...)
+	return SiegeSim.Last
+end
 local ann, ben = newPlayer(1, "Ann", 900), newPlayer(2, "Ben", 950)
 local function part(player)
 	return bodies[player].Host.PrimaryPart
@@ -264,6 +269,9 @@ check(shown(ann).Toward == nil, "only to a place beside")
 handlers.ModeAsk(ann, "Go", "KneeR")
 pass(0.6)
 check(shown(ann).State ~= "Climb" or shown(ann).Share > 0, "climbs")
+for _, squad in run.War.Squads do
+	check(squad.Side ~= 1 or squad.Order.Body == nil and squad.Order.X ~= nil, "soldiers wait out of reach")
+end
 if shown(ann).State == "Climb" then
 	handlers.ModeAsk(ann, "LetGo")
 	pass(0.4)
@@ -326,6 +334,73 @@ end
 check(ModeService:Now() == nil, "a siege ends")
 check(last("WarResult", ben) ~= nil and bodies[ben].Scale == nil and not part(ben).Anchored, "with a result, and home")
 check(fields == 0, "the battlefield is gone")
+check(#warned == 0, tostring(warned[1]))
+
+-- Away while climbing: by the key, when the time is over and with a win. Home every time, free, and as before
+local Place = Loader.Require("src/client/Modes/Siege/Place.luau")
+for _, way in { "key", "time", "win" } do
+	part(ann).Position = Vector3.new(900, 30, 0)
+	handlers.ModeGo(ann, "Siege")
+	pass(1)
+	local on = SiegeSim.Last
+	local caught = false
+	for _ = 1, 20 do
+		caught = grab()
+		if caught then
+			break
+		end
+	end
+	check(caught and on ~= nil, way .. ": climbs")
+	if way == "key" then
+		handlers.ModeLeave(ann)
+	else
+		if way == "time" then
+			on.Clock = CONFIG.Seconds
+		else
+			for stone in CONFIG.Stones do
+				on.Giant.Stones[stone] = if stone == "Crown" then 5 else 0
+			end
+			on.Siegers[1].Spot, on.Siegers[1].Toward = SiegeSim.SpotOf("Crown"), nil
+			handlers.ModeAsk(ann, "Hammer", 1)
+		end
+		pass(0.4)
+		check(shown(ann).State == "Climb", way .. ": still up there")
+		pass(CONFIG.EndAfter + 8)
+	end
+	check(ModeService:Now() == nil, `{way}: over`)
+	check(math.abs(part(ann).Position.X - 900) < 0.1 and not part(ann).Anchored, way .. ": home and free")
+	check(bodies[ann].Scale == nil and bodies[ann].Share == 1, way .. ": as before")
+end
+-- The player's own machine meanwhile: the golem is moved before the message that the siege is over has come
+do
+	local held = Place.New()
+	local stone = Vector3.new(CONFIG.Home.X + 20, 90, CONFIG.Home.Z)
+	local at, now = Vector3.new(stone.X, 30, stone.Z), 0
+	local function frame(goal)
+		now += 1 / 60
+		if Place.May(held, at, now) then
+			at = goal
+			held.Wrote = at
+		end
+	end
+	for step = 1, 60 do
+		frame(stone + Vector3.new(0, step * 0.15, 0))
+		check(at.Y > 80, "drawn on the stone")
+	end
+	at = Vector3.new(stone.X + 60, 30, stone.Z) -- down to the ground
+	for _ = 1, 20 do
+		frame(stone)
+	end
+	check(at.Y == 30, "the server put it on the ground, and there it stays")
+	Place.Let(held)
+	frame(stone)
+	check(at.Y > 80, "climbs again")
+	at = Vector3.new(900, 30, 0)
+	for _ = 1, 300 do
+		frame(stone)
+	end
+	check(at.X == 900, "home, and there it stays")
+end
 check(#warned == 0, tostring(warned[1]))
 
 -- The places on the stone go along with the body, and no pose has a hole in it

@@ -3,6 +3,7 @@ return function(h)
 	local Sim = h.load("Sim/War/SiegeSim")
 	local Mind = h.load("Sim/War/SiegeMind")
 	local Crew = h.load("Sim/War/SiegeCrew")
+	local Way = h.load("Sim/War/SiegeWay")
 	local CONFIG = h.load("Config/Modes/Siege")
 	local WAYS = h.load("Config/Modes/SiegeRoutes")
 	local Colossus = h.load("Colossus")
@@ -229,6 +230,164 @@ return function(h)
 			`siege: three computer players won {won} of {won + lost}, {late} ran out of time, {math.floor(clock / 60)} s on average`
 		)
 		check(won >= 5 and won <= 57, `{won} won`)
+	end)
+
+	test("a kneeling giant can be taken from before, beside and behind", function()
+		local siege, one = alone()
+		siege.Giant.Knelt = 0
+		for _, spot in { { 0.6, -1.9 }, { 1.3, -0.5 }, { 0.6, 1.9 }, { -1.3, 0.8 }, { -0.5, -1.9 }, { 0, 0 } } do
+			one.X, one.Z = Sim.ToWorld(siege.Giant, spot[1], spot[2])
+			check(Sim.CanGrab(siege, one) ~= nil, `{spot[1]}, {spot[2]}`)
+		end
+		one.X, one.Z = Sim.ToWorld(siege.Giant, 0.6, -2.8)
+		check(Sim.CanGrab(siege, one) == nil, "too far")
+	end)
+
+	test("up leads to a glowing stone from everywhere, down to the ground", function()
+		local siege = alone()
+		local function walk(from, next)
+			local spot, high = Sim.SpotOf(from), {}
+			for _ = 1, 12 do
+				local to, way = next(spot)
+				if to == nil then
+					return Sim.NodeAt(spot), high
+				end
+				-- In the middle of the way it still says the same
+				for _, share in { 0.02, 0.5, 0.98 } do
+					local at = if WAYS[way].To == to then share else 1 - share
+					expect((next({ Way = way, Share = at })), `{from} to {to}`).toEqual(to)
+				end
+				table.insert(high, CONFIG.Nodes[to].Height)
+				spot = { Way = way, Share = if WAYS[way].To == to then 1 else 0 }
+			end
+			error("goes round and round from " .. from)
+		end
+		for node in CONFIG.Nodes do
+			for stone in CONFIG.Stones do
+				expect((walk(node, function(spot)
+					return Way.Up(spot, stone)
+				end))).toEqual(stone)
+			end
+			local last, high = walk(node, Way.Down)
+			check(CONFIG.Nodes[last].Grab ~= nil, `{node} down to {last}`)
+			for index = 2, #high do
+				check(high[index] < high[index - 1], `{node}: down is down`)
+			end
+		end
+		expect(Way.Goal(siege, Sim.SpotOf("FootR"))).toEqual("KneeR")
+		siege.Giant.Stones.KneeR = 0
+		check(CONFIG.Nodes[Way.Goal(siege, Sim.SpotOf("KneeR"))].Height > 1, "on up, not down the other leg")
+		siege.Giant.Stones.KneeL, siege.Giant.Stones.ShoulderL = 0, 0
+		expect(Way.Goal(siege, Sim.SpotOf("ShoulderL"))).toEqual("ShoulderR")
+		siege.Giant.Stones.ShoulderR = 0
+		expect(Way.Goal(siege, Sim.SpotOf("ShoulderR"))).toEqual("Crown")
+	end)
+
+	-- One player and two computer players. The player holds up, hammers, holds tight and rests, a moment late and not always
+	local function led(seed, plays, minds)
+		local siege, crew = Sim.New(dice(seed), CONFIG.FallsAlone), {}
+		local x, z = Sim.Camp(1)
+		local one = Sim.AddSieger(siege, 1, "One", false, x, z)
+		for id = 1, 2 do
+			local bx, bz = Sim.Camp(-id)
+			Sim.AddSieger(siege, -id, "Bot", true, bx, bz)
+		end
+		local seen, at, heeds, rests = nil, 0, true, false
+		while siege.Over == nil do
+			Sim.Step(siege, 0.2, function(on, dt)
+				Mind.Think(on)
+				Crew.Think(on, crew, dt)
+				if not plays then
+					return
+				end
+				local act = on.Giant.Act
+				if act ~= seen then
+					seen, at, heeds = act, on.Clock + 0.7, on.Random() < minds
+				end
+				local danger = act and not act.Landed and on.Clock >= at and heeds
+				if one.State == "Ground" then
+					if not Sim.Grab(on, 1) then
+						local gx, gz = Sim.HoldAt(on, if on.Giant.Stones.KneeR > 0 then "FootR" else "FootL")
+						local dx, dz = gx - one.X, gz - one.Z
+						local far = math.max(1, math.sqrt(dx * dx + dz * dz))
+						Sim.Place(on, 1, one.X + dx / far * 25 * dt, one.Z + dz / far * 25 * dt)
+					end
+				elseif one.State == "Climb" then
+					local shake = act and act.Move == "Shake" and heeds and on.Clock >= at
+					Sim.Hold(on, 1, shake == true)
+					if shake then
+						return
+					end
+					local node = Sim.NodeAt(one.Spot)
+					local goal = Way.Goal(on, one.Spot)
+					rests = node ~= nil and CONFIG.Nodes[node].Ledge == true and one.Grip < (if rests then 85 else 35)
+					if
+						danger
+						and act.Move == "Swat"
+						and act.Spot
+						and Sim.Between(act.Spot, one.Spot) < CONFIG.SwatReach
+					then
+						Sim.Go(on, 1, (Way.Down(one.Spot)))
+					elseif not rests and goal == node then
+						Sim.Hammer(on, 1)
+					elseif not rests and goal then
+						Sim.Go(on, 1, (Way.Up(one.Spot, goal)))
+					end
+				end
+			end)
+		end
+		return siege, one
+	end
+
+	test("with a player the helpers draw the fists, and do not win by themselves", function()
+		for seed = 1, 10 do
+			local siege = led(seed, false, 0)
+			expect(siege.Over).toEqual("Lost")
+			expect(Sim.Broken(siege)).toEqual(0)
+		end
+		-- Who minds three warnings in four, and who minds hardly any
+		local wins = {}
+		for index, minds in { 0.75, 0.5, 0.25, 0 } do
+			local won, clock = 0, 0
+			for seed = 1, 40 do
+				local siege, one = led(seed, true, minds)
+				won += if siege.Over == "Won" then 1 else 0
+				clock += siege.Clock
+				if siege.Over == "Won" then
+					check(one.Damage > 900, "the player broke the stones")
+				end
+			end
+			print(`siege: a player who minds {minds * 100}% won {won} of 40, {math.floor(clock / 40)} s on average`)
+			wins[index] = won
+		end
+		check(wins[1] >= 25, "a careful player wins")
+		check(wins[4] < wins[1], "a careless one less often")
+	end)
+
+	test("told to climb, the helpers hammer too, but leave the crown", function()
+		local siege, crew = Sim.New(dice(3)), {}
+		Sim.AddSieger(siege, 1, "One", false, Sim.Camp(1))
+		siege.Order = "Climb"
+		for id = 1, 2 do
+			Sim.AddSieger(siege, -id, "Bot", true, Sim.Camp(-id))
+		end
+		local hit = false
+		for _ = 1, 300 do
+			Sim.Step(siege, 0.2, function(on, dt)
+				Crew.Think(on, crew, dt)
+			end)
+			hit = hit or siege.Giant.Stones.KneeL + siege.Giant.Stones.KneeR < 280
+		end
+		check(hit, "they hammer")
+		for stone in CONFIG.Stones do
+			siege.Giant.Stones[stone] = if stone == "Crown" then 300 else 0
+		end
+		for _ = 1, 600 do
+			Sim.Step(siege, 0.2, function(on, dt)
+				Crew.Think(on, crew, dt)
+			end)
+		end
+		expect(siege.Giant.Stones.Crown).toEqual(300)
 	end)
 
 	test("the colossus can be played, and only when it is free", function()

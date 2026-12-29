@@ -35,13 +35,14 @@ local Siege = {
 	ShakeEvery = 7.5, -- seconds from one shake to the next, when the computer plays it: time to climb and to hammer
 	RestAsPlayer = 0.6, -- a player who is the colossus chooses faster
 	KneelSpare = 2.5, -- seconds of peace while it staggers and goes down
+	SquadsWait = 165, -- studs from it: soldiers who only follow their golem come no nearer, out of reach of its fists
 	SquadDamage = 60, -- of a slam or a stomp, on soldiers in the ring
 
 	-- Siegers
 	Siegers = 3, -- places; computer players fill what is empty
 	Hearts = 3,
-	Falls = 4, -- times that all together may be knocked out, less with fewer than two players, see FallsAlone
-	FallsAlone = 5,
+	Falls = 4, -- times that all together may be knocked out, see FallsAlone
+	FallsAlone = 4, -- helpers do not count then
 	OutFor = 6, -- seconds a knocked-out sieger is away
 	DownFor = 2.2, -- lies on the ground after a blow or a fall
 	SafeFor = 1.6, -- and cannot be hit right after getting up
@@ -51,6 +52,10 @@ local Siege = {
 	SiegerScale = 6, -- size every sieger's golem is held at
 	SiegerPace = 34, -- studs a second, of a computer player on foot
 	GrabWithin = 34, -- studs from a foot or a fist to take hold
+	GrabAlong = table.freeze({ -- units along its legs, from toe to heel, that this counts from
+		Always = table.freeze({ -0.7, 0.55 }),
+		Kneels = table.freeze({ -1.4, 1.5 }), -- from before its knees to behind its heels
+	}) :: { [string]: { number } },
 	ShoutFor = 7, -- seconds the colossus minds who shouted
 	ShoutEvery = 9,
 
