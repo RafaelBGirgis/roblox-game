@@ -106,4 +106,12 @@ function SiegeWay.Down(spot: SiegeSim.Spot): (string?, number?)
 	return best, bestWay
 end
 
+-- Whether he gets his breath back here before he goes on up. `was`: he does so already
+function SiegeWay.Rests(spot: SiegeSim.Spot, grip: number, was: boolean): boolean
+	local node = SiegeSim.NodeAt(spot)
+	return node ~= nil
+		and CONFIG.Nodes[node].Ledge == true
+		and grip < (if was then CONFIG.Breath.Until else CONFIG.Breath.Below)
+end
+
 return SiegeWay

@@ -92,6 +92,27 @@ return function(h)
 		end
 	end)
 
+	test("holding up from the hip gets to the shoulder, because it rests on the ledges", function()
+		local siege, one = alone()
+		siege.Giant.Stones.KneeR = 0
+		put(one, "HipR")
+		local resting, rested = false, 0
+		for _ = 1, 400 do
+			local goal = Way.Goal(siege, one.Spot)
+			local was = resting
+			resting = Sim.NodeAt(one.Spot) ~= goal and Way.Rests(one.Spot, one.Grip, resting)
+			rested += if resting and not was then 1 else 0
+			Sim.Go(siege, 1, if resting then nil else (Way.Up(one.Spot, goal)))
+			Sim.Step(siege, 0.1)
+			expect(one.State).toEqual("Climb")
+			if Sim.NodeAt(one.Spot) == goal then
+				break
+			end
+		end
+		expect(CONFIG.Nodes[Sim.NodeAt(one.Spot)].Stone ~= nil).toEqual(true)
+		expect(rested, "belt and neck").toEqual(2)
+	end)
+
 	test("a foot can be taken from the front and from behind, not from the camp", function()
 		local siege, one = alone()
 		one.X, one.Z = Sim.ToWorld(siege.Giant, 0.62, -1.4)
