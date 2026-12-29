@@ -70,7 +70,7 @@ end
 
 -- Whether the way from one point to another goes through a box round 0,0,0
 function AboveMath.Crosses(from: Vector3, to: Vector3, half: Vector3): boolean
-	local enter, leave = 0, 1
+	local enter: number, leave: number = 0, 1
 	local starts, ends, halves = { from.X, from.Y, from.Z }, { to.X, to.Y, to.Z }, { half.X, half.Y, half.Z }
 	for axis = 1, 3 do
 		local start, way, reach = starts[axis], ends[axis] - starts[axis], halves[axis]
@@ -80,7 +80,8 @@ function AboveMath.Crosses(from: Vector3, to: Vector3, half: Vector3): boolean
 			end
 		else
 			local one, other = (-reach - start) / way, (reach - start) / way
-			enter, leave = math.max(enter, math.min(one, other)), math.min(leave, math.max(one, other))
+			enter = math.max(enter, math.min(one, other))
+			leave = math.min(leave, math.max(one, other))
 			if enter > leave then
 				return false
 			end

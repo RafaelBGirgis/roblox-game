@@ -308,7 +308,7 @@ function WarField.new(
 			return
 		end
 		figure.Behind = on
-		local home: Instance = if side then behind.Of(side) else folder
+		local home: Instance = if side then (behind :: any).Of(side) else folder
 		figure.Part.Parent = home
 		if figure.Tool then
 			figure.Tool.Parent = home
@@ -836,10 +836,10 @@ function WarField.new(
 			end
 		end
 		local chest = LOOK.Above.Man * 1.5
-		local near = behind.Near(Vector3.new(group.X, group.Y + chest, group.Z), eyeAt, 30)
+		local near = (behind :: any).Near(Vector3.new(group.X, group.Y + chest, group.Z), eyeAt, 30)
 		for _, figure in group.Figures do
 			local at = Vector3.new(figure.X, figure.Y + chest, figure.Z)
-			setBehind(figure, if behind.Covered(at, eyeAt, near, golems) then group.Side else nil)
+			setBehind(figure, if (behind :: any).Covered(at, eyeAt, near, golems) then group.Side else nil)
 		end
 	end
 

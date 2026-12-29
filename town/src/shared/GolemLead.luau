@@ -133,7 +133,7 @@ function GolemLead.new(field: Battlefield.Field, view: WarView.View, hands: Hand
 			hands.Steer(nil)
 			return
 		end
-		local endX: number, endZ: number = toX, toZ
+		local endX, endZ = toX :: number, toZ :: number
 		if math.sqrt((endX - x) ^ 2 + (endZ - z) ^ 2) <= stop then
 			hands.Steer(nil)
 			if target == nil then
