@@ -603,7 +603,11 @@ function Siege.Step(kit: Kit, dt: number)
 	setCamera(kit, mine, one)
 	if one and one.State == "Climb" and state.Over == nil then
 		climb(kit, mine, state, one)
-	elseif one == nil and state.Over == nil then
+	else
+		-- After a fall it begins again with the nearest stone
+		mine.Stone, mine.Resting, mine.Past = nil, false, nil
+	end
+	if state.Over == nil and one == nil then
 		aim(kit, mine, state, dt)
 	end
 	if one then
