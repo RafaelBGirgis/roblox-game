@@ -63,6 +63,16 @@ local Modes: { [string]: Mode } = {
 		Open = true,
 		Most = 8,
 	},
+	Caravans = {
+		On = true,
+		Name = "Caravan war",
+		Text = "Send wagons for gold and guard them on the road. Rob the others, and be first to a thousand.",
+		Icon = "Caravan",
+		Order = 6,
+		People = 36,
+		Open = true,
+		Most = 4,
+	},
 }
 
 for _, mode in Modes do

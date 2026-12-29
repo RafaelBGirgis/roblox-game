@@ -116,6 +116,10 @@ local function plant(folder: Instance, field: Battlefield.Field)
 				return false
 			end
 		end
+		local road = field.Spec.Road
+		if road and math.abs(x - field.X) < road + room then
+			return false
+		end
 		return castle == nil or (x - castle.X) ^ 2 + (z - castle.Z) ^ 2 > (castle.Radius + room) ^ 2
 	end
 	for _ = 1, FieldConfig.Scenery.Tries do

@@ -16,6 +16,8 @@ export type Spec = {
 	Castle: string?,
 	Night: boolean?,
 	Golem: number?,
+	Name: string?, -- what it is called on the way there; the place's own name unless said
+	Road: number?, -- half as wide as the strip from north to south through the middle on which nothing grows
 }
 export type Start = { X: number, Z: number, LookX: number, LookZ: number }
 export type Castle = { Id: string, X: number, Z: number, Radius: number, GateX: number, GateZ: number }
