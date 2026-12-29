@@ -277,7 +277,7 @@ do
 		"rock between it and the heart"
 	)
 	words = Words.Lacks(cellar, cave)
-	check(string.find(words, "squares of rock are in the way of its tunnel") ~= nil, words)
+	check(string.find(words, "squares of rock are in the way of its road") ~= nil, words)
 	-- However far and wherever: the words fit on a card
 	for _, id in Grid.Ids do
 		for _, kind in { "Door", "Short", "Far" } do
