@@ -77,6 +77,7 @@ local MeshConfig = {
 		-- The first four are what a new golem sees around it (LoadingConfig.Sets). All the others can be seen from there on the
 		-- horizon, and are made behind the cover too (LoadingConfig.Far).
 		WorldNature = { Order = 2 },
+		WorldFar = { Order = 5 }, -- trees and boulders for far away (art/world/far.py, FarShapeController)
 		WorldLand = { Order = 2 },
 		WorldMarks = { Order = 2 },
 		WorldHome = { Order = 2 },
