@@ -204,7 +204,7 @@ return table.freeze({
 	Giant = 2, -- and his
 
 	-- How much it takes until he is tired out. For each further player so much of it more
-	Health = 10500,
+	Health = 14000,
 	PerPlayer = 0.75,
 	Radius = 1.25, -- Units: as near as this to his middle, he is hit
 	Speed = 0.6, -- Units a second
@@ -245,6 +245,11 @@ return table.freeze({
 
 	Squads = table.freeze({ "Spears", "Archers", "Climbers" }), -- of each player, that march out at the start
 	Troops = table.freeze({ Spears = 3, Archers = 4, Climbers = 3 }) :: { [string]: number }, -- all who wait in a golem
+	-- Soldiers see a ring too: After seconds they run out of it, at so many times their pace. Only as far as they get
+	Dodge = table.freeze({ After = 0.5, Speed = 1.5 }),
+	-- While he is awake a fresh squad gets ready in every golem that stands, one kind after the other, so often (seconds). It comes
+	-- out when it is called. Not when so many squads wait there already
+	Fresh = table.freeze({ Every = 20, Most = 4, Kinds = table.freeze({ "Archers", "Spears", "Climbers" }) }),
 	Colors = table.freeze({
 		Fire = Color3.fromRGB(255, 122, 44),
 		Water = Color3.fromRGB(86, 178, 214),

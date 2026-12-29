@@ -5,6 +5,7 @@ local GiantsConfig = require(Shared.Config.Modes.Giants)
 
 -- What this mode needs of World/Battlefield
 export type Field = {
+	IsInside: (x: number, z: number) -> boolean,
 	X: number,
 	Z: number,
 	HeightAt: (x: number, z: number) -> number,
