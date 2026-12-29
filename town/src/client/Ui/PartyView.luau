@@ -347,8 +347,10 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		end
 		heroText.Text = now.HeroText
 		for level, key in depths do
-			key.SetColor(if level == now.Level then Theme.Persimmon else Theme.Stone)
-			key.SetEnabled(level <= now.Deepest)
+			-- One that is shut still says why when it is pressed
+			key.SetColor(
+				if level > now.Deepest then Theme.Idle elseif level == now.Level then Theme.Persimmon else Theme.Stone
+			)
 		end
 		local floor = now.Floor
 		floorKey.SetText(`{floor or levels + 1}+`)

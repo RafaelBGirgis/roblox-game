@@ -140,7 +140,7 @@ export type KingdomState = {
 	MostPeople: number,
 	Totals: { [string]: number }, -- Quakes, FriendSeconds, NightSeconds, Visitors, Mined, MobsBeaten, Deepest,
 	-- Finds (bits, see DeepSim.HasFind), Expeditions (those that came back), Dug (cells of rock). Deepest is the deepest level of the Deep; 0 = never went down.
-	-- Depth is the deepest floor of the endless depths below them
+	-- Depth is the deepest floor of the endless depths below them. Caravans that came back; Fights: whole rounds on Battle Isle
 }
 
 -- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,

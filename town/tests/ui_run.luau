@@ -52,6 +52,20 @@ do
 	same(parts[#parts].Good, "Coins", "coins come last")
 	same(Words.Missing(parts), "We need 20 more wood, 3 more planks and 10 more coins.", "what is missing")
 	same(Words.Missing(Words.Cost(state, { Wood = 80 }, 60)), nil, "exactly enough is enough")
+	same(Words.Missing(Words.Cost(state, { Planks = 1 }, 0)), "We need 1 more plank.", "one of a thing")
+	-- A house that waits to rise shows its sign only once somebody here makes what that costs, or it is there
+	do
+		local town = States.New()
+		town.MostPeople, town.Goods.Planks, town.Goods.Stone, town.Coins = 60, 0, 20, 500
+		local house = States.Building(town, "House", "LeftShoulder", 8, 5, { Rise = 1 })
+		same(Words.InReach(town, house), false, "no planks, and nobody who saws them")
+		same((Words.Rise(town, house) :: any).Text, "First a Sawmill, for planks.", "the card says what comes first")
+		States.Building(town, "Sawmill", "LeftShoulder", 14, 5)
+		same(Words.InReach(town, house), true, "a sawmill makes them")
+		town.Buildings[#town.Buildings] = nil
+		town.Goods.Planks = 12
+		same(Words.InReach(town, house), true, "the planks are there")
+	end
 	local road = Words.StrokeCost(KingdomSim.PaintCost("Road"), 12)
 	same(road.Wood, 6, "twelve cells of road")
 	same(next(Words.StrokeCost(KingdomSim.PaintCost("Dig"), 12)), nil, "digging is free")
@@ -263,7 +277,7 @@ do
 		"rock between it and the heart"
 	)
 	words = Words.Lacks(cellar, cave)
-	check(string.find(words, "squares of rock are in the way of its tunnel") ~= nil, words)
+	check(string.find(words, "squares of rock are in the way of its road") ~= nil, words)
 	-- However far and wherever: the words fit on a card
 	for _, id in Grid.Ids do
 		for _, kind in { "Door", "Short", "Far" } do
@@ -3342,6 +3356,47 @@ do
 					end
 				end
 				check(said or kind == "House", `{where}: the bar says what the place of a {kind} is like`)
+			end
+			-- Three prices, with all of it there and with none: on one line, inside the panel, clear of the words beside it
+			local poor = table.clone(kingdom)
+			poor.Goods = {}
+			for _, kind in { "OreMine", "Barracks", "Keep" } do
+				for _, town in { kingdom, poor } do
+					view.SetHold({
+						Card = Feed.Card(town, kind, "LeftShoulder", nil),
+						Status = "Tap where it goes, then build.",
+						Good = true,
+						CanTurn = true,
+						CanPlace = true,
+						Place = "Build here",
+						Keys = not touch,
+					})
+					state("in hand, three prices", 0.55)
+					local top, words, numbers = nil, nil, 0
+					for _, entry in Stub.Rects(root, w, h) do
+						if string.find(entry.Path, "^/Panel/Hold/Status$") then
+							words = entry
+						end
+					end
+					for _, entry in Stub.Rects(root, w, h) do
+						local object = entry.Object
+						if
+							object:IsA("TextLabel")
+							and string.find(entry.Path, "^/Panel/Hold/About/")
+							and string.find(object.Text, "^[%d%.,k/ ]+$")
+						then
+							numbers += 1
+							top = top or entry.Y
+							check(entry.Y == top, `{where}: the price of a {kind} is one line`)
+							inside(`{where}: the price of a {kind}`, entry.Path, entry, w, h)
+							check(
+								words == nil or not Layout.Overlap(entry, words),
+								`{where}: the price of a {kind} lies on the words`
+							)
+						end
+					end
+					check(numbers >= 3, `{where}: the price of a {kind} is told: {numbers}`)
+				end
 			end
 			view.SetMode("Paint")
 			for _, tool in Words.Tools(kingdom, "LeftShoulder") do

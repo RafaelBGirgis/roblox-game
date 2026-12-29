@@ -26,6 +26,28 @@ return {
 		["WorldRedSteps/DryGrass"] = true,
 	} :: { [string]: boolean },
 
+	-- Trees and boulders of which there are many: further from the camera than FarFrom studs for each stud of their longest side they
+	-- wear the mesh of the set WorldFar, with a third to a half of the triangles (art/world/far.py reads this list)
+	FarShapes = {
+		["WorldNature/Oak"] = true,
+		["WorldNature/Oak2"] = true,
+		["WorldNature/Apple"] = true,
+		["WorldNature/Birch"] = true,
+		["WorldNature/Pine"] = true,
+		["WorldNature/Boulder"] = true,
+		["WorldFen/WillowOld"] = true,
+		["WorldFen/WillowYoung"] = true,
+		["WorldDowns/Poplar"] = true,
+		["WorldRest/Yew"] = true,
+		["WorldRedSteps/Cypress"] = true,
+		["WorldRedSteps/Olive"] = true,
+		["WorldShallows/SeaPine"] = true,
+	} :: { [string]: boolean },
+	FarFrom = { High = 26, Medium = 11, Low = 7 } :: { [string]: number },
+	FarSlack = 1.15, -- and come back that much nearer, or they would flicker
+	FarPerFrame = 60, -- looked at in one frame
+	FarChanges = 3, -- changed in one frame
+
 	-- Studs from a golem: all scenery within DressNear gets its mesh (his camera is up to 360 behind him), nothing beyond
 	-- DressFar, which is how far streaming loads
 	DressNear = 360,

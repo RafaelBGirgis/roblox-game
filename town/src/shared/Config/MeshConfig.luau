@@ -51,6 +51,7 @@ local MeshConfig = {
 		CliffEmberLight = { Order = 3, Lazy = true },
 		CliffCrystalLight = { Order = 3, Lazy = true },
 		-- The city (art/city). A set whose shapes are not written yet is left out by SculptService.
+		CityRound = { Order = 2 }, -- one ball of few triangles, for small far models (Ctx.Ball)
 		CityHomes = { Order = 4 },
 		CityProps = { Order = 4 },
 		CityWalls = { Order = 3, Lazy = true },
@@ -76,6 +77,7 @@ local MeshConfig = {
 		-- The first four are what a new golem sees around it (LoadingConfig.Sets). All the others can be seen from there on the
 		-- horizon, and are made behind the cover too (LoadingConfig.Far).
 		WorldNature = { Order = 2 },
+		WorldFar = { Order = 5 }, -- trees and boulders for far away (art/world/far.py, FarShapeController)
 		WorldLand = { Order = 2 },
 		WorldMarks = { Order = 2 },
 		WorldHome = { Order = 2 },
@@ -83,6 +85,7 @@ local MeshConfig = {
 		-- Caravans and the little kingdoms (TRADE.md)
 		WorldTrade = { Order = 3 },
 		WorldRealm = { Order = 3 },
+		WorldArmy = { Order = 3 }, -- soldiers of a battle seen from above (WAR.md)
 		WorldRest = { Order = 3 },
 		WorldFen = { Order = 3 },
 		WorldFrostcrown = { Order = 3 },

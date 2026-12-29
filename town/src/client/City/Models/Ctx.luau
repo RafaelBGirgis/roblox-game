@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CityConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityConfig)
 local CityStyle = require(ReplicatedStorage:WaitForChild("Shared").Config.CityStyle)
+local Meshes = require(ReplicatedStorage:WaitForChild("Shared").Meshes)
 local Shade = require(script.Parent.Shade)
 
 export type Detail = "Full" | "Simple" | "Block"
@@ -197,6 +198,13 @@ function Ctx.Ball(
 	color: string,
 	material: Enum.Material?
 ): BasePart
+	-- A Block is small in the picture and there are many of them (tree tops): Roblox' own sphere has four times the triangles
+	local simple = if self.Rank == 1 then Meshes.Get("CityRound", "Ball") else nil
+	if simple then
+		local ball = simple:Clone()
+		ball.Anchored = false -- templates are; one anchored part would hold the whole golem
+		return add(self, ball, name, size, CFrame.identity, cframe, color, material)
+	end
 	local part = Instance.new("Part")
 	if size.X == size.Y and size.Y == size.Z then
 		part.Shape = Enum.PartType.Ball

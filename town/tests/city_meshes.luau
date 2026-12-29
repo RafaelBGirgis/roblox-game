@@ -616,6 +616,24 @@ for _, group in { "Props", "People", "Hero" } do
 end
 check(Meshed.Prop("Nobody_1_1", CELL) == nil and Meshed.Figure("Nobody_1_1", CELL) == nil, "an unknown key is nil")
 
+-- The ball of few triangles that small far models are made with (Ctx.Ball). Templates are anchored; an anchored part on a body
+-- would hold the whole golem where it is
+do
+	local folder = Instance.new("Folder")
+	local ball = Instance.new("MeshPart")
+	ball.Name, ball.Anchored, ball.Parent = "Ball", true, folder
+	holder.CityRound = folder
+	arrive("CityRound")
+	local round = 0
+	for _, part in Models.Build("Tree", 1, "Block", 1, CELL, "Deck"):GetDescendants() do
+		if part:IsA("BasePart") then
+			check(not part.Anchored, `{part.Name} of a far tree is not anchored`)
+			round += if part:IsA("MeshPart") then 1 else 0
+		end
+	end
+	check(round == 1, "a far tree has the simple ball for its top")
+end
+
 -- What is left to model ----------------------------------------------------------------------------------------------
 
 local missing: { [string]: { string } } = {}

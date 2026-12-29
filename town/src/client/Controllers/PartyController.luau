@@ -132,12 +132,19 @@ local function goodsText(goods: KingdomTypes.Goods): string
 	return if #parts > 0 then table.concat(parts, ", ") else "nothing much"
 end
 
+-- How long it is until the first of those who rest can go again: "9 min"
+local function restText(state: KingdomState, kind: string): string
+	local least = math.huge
+	for _, rest in state.Hurt or {} do
+		if rest.Kind == kind then
+			least = math.min(least, rest.Left)
+		end
+	end
+	return `{math.max(1, math.ceil(least / 60))} min`
+end
+
 local function readyText(state: KingdomState, ready: number): string
-	local word = if ready >= 1.4
-		then "Strong."
-		elseif ready >= 0.95 then "Ready."
-		elseif ready > 0.55 then "Risky."
-		else "Too weak."
+	local word = Parties.ReadyWord(ready)
 	if Endless.IsFloor(chosen.Level) then
 		return `{word} {DeepConfig.Levels[chosen.Level].Text} Nobody goes this deep without you.`
 	end
@@ -165,7 +172,8 @@ local function plan(state: KingdomState, can: boolean): PartyView.Plan
 			Id = id,
 			Name = config.Name,
 			Text = if resting > 0
-				then `{free} fit, {resting} resting`
+				then `{free} fit, {resting} rest {restText(state, id)}`
+				elseif free == 0 and config.Army and (state.Army[id] or 0) == 0 then "From a Barracks"
 				elseif free == 0 then "None here now"
 				else config.Text,
 			Count = going,
@@ -364,6 +372,16 @@ function PartyController:Init(loaded: { [string]: any })
 			refresh()
 		end,
 		Level = function(level: number)
+			local state = mine()
+			if state and level > deepest(state) then
+				message = {
+					Text = `Lead a party to the shaft on level {level - 1} first.`,
+					Until = os.clock() + MESSAGE_SECONDS,
+				}
+				refresh()
+				return
+			end
+			message = nil
 			chosen.Level = level
 			refresh()
 		end,

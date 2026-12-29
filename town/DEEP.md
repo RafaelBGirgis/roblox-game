@@ -20,7 +20,8 @@ leads them, or sends them off for 15 minutes to 8 hours. Numbers: `Config/PartyC
   with it. A led party is not saved: whoever leaves the game has their people home.
 - `Sim/DeepCrew`: how those people walk, fight and dig on a level. `DeepSim` has the blows, the hero's rune (`DeepSim.Skill`) and what
   the hero learns (`Miner.Learned`).
-- Nobody dies. Who is knocked out goes home and rests (`KingdomState.Hurt`). The hero who falls wakes in the camp, as before.
+- Nobody dies. Who is knocked out goes home and rests (`KingdomState.Hurt`). Soldiers who are in the mine or resting don't fight on Battle Isle
+  (`Parties.ArmyAtHome`). The hero who falls wakes in the camp, as before.
 - `PartyGo` (level, hero, crew, seconds) sets out; 0 seconds is leading. `DeepService:Lead` turns the player into the hero with
   `BodyService:BecomeHero(player, start, errand)`; the golem sits where it stood and `BecomeGolem` gives it back.
 - Client: `Controllers/PartyController` with `Ui/PartyView`, `PartyLayout`, `PartyArt` (choosing), `client/Deep/DeepParty` (the

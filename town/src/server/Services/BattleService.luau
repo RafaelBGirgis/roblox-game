@@ -737,6 +737,10 @@ local function enter(player: Player)
 		notify(player, "Come up from the Deep first.", "Bad")
 		return
 	end
+	if services.ModeService and services.ModeService:IsIn(player) then
+		notify(player, "Leave the war first.", "Bad")
+		return
+	end
 	local town: KingdomTypes.KingdomState? = services.TownService:GetState(player.UserId)
 	local host: Model? = services.BodyService:GetHost(player)
 	if town == nil or host == nil or isDead(host) then

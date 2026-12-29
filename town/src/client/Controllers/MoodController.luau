@@ -8,9 +8,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FieldConfig = require(Shared.Config.FieldConfig)
 local Mood = require(Shared.World.Mood)
 local MoodConfig = require(Shared.Config.MoodConfig)
 
+local FieldSky = require(script.Parent.Parent:WaitForChild("War").FieldSky)
 local Settings = require(script.Parent.Parent.Ui.Settings)
 
 local player = Players.LocalPlayer
@@ -26,6 +28,7 @@ local drizzle: ParticleEmitter
 local goal: MoodConfig.Mood = MoodConfig.Neutral
 local now: MoodConfig.Mood = MoodConfig.Neutral
 local wait = 0
+local lastField: string? = nil
 
 local function isInside(): boolean
 	return townStore ~= nil and townStore.IsHero() == true
@@ -67,6 +70,7 @@ end
 
 local function step(dt: number)
 	local camera = workspace.CurrentCamera
+	FieldSky.Step(dt)
 	if isInside() then
 		-- The light in there is InsideLight's; outside goes on from where it was
 		grade.Enabled = false
@@ -80,7 +84,25 @@ local function step(dt: number)
 		local character = player.Character
 		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 		if root and root:IsA("BasePart") then
-			goal = Mood.At(root.Position, workspace:GetAttribute("IsNight") == true)
+			local field = FieldSky.Region()
+			if field then
+				-- A battlefield has the air of the place it is about
+				local own = (MoodConfig.Moods :: any)[field] or MoodConfig.Neutral
+				goal = if FieldSky.IsNight() then Mood.Between(MoodConfig.NightAir, own, MoodConfig.Night) else own
+				if FieldSky.IsAbove() then
+					-- The camera is far away: nothing of the air between
+					local clear = table.clone(goal)
+					clear.Density, clear.Haze, clear.Glare, clear.Drizzle = 0, 0, 0, 0
+					clear.Saturation += FieldConfig.Above.Saturation
+					clear.Contrast += FieldConfig.Above.Contrast
+					goal = clear
+				end
+			else
+				goal = Mood.At(root.Position, workspace:GetAttribute("IsNight") == true)
+			end
+			if field ~= lastField then
+				lastField, now = field, goal -- one does not walk there
+			end
 			if root.Position.Y > MoodConfig.Above then
 				now = goal -- down in the mine at once
 			end

@@ -285,6 +285,21 @@ An upright phone sees only about 35 degrees from side to side. There the walking
 
 `tests/phone_limits.luau` and `tests/detail_run.luau` hold what can be counted without Roblox.
 
+**Battlefields, counted in Studio on the Mac on 2026-12-29** (finished kingdom, one player, picture quality Medium, all eight directions). What counts is Roblox'
+own graphics level as well: at 21, which Studio on a fast computer takes, the giants and the siege draw up to 990,000 triangles in 1,170 draw calls, and about
+600,000 of them are the ground of the far overworld, which Roblox goes on drawing when it has long been streamed out. At level 5 and 8 it draws that ground
+more simply: the giants, the siege, the storm and the night hordes stay at 455,000 triangles and 495 draw calls at most. So measure with
+`settings().Rendering.QualityLevel` at 5 and 8 (and put it back to Automatic), not only as Studio starts. That phones run at such levels is an assumption;
+none has been measured. Clearing the ground on a client is no way out: for two seconds there is nothing to stand on, and most of it comes back.
+Roblox' own sphere has about 340 triangles, so a small far model gets `CityRound` (80) from `Ctx.Ball`.
+
+**Far trees.** Thirteen kinds of trees and the boulder wear a simpler mesh (`WorldFar`, made by `art/world/far.py`) when they are far away.
+`FarShapeController` swaps it on the client; how far is in `DetailConfig.FarFrom`. The names come from `DetailConfig.FarShapes`, so after changing one of
+those shapes in Blender, run `far.py` again. In the meadow beside a full-grown kingdom (Medium, graphics level 5, all eight directions) this brought
+596,000 to 602,000 triangles down to 497,000 to 557,000. That is still up to 11 % over the 500,000, and draw calls did not fall (624 to 666, limit 500):
+most of those are the ground's. Every leaf, fruit and stone keeps its place and colour and only has fewer triangles: smooth lumps for crowns (the first try)
+were lighter still, but one saw the oaks change and get darker.
+
 **Hands.** Everything works with one or two thumbs: no key, wheel or hover without a key on the screen for it; targets at least 44 px;
 nothing under the thumbstick, the jump key, the notch or Roblox' top bar (`Screen.Mount` keeps the safe area). Every layout is tested from 568 x 262
 to 1920 x 900, upright as well. New words are 12 px or larger.

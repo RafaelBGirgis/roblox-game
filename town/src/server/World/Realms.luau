@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Kit = require(script.Parent.Kit)
 local Models = require(ReplicatedStorage.Shared.Models)
 local RealmConfig = require(ReplicatedStorage.Shared.Config.RealmConfig)
+local RealmWalls = require(ReplicatedStorage.Shared.Config.RealmWalls)
 
 local SET, NATURE, HOME = "WorldRealm", "WorldNature", "WorldHome"
 
@@ -61,7 +62,7 @@ end
 local PLANS: { [string]: Plan } = {
 	-- Farm lords: a broad ring, red roofs, wheat under the wall
 	Harrowmead = {
-		Corners = { { 27, -44 }, { 50, 2 }, { 29, 43 }, { -29, 43 }, { -50, 2 }, { -27, -44 } },
+		Corners = RealmWalls.Harrowmead,
 		Towers = { 1, 2, 3, 4, 5, 6 },
 		Capped = { 3, 4 },
 		GateRoofs = true,
@@ -82,16 +83,7 @@ local PLANS: { [string]: Plan } = {
 	},
 	-- Fen people: a round palisade in a ring of still water, reed roofs
 	Sallowmere = {
-		Corners = {
-			{ 26, -43 },
-			{ 45, -12 },
-			{ 42, 20 },
-			{ 17, 43 },
-			{ -17, 43 },
-			{ -42, 20 },
-			{ -45, -12 },
-			{ -26, -43 },
-		},
+		Corners = RealmWalls.Sallowmere,
 		Towers = { 3, 6 },
 		Capped = { 3, 6 },
 		Timber = { 1, 2, 3, 4, 5, 6, 7 },
@@ -112,7 +104,7 @@ local PLANS: { [string]: Plan } = {
 	},
 	-- The high hold: narrow in front, broad behind, all of it for the great keep
 	Hoarhold = {
-		Corners = { { 25, -44 }, { 37, -4 }, { 37, 38 }, { 0, 48 }, { -37, 38 }, { -37, -4 }, { -25, -44 } },
+		Corners = RealmWalls.Hoarhold,
 		Towers = { 1, 2, 3, 4, 5, 6, 7 },
 		Capped = { 2, 3, 5, 6 },
 		GateRoofs = true,
@@ -129,16 +121,7 @@ local PLANS: { [string]: Plan } = {
 	},
 	-- Shepherds: a low long wall, the longest hall of the land, and a watchtower that looks over the hill to the roads
 	Larkmoor = {
-		Corners = {
-			{ 28, -43 },
-			{ 49, -16 },
-			{ 49, 16 },
-			{ 26, 42 },
-			{ -26, 42 },
-			{ -49, 16 },
-			{ -49, -16 },
-			{ -28, -43 },
-		},
+		Corners = RealmWalls.Larkmoor,
 		Towers = { 3, 6 },
 		Capped = { 3, 6 },
 		TowerSize = Vector3.new(1, 0.82, 1),
@@ -190,7 +173,7 @@ local PLANS: { [string]: Plan } = {
 	},
 	-- Forest people: trunks for a wall, and the great trees they left standing are its corner towers
 	Thornhallow = {
-		Corners = { { 28, -43 }, { 47, -4 }, { 30, 38 }, { -8, 47 }, { -43, 24 }, { -46, -14 }, { -28, -43 } },
+		Corners = RealmWalls.Thornhallow,
 		Towers = {},
 		Capped = {},
 		Timber = { 1, 2, 3, 4, 5, 6 },
@@ -223,7 +206,7 @@ local PLANS: { [string]: Plan } = {
 	},
 	-- Potters: four square walls of the red land's sandstone, flat roofs in steps, one dome over all
 	Rustgate = {
-		Corners = { { 32, -42 }, { 37, 37 }, { -37, 37 }, { -32, -42 } },
+		Corners = RealmWalls.Rustgate,
 		Towers = { 1, 2, 3, 4 },
 		Capped = {},
 		TowerSize = Vector3.new(1.2, 1, 1.2),
@@ -256,7 +239,7 @@ local PLANS: { [string]: Plan } = {
 	},
 	-- A harbour town: grey driftwood on the side of the sea, boats drawn up in the yard, a fire on the tower at night
 	Saltmere = {
-		Corners = { { 28, -43 }, { 49, -8 }, { 36, 36 }, { 0, 46 }, { -36, 36 }, { -49, -8 }, { -28, -43 } },
+		Corners = RealmWalls.Saltmere,
 		Towers = { 1, 2, 6, 7 },
 		Capped = { 2, 6 },
 		Timber = { 2, 3, 4, 5 },
@@ -530,6 +513,11 @@ end
 function Realms.Base(realm: RealmConfig.Realm): CFrame
 	local middle = Vector3.new(realm.X, realm.Y, realm.Z)
 	return CFrame.lookAt(middle, Vector3.new(realm.Gate[1], realm.Y, realm.Gate[2]))
+end
+
+-- One castle by itself, its yard's middle at `base`: for a battlefield, which makes it bigger afterwards
+function Realms.Castle(folder: Folder, id: string, base: CFrame)
+	build(folder, id, PLANS[id], base)
 end
 
 function Realms.Build(folder: Folder)

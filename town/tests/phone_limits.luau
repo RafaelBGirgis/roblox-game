@@ -47,6 +47,26 @@ end
 check(always <= ALWAYS, `{always} triangles in the sets everybody gets, at most {ALWAYS}`)
 check(meshes <= MESHES, `{meshes} different meshes in them, at most {MESHES}`)
 
+-- The simple trees for far away
+local FarShapes = Loader.Require("src/shared/Config/DetailConfig.luau").FarShapes
+local _, simple = weigh("WorldFar")
+local wanted = 0
+for model in FarShapes do
+	wanted += 1
+	local set, name = string.match(model, "^(%w+)/(%w+)$")
+	local function trianglesOf(folder, key)
+		local path = `{ROOT}/{folder}/{key}_1.luau`
+		local text = if fs.isFile(path) then string.match(fs.readFile(path), 'return "([^"]*)"') else nil
+		return if text then buffer.readu32(Sculpture.Decode(string.sub(text, 1, 16)), 4) else nil
+	end
+	local full, far = trianglesOf(set, name), trianglesOf("WorldFar", `{set}_{name}`)
+	check(
+		full ~= nil and far ~= nil and far <= full * 0.62,
+		`{model}: {full} triangles, {far} far away (python3 art/world/far.py)`
+	)
+end
+check(simple == wanted, "nothing else is in WorldFar")
+
 local function compare(kind, set, most, least, how)
 	local full, _, triangles = weigh(set)
 	local light, _, less = weigh(set .. "Light")

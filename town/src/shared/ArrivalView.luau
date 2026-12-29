@@ -41,8 +41,14 @@ function ArrivalView.OverShoulder(place: Vector3, distance: number, pitch: numbe
 end
 
 -- Which way the camera looks. `facing` is level and of length 1; `place` counts from the head, nil for no journey. `factor`
--- is above 1 on narrow screens (ViewMath.WalkFactor).
-function ArrivalView.Direction(facing: Vector3, place: Vector3?, distance: number, factor: number): Vector3
+-- is above 1 on narrow screens (ViewMath.WalkFactor). `slope`: how far it looks down for each stud forwards.
+function ArrivalView.Direction(
+	facing: Vector3,
+	place: Vector3?,
+	distance: number,
+	factor: number,
+	slope: number?
+): Vector3
 	if place and factor > 1 and place.Magnitude < UiConfig.ArriveReach then
 		return ArrivalView.OverShoulder(
 			place,
@@ -52,7 +58,7 @@ function ArrivalView.Direction(facing: Vector3, place: Vector3?, distance: numbe
 			UiConfig.ArriveRise
 		)
 	end
-	return (facing - Vector3.new(0, SLOPE, 0)).Unit
+	return (facing - Vector3.new(0, slope or SLOPE, 0)).Unit
 end
 
 -- What stands under `root` and can be seen, near enough to `center` to matter. A model that waits for its mesh is an

@@ -584,9 +584,9 @@ function DeepView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -20, 0, 32),
 		Parent = down,
 	})
-	Kit.Label({
+	local downText = Kit.Label({
 		Name = "Text",
-		Text = "The others carry them to the camp.\nHalf the bag stays behind. Go and fetch it!",
+		Text = "",
 		TextSize = 15,
 		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
@@ -1021,6 +1021,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			stop.Text.Size = UDim2.fromOffset(textW, if place.Tall then rowH - 44 else rowH - 22)
 			stop.Lamp.BackgroundTransparency = if can == "Locked" then 0.75 else 0
 			stop.Name.TextColor3 = if can == "Locked" then Theme.TextSoft else Theme.Text
+			local risks: { [number]: string } = ride.Risk or {}
 			if can == "Locked" then
 				local gate = if level == ride.Deepest + 1 then ride.Gate else nil
 				stop.Text.Text = if gate then gate else `Find the shaft on level {level - 1}.`
@@ -1036,8 +1037,13 @@ function DeepView.new(root: Frame, actions: Actions)
 			elseif level == 0 then
 				stop.Text.Text = "Safe and warm. The anvil is here."
 			else
-				stop.Text.Text = DeepConfig.Levels[level].Text
+				local risk: string? = risks[level]
+				stop.Text.Text = if risk
+					then `{risk} {DeepConfig.Levels[level].Text}`
+					else DeepConfig.Levels[level].Text
 			end
+			local warned = can == "Go" and risks[level] ~= nil
+			stop.Text.TextColor3 = if warned then Theme.Berry else Theme.TextSoft
 		end
 		local at = math.min(ride.Current, LAST + 1)
 		rope.Position = UDim2.fromOffset(24, 0)
@@ -1558,7 +1564,11 @@ function DeepView.new(root: Frame, actions: Actions)
 		end)
 	end
 
-	function view.Down(seconds: number)
+	-- `guardian`: one that is hurt as well, and stays so for `minutes`
+	function view.Down(seconds: number, guardian: string?, minutes: number?)
+		downText.Text = if guardian
+			then `Half the bag stays behind, and {guardian} is still hurt.\nGo back within {minutes or 1} minutes!`
+			else "The others carry them to the camp.\nHalf the bag stays behind. Go and fetch it!"
 		downCount += 1
 		local mine = downCount
 		down.Visible = true

@@ -261,9 +261,13 @@ local function stepTown(player: Player, state: KingdomState, dt: number)
 		quieten(sensors)
 	end
 	local tier = state.Tier
+	local coins = state.Coins
 	local events = KingdomSim.Step(state, sensors, dt)
 	if workspace:GetAttribute(FINISHED) == true then
+		-- What it has won stays; its taxes would bury that within seconds, so they bring no more than its usual treasure
+		coins = math.min(coins, state.Coins)
 		KingdomMaker.Provide(state)
+		state.Coins = math.max(state.Coins, coins)
 	end
 	if state.Tier ~= tier then
 		services.BodyService:SetTier(player, state.Tier)
@@ -802,6 +806,7 @@ function TownService:GiveSpoils(player: Player, spoils: Goods): Goods
 	for good, amount in won do
 		fight.Spoils[good] = (fight.Spoils[good] or 0) + amount
 	end
+	state.Totals.Fights = (state.Totals.Fights or 0) + 1 -- whoever gets spoils has fought a whole round
 	return KingdomSim.Deposit(state, won)
 end
 
@@ -834,6 +839,17 @@ function TownService:Deposit(player: Player, goods: Goods, whole: boolean?): Goo
 		services.StateService:Touch(state.TownId)
 	end
 	return fitted
+end
+
+-- Coins for the treasury, also during a fight.
+function TownService:Pay(player: Player, coins: number)
+	local state = towns[player]
+	if state and Validate.Number(coins, 0) then
+		state.Coins += math.floor(coins)
+		if fights[player] == nil then
+			services.StateService:Touch(state.TownId)
+		end
+	end
 end
 
 -- Levels by key of PowerConfig; every key is there.

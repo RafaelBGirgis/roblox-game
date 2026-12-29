@@ -94,6 +94,8 @@ end
 function TownStore.IsFighting(): boolean
 	if controllers.DeepController and controllers.DeepController.IsDeep() then
 		return true -- the same screens hide underground as in a fight
+	elseif controllers.ModeController and controllers.ModeController.IsOn() then
+		return true -- and in a war (WAR.md)
 	end
 	local ask: (() -> boolean)? = controllers.BattleController and controllers.BattleController.IsFighting
 	return ask ~= nil and ask() == true

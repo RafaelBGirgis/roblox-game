@@ -77,6 +77,7 @@ type Pointer = {
 	Painting: boolean,
 	Moved: boolean,
 	Box: Vector2?, -- the first corner of a rectangle, in cells
+	Sign: number?, -- the building whose sign it went down on with a brush in hand
 	EdgeSince: number?, -- when it came to the edge of the picture
 }
 -- `Waits`: the room for it is being dug
@@ -84,7 +85,7 @@ type Pointer = {
 -- `Road`: what touches it where it would stand (Plan.road)
 type Verdict = { Spot: CityMath.Spot, Problem: string?, Waits: boolean?, Room: string?, Road: Road? }
 -- `Touching`: the cells of road beside it; `Missing`: the few squares of road that would join it to the town
-type Road = { Joined: boolean, Touching: { number }, Missing: { number }? }
+type Road = { Joined: boolean, Touching: { number }, Missing: { number }?, Rock: number? }
 
 local STEP_NAME = "KingdomBuild"
 local BUILD = RemoteConfig.Build
@@ -282,6 +283,11 @@ Act.see = {
 	RowKey = false, -- drawn with a held key
 	Row = {} :: { CityPlans.Spot },
 	Moving = nil :: number?, -- the building in hand, by id
+	-- With a mouse: the place offered for the thing in hand, if it isn't Grid.FindRoom's; whether the thing stands on the offer now,
+	-- away from the mouse; and how the player had turned it before
+	Pin = nil :: { Kind: string, Grid: GridId, Plot: number, Turn: number, Turned: boolean }?,
+	Offered = false,
+	Hand = { Turn = 0, Turned = false },
 	Lifted = nil :: { From: State, State: State }?, -- the kingdom without it
 	Reach = nil :: string?, -- "Reaches 8 homes, 5 of them new."
 	Services = nil :: { CityCheck.Service }?,
@@ -290,7 +296,9 @@ Act.see = {
 	Crossing = nil :: { Next: () -> (), Since: number, Inside: boolean }?, -- on the way in or out of the golem
 	Led = nil :: number?, -- the building without a road whose gap was shown last
 	Tiles = false, -- the city view: the groups and their tiles are open
+	Step = nil :: string?, -- the step of a way into a district that was shown last (CityWords.Goal)
 	Told = nil :: number?, -- the request that was unfolded by itself for a new player
+	Signed = {} :: { [CityMarks.Marker]: number }, -- which building a sign on the view is about
 	AsideAt = 0, -- when the view may slide again to show the building under its card
 	AsideTries = 0,
 	AsideFrom = Vector2.zero, -- where the building was at the last try, and how many tries did not move it
@@ -668,8 +676,9 @@ local function judge(): Verdict?
 	-- What can't be paid is planned (Plan.short). A building that moves goes only where it fits as it is.
 	local helped = not moving and (spot.Dig ~= nil or spot.Floor ~= nil)
 	local room: string?, waits = nil, false
+	local besides: string? = nil -- what digging would not put right
 	if not moving and not spot.Fits then
-		room, waits = CityCarve.Room(state, grid, kind, spot.Plot, spot.Turn, 1)
+		room, waits, besides = CityCarve.Room(state, grid, kind, spot.Plot, spot.Turn, 1)
 		helped = helped or room ~= nil
 	end
 	local judged: Verdict = {
@@ -678,7 +687,7 @@ local function judge(): Verdict?
 		Spot = spot,
 		Problem = CityWords.PlaceReason(kind, grid)
 			or (if moving then nil else CityWords.Barred(state, kind))
-			or (if spot.Fits or helped then nil else spot.Reason or "That doesn't fit there."),
+			or (if spot.Fits or helped then nil else besides or spot.Reason or "That doesn't fit there."),
 	}
 	if spot.Fits and judged.Problem == nil and not isCave(grid) then
 		judged.Road = Plan.road(state, kind, spot, turned)
@@ -753,6 +762,9 @@ local function statusOf(found: Verdict?, kind: string): (string, boolean)
 	end
 	local road = found.Road
 	if road and not road.Joined then
+		if road.Rock then
+			return "Rock is in the way of its road.", true
+		end
 		return if #road.Touching > 0 then "The road beside it doesn't lead to your town." else "No road touches it yet.",
 			true
 	end
@@ -786,6 +798,89 @@ local function showHold(state: State, kind: string)
 	view.SetHold(info)
 end
 
+-- The mouse and the offered place. A thing in hand follows the mouse over the land. It goes back to the place that is offered when
+-- the mouse points at that place, or goes over the panel: its key builds there, not wherever the way to the key led.
+
+function Act.pin(plot: number, face: number, byHand: boolean)
+	local see = Act.see
+	if held and Screen.Input() == "Keys" then
+		if not see.Offered then
+			see.Hand = { Turn = turn, Turned = turned }
+		end
+		see.Pin = { Kind = held, Grid = grid, Plot = plot, Turn = face, Turned = byHand }
+		see.Offered = true
+	end
+end
+
+function Act.pinned(): { Plot: number, Turn: number, Turned: boolean }?
+	local pin = Act.see.Pin
+	return if pin and pin.Kind == held and pin.Grid == grid then pin else nil
+end
+
+-- Whether a point on the screen is on a thing that stands, or would stand, there: on its ground or, on open land, its walls.
+function Act.isOn(point: Vector2, kind: string, plot: number, face: number): boolean
+	local cell = cellUnder(point)
+	if cell and table.find(Grid.Footprint(grid, kind, plot, face), cell) then
+		return true
+	elseif isCave(grid) then
+		return false
+	end
+	-- Seen from low down the pointer is on its walls while the ground there is behind it
+	local from, along = Act.rayAt(point)
+	return from ~= nil and Act.sight.Meets(grid, kind, plot, face, from, along) ~= nil
+end
+
+function Act.overPanel(point: Vector2): boolean
+	local at = if layout then layout.Panel else nil
+	return at ~= nil and point.X >= at.X and point.X <= at.X + at.W and point.Y >= at.Y and point.Y <= at.Y + at.H
+end
+
+-- Puts the thing in hand on the offered place; false when there is none.
+function Act.toOffer(): boolean
+	local see, state, kind = Act.see, future(), held
+	if state == nil or kind == nil or see.Moving or see.RowFrom then
+		return false
+	elseif see.Offered then
+		return true
+	end
+	local pin = Act.pinned()
+	if pin == nil and ownSpot(state, kind) == nil then
+		return false
+	end
+	see.Hand = { Turn = turn, Turned = turned }
+	see.Offered = true
+	if pin then
+		cursor, turn, turned = pin.Plot, pin.Turn, pin.Turned
+	else
+		cursor, turn, turned = nil, 0, false
+	end
+	range = nil
+	showHold(state, kind)
+	return true
+end
+
+-- The mouse is at this point with a thing in hand.
+function Act.lead(point: Vector2, pointAt: (point: Vector2) -> ())
+	local see, state, kind = Act.see, future(), held
+	if state == nil or kind == nil then
+		return
+	elseif Act.overPanel(point) then
+		Act.toOffer()
+		return
+	elseif see.Moving == nil and (see.Offered or not turned) then
+		local spot: any = Act.pinned() or ownSpot(state, kind)
+		if spot and Act.isOn(point, kind, spot.Plot, spot.Turn) and Act.toOffer() then
+			return
+		end
+	end
+	if see.Offered and cellUnder(point) then
+		see.Offered = false
+		turn, turned = see.Hand.Turn, see.Hand.Turned
+		cursor = nil -- so that it is drawn anew
+	end
+	pointAt(point)
+end
+
 -- Signs over buildings that need the player. Few of them, so the list is made once and only its places change.
 local function gatherMarks(state: State)
 	table.clear(marked)
@@ -810,7 +905,7 @@ local function gatherMarks(state: State)
 			elseif building.Lacks == "Road" then
 				look = "Road"
 			elseif building.Kind == "House" and (building.Rise or 0) >= 1 then
-				look = "Rise"
+				look = if CityWords.InReach(state, building) then "Rise" else nil
 			elseif building.Kind == "House" then
 				local _, waits, cavern = CityWords.LowRoof(state, building)
 				look = if cavern and not waits then "Rise" else nil
@@ -1169,6 +1264,7 @@ local function build(found: Verdict)
 	end
 	-- The next one shows on a free spot, not on the one that was just built
 	settled, hover, cursor = hover, nil, nil
+	Act.see.Pin, Act.see.Offered = nil, false
 	-- Homes and small things come in rows; of the others one is usually what was wanted
 	local state = future()
 	local again = CityConfig[kind].Group == "Homes" or CityConfig[kind].Group == "Small"
@@ -1188,6 +1284,7 @@ function Act.digOut(found: Verdict, cells: { number }, state: State)
 	else
 		digging = { Kind = held :: string, Grid = grid, Plot = found.Spot.Plot }
 		cursor = found.Spot.Plot
+		Act.pin(found.Spot.Plot, 0, false)
 		play("Dig")
 		Feel.Buzz("Place")
 		if reason then
@@ -1228,6 +1325,7 @@ function Act.makeRoom(what: string, kind: string, id: GridId, plot: number, face
 		refuse(reason or "That can't be done here.")
 	else
 		if held then
+			Act.pin(plot, face, true)
 			cursor, turn, turned = plot, face, true -- as the room is dug, or it may not fit afterwards
 		end
 		play("Dig")
@@ -1278,6 +1376,7 @@ function Act.joinRoad(): boolean
 	local count, reason = strokes.Carve(grid, cells, "Road", state)
 	lastStroke = os.clock()
 	-- It stays where it is and as it is turned
+	Act.pin(spot.Plot, spot.Turn, true)
 	cursor, turn, turned = spot.Plot, spot.Turn, true
 	forget()
 	if count < #cells then
@@ -1304,6 +1403,10 @@ function Act.turnHeld()
 		-- It turns where it stands, also when nobody pointed there
 		cursor = cursor or (if found then found.Spot.Plot else nil)
 		turned = true
+		Act.see.Offered = false
+		if hover == nil and cursor then
+			Act.pin(cursor, turn, true) -- turned with the key on the panel: it stays while the mouse is there
+		end
 		play("Pick")
 		Feel.Buzz("Tap")
 		forget()
@@ -1317,6 +1420,7 @@ local function hold(kind: string?)
 	Act.check.Drop()
 	local see = Act.see
 	see.Moving, see.Rowing, see.Reach, see.Services, see.Lit = nil, false, nil, nil, {}
+	see.Pin, see.Offered = nil, false
 	if kind then
 		see.Plan, see.List, see.Check, see.Tiles = nil, false, false, false
 	end
@@ -1350,6 +1454,8 @@ function Plan.road(state: State, kind: string, spot: CityMath.Spot, kept: boolea
 		Progress = 1,
 		Work = 0,
 	}
+	local gap = Act.gap.Find(state, there)
+	road.Rock = if gap and gap.Tool == "Dig" and gap.Grid == grid then #gap.Cells else nil
 	local missing = Act.gap.Missing(state, there, CityUiConfig.RoadOffer)
 	road.Missing = missing
 	if missing and not kept and #touching == 0 then
@@ -1531,6 +1637,7 @@ function Plan.laid(built: number, planned: number, reason: string?)
 			toast(text, "Info")
 		end
 		settled, hover, cursor = hover, nil, nil
+		Act.see.Pin, Act.see.Offered = nil, false
 	end
 	forget()
 	local state = future()
@@ -1997,6 +2104,7 @@ function Plan.leads(building: Building): boolean
 		setGrid(gap.Grid)
 	end
 	held, inspecting, mapOpen, tool = nil, nil, false, gap.Tool
+	brushes[gap.Tool] = 1 -- a few marked squares, not a room
 	lookFor = gap.Cells[1]
 	play("Pick")
 	toast(Act.gap.Words(building, gap), "Info")
@@ -2599,6 +2707,10 @@ function takeUp(goal: CityWords.Goal)
 		Act.newFloor(goal.Floor)
 	elseif goal.Cell then
 		lookFor = goal.Cell
+		if goal.Way then
+			Act.see.Step = goal.Step
+			toast(goal.Way, "Info")
+		end
 	elseif building then
 		lookFor = building.Plot
 	elseif held then
@@ -2670,7 +2782,24 @@ function Draw.hintCells(state: State): { number }?
 	local goal, request = goalNow(), state.Request
 	local asked = goal ~= nil and goal.Tool == tool and (goal.Grid == nil or goal.Grid == grid)
 	local learning = tool == "Dig" and grid == GridConfig.Heart.Grid and CityLand.IsLearning(state)
-	if not asked and not learning then
+	-- What a building lacks to the roads comes first, once the player was led to it
+	local led = if Act.see.Led then CityWords.Building(state, Act.see.Led) else nil
+	local gap = if led and led.Lacks == "Road" then Act.gap.Find(state, led) else nil
+	if gap and gap.Grid == grid and gap.Tool == tool then
+		if wayKept and hintFor == -(led :: Building).Id then
+			return wayKept
+		end
+		hintFor = -(led :: Building).Id
+		local waiting = if tool == "Dig" then CityLand.Set(state, grid) else {}
+		local missing: { number } = {}
+		for _, cell in gap.Cells do
+			if not waiting[cell] then
+				table.insert(missing, cell)
+			end
+		end
+		wayKept = missing
+		return missing
+	elseif not asked and not learning then
 		return nil
 	end
 	local id = if request then request.Id else 0
@@ -2679,7 +2808,9 @@ function Draw.hintCells(state: State): { number }?
 	end
 	hintFor = id
 	local cells: { number } = {}
-	if asked and goal and goal.Cell then
+	if asked and goal and goal.Cells then
+		cells = goal.Cells
+	elseif asked and goal and goal.Cell then
 		cells = CityMath.WayTo(state, grid, goal.Cell)
 	elseif tool == "Dig" then
 		local _, _, room, rock = Grid.FindRoom(state, grid, "House")
@@ -3031,6 +3162,7 @@ function Draw.signs()
 			sign.Position, sign.Look, sign.Icon = point, look, icon
 			sign.Size = if city then Act.sight.SignSize(look, across, far) else nil
 			signPool[index], signs[index] = sign, sign
+			Act.see.Signed[sign] = building.Id
 		end
 	end
 	for _, entry in marked do
@@ -3192,7 +3324,7 @@ function Act.moveView(time: number, dt: number)
 		end
 	elseif hover and Screen.Input() == "Keys" then
 		if held then
-			pointAt(hover)
+			Act.lead(hover, pointAt)
 		elseif tool ~= "Place" then
 			local on = pointOn(hover, false)
 			local cell = if on then CityMath.CellAt(grid, on) else nil
@@ -3438,10 +3570,23 @@ end
 -- What was asked for next goes into the hand when it follows on what was just done here.
 function Act.follow(state: State)
 	local request = state.Request
-	if request == nil or followed == request.Id then
+	if request == nil then
+		return
+	elseif followed == request.Id then
+		-- A way into a district goes on by itself: the tunnel is through, now a road
+		local shown = Act.see.Step
+		local goal = if shown and isOpen and not (pointer or holding or inspecting or held) then goalNow() else nil
+		local hud = controllers.HudController
+		if shown and goal and goal.Step ~= shown and not (hud and hud.IsSheetOpen()) then
+			Act.see.Step = nil
+			if goal.Step and goal.Grid and goal.Tool and (tool == "Dig" or tool == "Road" or tool == "Place") then
+				takeUp(goal)
+				play("Pick")
+			end
+		end
 		return
 	end
-	followed = request.Id
+	followed, Act.see.Step = request.Id, nil
 	hintFor, goalKnown = nil, false
 	lastStroke = -math.huge
 	local goal = goalNow()
@@ -3559,7 +3704,16 @@ function CityController.ShowRequest()
 	end
 	local somewhere = goal.Kind or goal.Tool or goal.Building
 	if goal.Sheet then
-		controllers.HudController.OpenPlace(goal.Sheet)
+		local sheet = goal.Sheet
+		if isOpen and (sheet == "Battle" or sheet == "Shape") then
+			-- These two don't open over the city
+			close(true)
+			task.delay(UiConfig.LeaveSeconds + 0.2, function()
+				controllers.HudController.OpenPlace(sheet)
+			end)
+		else
+			controllers.HudController.OpenPlace(sheet)
+		end
 	elseif somewhere then
 		if isOpen then
 			play("Pick")
@@ -3969,6 +4123,16 @@ local NUMBERS = {
 	Enum.KeyCode.Six,
 }
 
+-- The building whose sign lies under a point of the view.
+function Act.signUnder(point: Vector2): number?
+	for _, sign in signs do
+		if (sign.Position - point).Magnitude <= math.max(16, (sign.Size or 28) / 2 + 2) then
+			return Act.see.Signed[sign]
+		end
+	end
+	return nil
+end
+
 -- A finger or the left button went down on the land.
 function Act.pointerDown(input: InputObject)
 	local touch = input.UserInputType == Enum.UserInputType.Touch
@@ -4015,8 +4179,11 @@ function Act.pointerDown(input: InputObject)
 		Moved = false,
 	}
 	pointer = new
-	if tool ~= "Place" and not inspecting and not touch then
-		begin(new)
+	if tool ~= "Place" and not inspecting then
+		new.Sign = Act.signUnder(point)
+		if not touch and new.Sign == nil then
+			begin(new)
+		end
 	end
 end
 
@@ -4065,13 +4232,15 @@ function Act.pointerMoved(input: InputObject, processed: boolean)
 		hover = if processed then nil else layoutPoint(input)
 		if not processed then
 			if held then
-				pointAt(layoutPoint(input))
+				Act.lead(layoutPoint(input), pointAt)
 			elseif tool ~= "Place" then
 				local at2 = pointOn(layoutPoint(input), false)
 				cursor = if at2 then CityMath.CellAt(grid, at2) else nil
 			end
 		elseif not held then
 			cursor = nil
+		elseif Act.overPanel(layoutPoint(input)) then
+			Act.toOffer()
 		end
 	end
 end
@@ -4088,6 +4257,19 @@ function Act.pointerUp(input: InputObject)
 	pointer = nil
 	local cancelled = input.UserInputState == Enum.UserInputState.Cancel
 	if tool ~= "Place" and not inspecting then
+		local state = mine()
+		local signed = if at.Sign
+				and state
+				and not at.Painting
+				and not cancelled
+			then CityWords.Building(state, at.Sign)
+			else nil
+		if signed then
+			-- A sign asks to be pressed, whatever is in hand: the brush is put away for the building's card
+			setTool("Place")
+			inspect(signed)
+			return
+		end
 		if not at.Painting and not cancelled then
 			begin(at) -- a quick tap paints one cell
 		end
@@ -4107,18 +4289,7 @@ function Act.pointerUp(input: InputObject)
 			-- The first tap brings it there, one on the thing itself sets it down
 			local before = judge()
 			local cell = cellUnder(at.Point)
-			local onIt = false
-			if cell and before and not at.Moved then
-				for _, part in Grid.Footprint(grid, held, before.Spot.Plot, before.Spot.Turn) do
-					onIt = onIt or part == cell
-				end
-			end
-			if before and not onIt and not at.Moved and not isCave(grid) then
-				-- Seen from low down the finger is on its walls while the ground there is behind it
-				local from, along = Act.rayAt(at.Point)
-				local spot = before.Spot
-				onIt = from ~= nil and Act.sight.Meets(grid, held, spot.Plot, spot.Turn, from, along) ~= nil
-			end
+			local onIt = before ~= nil and not at.Moved and Act.isOn(at.Point, held, before.Spot.Plot, before.Spot.Turn)
 			if onIt then
 				place()
 			elseif cell then
@@ -4128,9 +4299,20 @@ function Act.pointerUp(input: InputObject)
 				refresh()
 			end
 		else
-			pointAt(at.Point)
+			if Act.overPanel(at.Point) then
+				return
+			end
+			-- What is seen under the mouse is what is built, also where only the sky is behind its walls
+			local before = judge()
+			if before and not at.Moved and Act.isOn(at.Point, held, before.Spot.Plot, before.Spot.Turn) then
+				place()
+				return
+			end
+			Act.lead(at.Point, pointAt)
 			if cellUnder(at.Point) then
 				place()
+			elseif not at.Moved then
+				refuse("Click on the ground where it should stand.")
 			end
 		end
 		return
@@ -4479,6 +4661,8 @@ end
 function Act.onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId then
 		return
+	elseif controllers.TownStore.IsFighting() and event.Kind ~= "Secret" then
+		return -- nobody plans a town in the middle of a battle or in the mine
 	elseif event.Kind == "LowRoof" then
 		local state = mine()
 		local house = if state and event.Building then CityWords.Building(state, event.Building) else nil
@@ -4618,11 +4802,15 @@ function CityController:Start()
 	end)
 	local battle = controllers.BattleController
 	if battle and battle.Changed then
-		battle.Changed:Connect(function()
+		local function fought()
 			if controllers.TownStore.IsFighting() then
 				close(true)
 			end
-		end)
+		end
+		battle.Changed:Connect(fought)
+		if controllers.ModeController then
+			controllers.ModeController.Changed:Connect(fought)
+		end
 	end
 	UserInputService.InputBegan:Connect(Act.onBegan)
 	UserInputService.InputChanged:Connect(Act.onChanged)

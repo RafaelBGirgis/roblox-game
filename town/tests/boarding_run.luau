@@ -211,7 +211,8 @@ local function golem(id, x, player, army)
 		Coins = 0,
 		People = { Settlers = 10 },
 		Castle = { Rank = 0 },
-		Army = army,
+		Army = army or {},
+		Expeditions = {},
 	}
 	return {
 		State = state,

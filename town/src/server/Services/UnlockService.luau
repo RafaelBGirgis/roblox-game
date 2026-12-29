@@ -32,7 +32,8 @@ end
 -- Whether the golem is somewhere else than on the overworld's ground
 local function isAway(player: Player, at: Vector3): boolean
 	local deep: any, battle: any, inside: any = services.DeepService, services.BattleService, services.InsideService
-	return at.Y > IslandConfig.DiscoveryAbove + Land.HeightAt(at.X, at.Z)
+	return (services.ModeService ~= nil and services.ModeService:IsIn(player)) -- a war goes through any mist
+		or at.Y > IslandConfig.DiscoveryAbove + Land.HeightAt(at.X, at.Z)
 		or (deep ~= nil and deep:IsDeep(player))
 		or (battle ~= nil and battle:IsFighting(player.UserId))
 		or (inside ~= nil and inside:IsInside(player))

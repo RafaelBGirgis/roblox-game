@@ -213,4 +213,19 @@ return function(h)
 		check(spare > all * 0.42 and spare < all * 0.58, `{spare} of {all}`)
 		check(Rules.Hides(false, 1, Rules.Longest(0, 0, 0), Rules.Factor("Low", true)), "a spare one is left out")
 	end)
+
+	h.test("far trees wear the simple mesh, later on better pictures, without flickering", function()
+		for _, longest in { 10, 23, 47, 90 } do
+			local before = 0
+			for _, level in { "Low", "Medium", "High" } do
+				local from = longest * Config.FarFrom[level]
+				check(from > before, `{level} is further out`)
+				before = from
+				check(not Rules.Simple(level, from - 1, longest, false), "near it is whole")
+				check(Rules.Simple(level, from + 1, longest, false), "far it is simple")
+				check(Rules.Simple(level, from - 1, longest, true), "it stays simple a little nearer")
+				check(not Rules.Simple(level, from / Config.FarSlack - 1, longest, true), "and is whole again")
+			end
+		end
+	end)
 end

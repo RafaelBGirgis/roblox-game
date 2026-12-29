@@ -67,6 +67,38 @@ function Pieces.CostItems(parts: { CityWords.CostPart }, have: boolean?): { Item
 	return items
 end
 
+-- How wide a row is on one line.
+function Pieces.RowWidth(items: { Item }, size: number): number
+	local wide = 0
+	for _, item in items do
+		wide += if item.Icon then size + 6 else Pieces.Width(item.Text or "", size) + 3
+	end
+	return wide
+end
+
+-- A price on one line, whatever the width: "3/12" where there is room for it, else "12", still red, and smaller words
+-- when that is too wide as well.
+function Pieces.CostLine(
+	parent: Instance,
+	parts: { CityWords.CostPart },
+	x: number,
+	y: number,
+	width: number,
+	size: number
+): number
+	local items = Pieces.CostItems(parts, true)
+	if Pieces.RowWidth(items, size) > width then
+		items = Pieces.CostItems(parts)
+		for _, item in items do
+			item.Text = if item.Text then string.gsub(item.Text, "%s+$", "") else nil
+		end
+		while size > 10 and Pieces.RowWidth(items, size) > width do
+			size -= 1
+		end
+	end
+	return Pieces.Row(parent, items, x, y, math.max(width, Pieces.RowWidth(items, size)), size)
+end
+
 function Pieces.FlowItems(flow: CityWords.Flow): { Item }
 	local items: { Item } = {}
 	for _, part in flow.From do

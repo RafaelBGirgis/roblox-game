@@ -6,7 +6,7 @@ local roblox = require("@lune/roblox")
 local Pictures = require("./pictures")
 
 local ME = 7
-local Fake = { Me = ME, Input = "Touch", Relayout = nil, Pages = {} }
+local Fake = { Me = ME, Input = "Touch", Relayout = nil, Relayouts = {}, Pages = {} }
 
 local clock = 1000
 
@@ -56,7 +56,7 @@ local DEFAULTS = {
 	ScaleType = roblox.Enum.ScaleType.Stretch,
 	ImageColor3 = roblox.Color3.new(1, 1, 1),
 }
-local EVENTS = { Activated = true, InputBegan = true, InputEnded = true }
+local EVENTS = { Activated = true, InputBegan = true, InputChanged = true, InputEnded = true }
 local GUI = { Frame = true, TextLabel = true, TextButton = true, ScrollingFrame = true }
 local Meta = {}
 local function detach(self)
@@ -149,7 +149,7 @@ local function node(path)
 		__index = function(_, key)
 			if key == "Parent" then
 				return node((string.gsub(path, "/[^/]+$", "")))
-			elseif key == "WaitForChild" then
+			elseif key == "WaitForChild" or key == "FindFirstChild" then
 				return function(self, name)
 					return self[name]
 				end
@@ -165,7 +165,8 @@ local function load(target)
 	elseif loaded[path] == nil then
 		local scope = table.clone(environment)
 		scope.script = target
-		loaded[path] = luau.load(fs.readFile(path), { debugName = path, environment = scope, injectGlobals = true })()
+		local file = if fs.isFile(path) then path else target.Path .. "/init.luau" -- a module with others inside
+		loaded[path] = luau.load(fs.readFile(file), { debugName = path, environment = scope, injectGlobals = true })()
 	end
 	return loaded[path]
 end
@@ -214,6 +215,7 @@ environment = {
 		wait = function()
 			coroutine.yield()
 		end,
+		delay = function() end,
 	},
 }
 for name, value in roblox do
@@ -222,6 +224,14 @@ for name, value in roblox do
 	end
 end
 Pictures.Add(services, environment)
+function Fake.World(world)
+	environment.workspace = world
+	environment.RaycastParams = {
+		new = function()
+			return {}
+		end,
+	}
+end
 
 local function run(fn, ...)
 	local thread = coroutine.create(fn)
@@ -249,6 +259,7 @@ replaced["src/client/Ui/Screen.luau"] = {
 	end,
 	Mount = function(_, _, fn)
 		Fake.Relayout = fn
+		table.insert(Fake.Relayouts, fn)
 		return { Root = root }
 	end,
 }
