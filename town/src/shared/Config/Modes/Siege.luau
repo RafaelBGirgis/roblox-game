@@ -62,6 +62,7 @@ local Siege = {
 	-- Climbing
 	Cling = 1.5, -- units of a sieger between the stone and the middle of his body
 	Climb = 0.23, -- units a second
+	LastStep = 0.18, -- units before a hold within which a climber who stops goes on to it
 	Grip = 100,
 	GripMoving = 6.5, -- lost a second
 	GripStill = 2,

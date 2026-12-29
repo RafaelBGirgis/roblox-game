@@ -81,6 +81,17 @@ return function(h)
 		expect(siege.Giant.Knelt).toBeNil()
 	end)
 
+	test("who lets go a hair before a hold still gets there, in the middle he stays", function()
+		for _, share in { 0.9, 0.5 } do
+			local siege, one = alone()
+			one.State, one.Spot = "Climb", { Way = 1, Share = share }
+			check(Sim.Go(siege, 1, "KneeR"))
+			check(Sim.Go(siege, 1, nil))
+			pass(siege, 1.5)
+			expect(Sim.NodeAt(one.Spot), `{share}`).toEqual(if share == 0.9 then "KneeR" else nil)
+		end
+	end)
+
 	test("a foot can be taken from the front and from behind, not from the camp", function()
 		local siege, one = alone()
 		one.X, one.Z = Sim.ToWorld(siege.Giant, 0.62, -1.4)

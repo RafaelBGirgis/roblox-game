@@ -121,8 +121,9 @@ local function wayTo(mine: Mine, state: SiegeSim.Packed, one: SiegeSim.Shown, pu
 		if goal == nil or not SiegeSim.Open(siege, goal) then
 			goal = SiegeWay.Goal(siege, spot)
 		end
-		if fresh and goal and SiegeSim.NodeAt(spot) == goal then
-			-- Pressed again beside the stone: past it, to the next one
+		local act = state.Giant.Act
+		if fresh and act and act.Move == "Swat" and not act.Landed and goal and SiegeSim.NodeAt(spot) == goal then
+			-- A hand comes for this stone, and the player pushes on: past it, to the next one
 			goal = SiegeWay.Goal(siege, spot, goal) or goal
 		end
 		mine.Stone = goal
