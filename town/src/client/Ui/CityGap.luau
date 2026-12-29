@@ -355,15 +355,16 @@ end
 -- A sentence for the building's card and for the player who asked to be shown.
 function CityGap.Words(building: Building, gap: Gap): string
 	local count = squares(#gap.Cells)
+	local are = if #gap.Cells == 1 then "is" else "are"
 	local name = Grid.Of(gap.Grid).Name
 	local cave = gap.Tool == "Dig"
 	if gap.Kind == "Far" then
 		local fine = if Grid.Of(building.Grid).Kind == "Cave" then "The tunnel is fine" else "The road is fine"
 		return if cave
-			then `{fine}, but {count} of rock in the {name} are in the way. Dig through!`
-			else `{fine}, but {count} of road are missing on the {name}.`
+			then `{fine}, but {count} of rock in the {name} {are} in the way. Dig through!`
+			else `{fine}, but {count} of road {are} missing on the {name}.`
 	elseif cave then
-		return `{count} of rock are in the way of its tunnel. Dig through!`
+		return `{count} of rock {are} in the way of its road. Dig through!`
 	end
 	local on = if gap.Next then ` to the way into the {Grid.Of(gap.Next).Name}` else ""
 	return if gap.Kind == "Door"
