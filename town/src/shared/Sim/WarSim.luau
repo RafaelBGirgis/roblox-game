@@ -820,7 +820,14 @@ local function marchOut(war: War, own: Side, kind: string): (Squad?, string?)
 		if body.Side == own.Id and body.Kind == "Golem" and not body.Down and not body.Safe then
 			local men = math.min(war.Kinds[kind].Men, troops[kind])
 			local dx, dz = ahead(war, own.Id, body.X, body.Z)
-			local squad = WarSim.AddSquad(war, own.Id, kind, body.X + dx * 6, body.Z + dz * 6, men)
+			local x, z = body.X + dx * 6, body.Z + dz * 6
+			local castle = if war.Field then war.Field.Castle else nil
+			local gate = if war.Gate then war.Bodies[war.Gate] else nil
+			if castle and gate and not gate.Down and WarSim.Enemies(war, own.Id, gate.Side) then
+				-- A golem that stands at the shut gate reaches over it; its soldiers have to break it first
+				x = math.min(x, castle.GateX - gate.Radius)
+			end
+			local squad = WarSim.AddSquad(war, own.Id, kind, x, z, men)
 			if squad then
 				troops[kind] -= men
 				own.NextOut = war.Clock + LINE.OutEvery

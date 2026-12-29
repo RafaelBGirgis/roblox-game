@@ -187,6 +187,19 @@ return function(h)
 		check(field.InYard(squad.X, squad.Z), "stays outside of a broken gate")
 	end)
 
+	test("soldiers of a golem at the shut gate come out before it", function()
+		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
+		local gate = Battle.ShutGate(war, 2)
+		local castle = field.Castle
+		WarSim.SetTroops(war, 1, { Spears = 1 })
+		WarSim.MoveBody(war, golem(war, 1).Id, castle.GateX - 2, castle.GateZ)
+		local squad = WarSim.Recruit(war, 1, "Spears")
+		check(squad and not field.InYard(squad.X, squad.Z), "comes out behind the gate")
+		run(war, 6)
+		check(not field.InYard(squad.X, squad.Z), "walks through it")
+		check(gate.Health < gate.Most, "nobody knocks")
+	end)
+
 	-- What the server does for a captain's golem
 	local function lead(war, captain, state)
 		local body = war.Bodies[captain.Body]
