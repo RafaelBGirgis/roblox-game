@@ -32,6 +32,7 @@ type Mine = {
 	Back: Vector3?, -- from the colossus to the sieger, level
 	Swing: number, -- how far the camera went round to keep the rock out of the way, in degrees
 	Swung: number,
+	HemmedAt: number, -- when rock last stood on every side of the camera
 	Mode: "Intro" | "Climb" | "King" | "Ground" | "Fall" | nil, -- whose camera is on
 	Aim: Vector3?,
 	AimMoved: number,
@@ -371,6 +372,16 @@ local function groundCamera(mine: Mine, dt: number): CFrame?
 	end
 	local setup = CONFIG.Camera
 	local from = around(mine, at, back :: Vector3, setup.Ground, setup.GroundUp)
+	local now = os.clock()
+	if (from - at).Magnitude < setup.GroundLeast then
+		mine.HemmedAt = now
+	end
+	if now - mine.HemmedAt < 1.2 then
+		-- Rock on every side, as between its knees: from outside, where all of it is in view
+		local middle = Vector3.new(chest.X, at.Y, chest.Z)
+		from = middle + (back :: Vector3) * setup.OutsideAway + Vector3.new(0, setup.OutsideUp, 0)
+		return smooth(mine, CFrame.lookAt(from, middle:Lerp(at, 0.5) + Vector3.new(0, 45, 0)), dt, 4)
+	end
 	-- Low enough to see the ground before one's feet, high enough for its fists
 	local far = math.clamp(away.Magnitude / 200, 0, 1)
 	local ahead = Vector3.new(at.X - from.X, 0, at.Z - from.Z)
@@ -490,6 +501,7 @@ function Siege.Start(kit: Kit)
 		AimMoved = 0,
 		Swing = 0,
 		Swung = 0,
+		HemmedAt = -math.huge,
 		Faced = 0,
 		Order = "Auto",
 	}
