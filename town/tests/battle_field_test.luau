@@ -173,6 +173,47 @@ return function(h)
 		check((select(2, WarSim.CountTroops(war, 1))) > 0, "their men are gone")
 	end)
 
+	test("worn squads beside their golem become whole ones, but not in a fight or far away", function()
+		local war = new({ Land = "Harrowmead" })
+		local body = golem(war, 1)
+		local full = WarConfig.Kinds.Spears.Men
+		WarSim.SetTroops(war, 1, { Archers = 1 })
+		local function add(kind, men, x)
+			local squad = WarSim.AddSquad(war, 1, kind, body.X + 40 + (x or 0), body.Z, men)
+			squad.Order = if x then { Do = "Defend", X = squad.X, Z = squad.Z } else { Do = "Defend", Body = body.Id }
+			return squad
+		end
+		add("Spears", 4)
+		add("Spears", 3)
+		add("Climbers", 2)
+		local away = add("Spears", 2, 260)
+		local before = WarSim.MenOf(war, 1)
+		run(war, 25)
+		local after = WarSim.MenOf(war, 1)
+		for kind, men in before do
+			expect(after[kind]).toBe(men)
+		end
+		expect(WarSim.CountSquads(war, 1)).toBe(3)
+		-- Then fresh men come down to the one that is still short
+		war.Sides[1].Troops.Spears = full
+		run(war, 10)
+		check(war.Squads[away.Id] and WarSim.Men(away) == 2, "the one far away has changed")
+		local whole = 0
+		for _, squad in war.Squads do
+			whole += if squad.Kind == "Spears" and WarSim.Men(squad) == full then 1 else 0
+		end
+		expect(whole).toBe(1)
+		expect(war.Sides[1].Troops.Spears).toBe(7)
+
+		-- Hurt a moment ago: not yet
+		local one, two = add("Archers", 3), add("Archers", 3)
+		for _ = 1, 20 do
+			one.HurtAt, two.HurtAt = war.Clock, war.Clock
+			run(war, 1)
+		end
+		check(war.Squads[one.Id] and war.Squads[two.Id], "they join up under fire")
+	end)
+
 	test("a shut gate keeps them out until it breaks", function()
 		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
 		local gate = Battle.ShutGate(war, 2)

@@ -1251,6 +1251,65 @@ local function rest(war: War, squad: Squad, dt: number)
 	end
 end
 
+-- Men step over into a squad of their kind, which takes as much heart as they bring
+local function fill(squad: Squad, many: number, heart: number)
+	local men = WarSim.Men(squad)
+	squad.Heart = (squad.Heart * men + heart * many) / (men + many)
+	squad.Health = math.min(squad.Most, squad.Health + many * squad.PerMan)
+end
+
+-- Worn squads that stand in peace beside their golem become whole ones: of one kind they join up, and then men of that kind come down
+-- to the one that is still short. That makes places free for the squads that wait inside
+local function joinUp(war: War)
+	for _, body in war.Bodies do
+		local own = war.Sides[body.Side]
+		local troops = if own then own.Troops else nil
+		if body.Kind ~= "Golem" or body.Down or body.Safe or troops == nil then
+			continue
+		end
+		local short: { Squad } = {}
+		for _, squad in war.Squads do
+			if
+				squad.Side == body.Side
+				and WarSim.Men(squad) * squad.PerMan < squad.Most
+				and not squad.Fighting
+				and squad.Order.Do == "Defend"
+				and war.Clock - squad.HurtAt >= LINE.JoinAfter
+				and apart(squad.X, squad.Z, body.X, body.Z) <= WarConfig.Rest.Within
+			then
+				table.insert(short, squad)
+			end
+		end
+		-- The largest first
+		table.sort(short, function(a: Squad, b: Squad): boolean
+			local ours, theirs = WarSim.Men(a), WarSim.Men(b)
+			return if ours == theirs then a.Id < b.Id else ours > theirs
+		end)
+		local first: { [string]: Squad? } = {}
+		for _, squad in short do
+			local into = first[squad.Kind]
+			if into == nil then
+				first[squad.Kind] = squad
+				continue
+			end
+			local room = math.floor(into.Most / into.PerMan + 0.5) - WarSim.Men(into)
+			local heart = squad.Heart
+			local many = WarSim.TakeMen(war, squad.Id, room)
+			fill(into, many, heart)
+			if many == room then
+				first[squad.Kind] = if war.Squads[squad.Id] then squad else nil
+			end
+		end
+		for kind, squad in first do
+			local many = math.min(LINE.JoinMen, troops[kind] or 0)
+			if squad and many > 0 then
+				troops[kind] -= many
+				fill(squad, many, 1)
+			end
+		end
+	end
+end
+
 -- Friends who stand on each other's feet move apart
 -- Nobody is pushed through a wall, as long as the gate is shut
 local function nudge(war: War, squad: Squad, dx: number, dz: number)
@@ -1343,6 +1402,9 @@ function WarSim.Step(war: War, dt: number): { Event }
 	end
 	for _, squad in war.Squads do
 		rest(war, squad, dt)
+	end
+	if war.Field then
+		joinUp(war)
 	end
 	spread(war, dt)
 	for _, place in war.Places do

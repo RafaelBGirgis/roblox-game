@@ -12,7 +12,8 @@ local WarLayout = require(War.WarLayout)
 local WarScreen = require(War.WarScreen)
 
 -- X and Z in the world
-export type Dot = { Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
+export type Dot =
+	{ Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
 export type Sign = {
 	Key: string,
 	X: number,
@@ -22,6 +23,8 @@ export type Sign = {
 	Text: string?,
 	Share: number?,
 	Over: boolean?,
+	Note: string?, -- a second line under it
+	NoteColor: Color3?,
 }
 export type Line = { AX: number, AZ: number, BX: number, BZ: number, Color: Color3 }
 export type Actions = {
@@ -87,7 +90,7 @@ function WarMap.Face(map: TextButton)
 		end)
 	end
 
-	type MadeSign = { Root: Frame, Back: Frame, Text: TextLabel, Icon: string }
+	type MadeSign = { Root: Frame, Back: Frame, Text: TextLabel, Note: TextLabel, Icon: string }
 	local signs: { [string]: MadeSign } = {}
 	local dots: { [string]: Frame } = {}
 	local lines: { Frame } = {}
@@ -141,13 +144,27 @@ function WarMap.Face(map: TextButton)
 					Parent = holder,
 				})
 				Kit.Outline(text, 1.5)
-				local new: MadeSign = { Root = holder, Back = back, Text = text, Icon = sign.Icon }
+				local note = Kit.Label({
+					Name = "Note",
+					TextSize = 12,
+					TextXAlignment = Enum.TextXAlignment.Center,
+					AnchorPoint = Vector2.new(0.5, 0),
+					Position = UDim2.new(0.5, 0, 1, 13),
+					Size = UDim2.fromOffset(96, 14),
+					Visible = false,
+					Parent = holder,
+				})
+				Kit.Outline(note, 1.5)
+				local new: MadeSign = { Root = holder, Back = back, Text = text, Note = note, Icon = sign.Icon }
 				signs[sign.Key], one = new, new
 			end
 			local now = one :: MadeSign
 			now.Root.Position = UDim2.fromScale(x, y)
 			now.Back.BackgroundColor3 = sign.Color
 			now.Text.Text = if sign.Share and sign.Share > 0 then `{math.floor(sign.Share * 100)}%` else sign.Text or ""
+			now.Note.Visible = sign.Note ~= nil
+			now.Note.Text = sign.Note or ""
+			now.Note.TextColor3 = sign.NoteColor or Theme.OnColor
 		end
 		sweep(signs, seen, function(one: MadeSign): Instance
 			return one.Root

@@ -43,6 +43,7 @@ export type Kit = {
 	Say: (text: string, tone: WarScreen.Tone) -> (),
 	Marks: (list: { Mark }) -> (),
 	Hint: (text: string?) -> (),
+	Notes: (notes: { [string]: { Text: string, Color: Color3 } }) -> (),
 	BodyAt: (id: number) -> CFrame?,
 	MenAt: (squad: number) -> { CFrame },
 	ColorOf: (side: number) -> Color3,
@@ -828,6 +829,7 @@ local function stop()
 	screen.SetOpen(false)
 	setBoard(false)
 	board.SetHint(nil)
+	board.SetNotes({})
 	setMap(false)
 	sheets.Close()
 	table.clear(chosen)
@@ -907,6 +909,9 @@ local function start(id: string, spec: Battlefield.Spec?, fight: number)
 		end,
 		Hint = function(text: string?)
 			board.SetHint(text)
+		end,
+		Notes = function(notes: { [string]: { Text: string, Color: Color3 } })
+			board.SetNotes(notes)
 		end,
 		BodyAt = function(body: number): CFrame?
 			return new.Field.BodyAt(body)

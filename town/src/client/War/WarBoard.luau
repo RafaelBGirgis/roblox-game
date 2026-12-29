@@ -27,6 +27,7 @@ export type Token = {
 	ToX: number?,
 	ToZ: number?,
 }
+export type Note = { Text: string, Color: Color3 } -- a word under a sign, for this player only
 
 local HINT = table.freeze({ Wide = 340, High = 52, Low = 10 }) -- pixels: a hint at the foot of the map
 local THUMB = 30 -- pixels round a sign that are still about it
@@ -36,6 +37,7 @@ local WarBoard = {}
 function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) -> ())
 	local board = {}
 	local tokens: { [string]: Token } = {}
+	local notes: { [string]: Note } = {}
 	local sheet: TextButton = Kit.new("TextButton", {
 		Name = "Board",
 		Text = "",
@@ -91,10 +93,10 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 		onTap(best, x, z)
 	end)
 
-	function board.Set(new: { [string]: Token })
-		tokens = new
+	local function draw()
 		local signs: { WarMap.Sign }, lines: { WarMap.Line } = {}, {}
-		for id, token in new do
+		for id, token in tokens do
+			local note = notes[id]
 			local color: Color3 = (WarConfig.Look.Colors :: any)[token.Color] or WarConfig.Look.Colors.Grey
 			table.insert(signs, {
 				Key = id,
@@ -105,6 +107,8 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 				Text = if token.Realm or token.Men == nil then token.Name else tostring(token.Men),
 				Share = token.Share,
 				Over = not token.Realm,
+				Note = if note then note.Text else nil,
+				NoteColor = if note then note.Color else nil,
 			})
 			if token.ToX and token.ToZ then
 				table.insert(lines, { AX = token.X, AZ = token.Z, BX = token.ToX, BZ = token.ToZ, Color = color })
@@ -112,6 +116,17 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 		end
 		face.SetSigns(signs)
 		face.SetLines(lines)
+	end
+
+	function board.Set(new: { [string]: Token })
+		tokens = new
+		draw()
+	end
+
+	-- By the ids of the signs
+	function board.SetNotes(new: { [string]: Note })
+		notes = new
+		draw()
 	end
 
 	function board.SetHint(text: string?)

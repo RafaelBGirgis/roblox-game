@@ -597,6 +597,22 @@ do
 	army.New = false
 	View.Update(campaign)
 	check(not hinted(), "the hint stays after the first order")
+	-- What a fight there would be like stands under the sign; with too few soldiers for all of them it says what to do
+	local function noted()
+		for _, item in Fake.shown(W, H) do
+			if item.Thing.Name == "Note" then
+				return item.Thing.Text
+			end
+		end
+		return nil
+	end
+	check(noted() == nil, "odds without an enemy")
+	army.Odds, army.Troops = { Harrowmead = "Slim" }, { Spears = 2 }
+	View.Update(campaign)
+	check(noted() == "too strong" and hinted(), `the odds: {noted()}`)
+	army.Odds = { Harrowmead = "Good" }
+	View.Update(campaign)
+	check(noted() == "good odds" and not hinted(), `the odds: {noted()}`)
 	View.Stop(campaign)
 	local MapLayout = load(node("src/client/Ui/MapLayout"))
 	local land

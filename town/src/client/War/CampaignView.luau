@@ -6,11 +6,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Client = script.Parent.Parent
 local Kit = require(Client:WaitForChild("Ui").Kit)
 local Layout = require(Client.Ui.Layout)
+local Theme = require(Client.Ui.Theme)
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RealmConfig = require(Shared.Config.RealmConfig)
 local WarConfig = require(Shared.Config.WarConfig)
 
 local HIGH = 112 -- pixels
+-- What a fight there would be like, under its sign
+local ODDS: { [string]: { Text: string, Color: Color3 } } = {
+	Good = { Text = "good odds", Color = Theme.Good },
+	Risky = { Text = "risky", Color = Theme.Accent },
+	Slim = { Text = "too strong", Color = Theme.Bad },
+}
 
 local CampaignView = {}
 
@@ -30,6 +37,28 @@ local function listOf(troops: { [string]: number }): string
 		table.insert(words, `{troops[kind]} {WarConfig.Kinds[kind].Name}`)
 	end
 	return if #words > 0 then table.concat(words, ", ") else "Nobody is left"
+end
+
+-- What to do first; and later, when no enemy can be beaten with the soldiers that are left
+local function hintOf(me: any): string?
+	if me.New then
+		return "Tap a kingdom to march there. Grey ones are free."
+	end
+	local many = 0
+	for _, squads in me.Troops do
+		many += squads
+	end
+	for _, odds in me.Odds or {} do
+		if odds == "Good" then
+			return nil
+		end
+	end
+	if many >= me.Most or next(me.Odds or {}) == nil then
+		return nil
+	end
+	return if me.Home
+		then "Few soldiers are left. Wait here, they come twice as fast."
+		else "Few soldiers are left. Gather more in a kingdom of yours."
 end
 
 local function panelOf(root: GuiObject)
@@ -147,7 +176,12 @@ function CampaignView.New(goal: (info: any, team: number) -> (string, number?)):
 			return
 		end
 		panel.Set(me, kit.Free())
-		kit.Hint(if me.New then "Tap a kingdom to march there. Grey ones are free." else nil)
+		kit.Hint(hintOf(me))
+		local notes: { [string]: { Text: string, Color: Color3 } } = {}
+		for id, odds in me.Odds or {} do
+			notes[id] = ODDS[odds]
+		end
+		kit.Notes(notes)
 		kit.Clock(info.Left)
 		if info.Ahead == me.Team then
 			kit.Goal(`You hold {info.Held[me.Team]} kingdoms. Keep them for {info.WinIn} s!`)

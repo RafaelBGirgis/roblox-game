@@ -68,6 +68,10 @@ return table.freeze({
 	Golem = 3,
 	Wall = 1.25,
 
+	-- What a fight takes, in squads: for each on the walls, for each of an army behind them, and for each of one in the open. With
+	-- Good times as many somebody who plays for the first time wins, with less than Slim times as many hardly anybody
+	Odds = table.freeze({ Guard = 0.85, Behind = 0.8, Open = 0.6, Good = 1.15, Slim = 0.65 }),
+
 	Fight = 8 * 60, -- seconds; then the attackers go home
 	First = 10, -- squads that march out by themselves: everybody there is room for
 	Beside = table.freeze({ X = 0, Z = -210 }), -- on the war map a golem stands so far beside the castle it is in, so that one sees both

@@ -92,6 +92,24 @@ function CampaignRun.New(
 		run.Board = { Tokens = tokens }
 	end
 
+	-- What a player's fights would be like now, by the sign on the map. An army in a castle is part of that castle's
+	local function oddsOf(now: Campaign.State, army: Campaign.Army): { [string]: Campaign.Odds }
+		local list: { [string]: Campaign.Odds } = {}
+		for id, realm in now.Realms do
+			local odds: Campaign.Odds? = Campaign.Odds(now, army, realm, nil)
+			if odds then
+				list[`Realm{id}`] = odds
+			end
+		end
+		for _, foe in now.Armies do
+			local odds: Campaign.Odds? = if Campaign.IsHome(now, foe) then nil else Campaign.Odds(now, army, nil, foe)
+			if odds then
+				list[`Army{foe.Id}`] = odds
+			end
+		end
+		return list
+	end
+
 	-- What clients need besides the map and the war
 	local function inform(run: Run, now: Campaign.State)
 		local armies: { [string]: any } = {}
@@ -106,6 +124,8 @@ function CampaignRun.New(
 				Held = math.max(0, math.ceil(army.HeldUntil - now.Clock)),
 				Do = army.Goal.Do,
 				New = not army.Ordered,
+				Home = Campaign.IsHome(now, army),
+				Odds = if army.IsPlayer and fight == nil then oddsOf(now, army) else nil,
 				Realm = army.Goal.Realm,
 			}
 		end
@@ -459,6 +479,16 @@ function CampaignRun.New(
 		if Campaign.Order(now, army.Id, goal) then
 			if army.HeldUntil > now.Clock then
 				run.Say("Your golem has to rest first. Then it goes.", "Info", player)
+			end
+			local target = if realm then now.Realms[realm] else nil
+			local shelter = if other and Campaign.IsHome(now, other)
+				then Campaign.Nearest(now, other.Team, other.X, other.Z)
+				else nil
+			if Campaign.Odds(now, army, target or shelter, if shelter then nil else other) == "Slim" then
+				local many = Campaign.Count(army.Troops)
+				local name = if target then target.Name elseif other then other.Name else ""
+				local squads = if many == 1 then "1 squad" else `{many} squads`
+				run.Say(`{name} is too strong for {squads}. Gather more in a kingdom of yours first.`, "Bad", player)
 			end
 			show(run, now)
 			inform(run, now)

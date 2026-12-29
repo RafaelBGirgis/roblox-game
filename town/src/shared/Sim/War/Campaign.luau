@@ -63,6 +63,7 @@ export type State = {
 	Over: boolean,
 	Winner: number?,
 }
+export type Odds = "Good" | "Risky" | "Slim"
 -- How a fight went. Troops: army → what it has left
 export type Outcome = { Winner: number, Troops: { [number]: Troops }, Guards: Troops? }
 
@@ -448,6 +449,38 @@ end
 local function shelter(state: State, army: Army): Realm?
 	local home = Campaign.Nearest(state, army.Team, army.X, army.Z)
 	return if home and apart(home.X, home.Z, army.X, army.Z) <= CampaignConfig.Meet then home else nil
+end
+
+function Campaign.IsHome(state: State, army: Army): boolean
+	return shelter(state, army) ~= nil
+end
+
+-- How a fight at a kingdom, or against an army in the open, would go if it were now: soldiers count, not who leads them. Friends who
+-- are near enough to take part count too. nil where there is nobody to fight
+function Campaign.Odds(state: State, army: Army, realm: Realm?, foe: Army?): Odds?
+	local odds = CampaignConfig.Odds
+	local x, z, team = army.X, army.Z, 0
+	local need = 0
+	if realm then
+		x, z, team = realm.X, realm.Z, realm.Team
+		need = count(realm.Troops) * odds.Guard
+	elseif foe then
+		x, z, team = foe.X, foe.Z, foe.Team
+	end
+	if team == army.Team or (realm == nil and foe == nil) then
+		return nil
+	end
+	local have = count(army.Troops)
+	for _, other in state.Armies do
+		if other.Id == army.Id or apart(other.X, other.Z, x, z) > CampaignConfig.Near then
+			continue
+		elseif other.Team == army.Team then
+			have += count(other.Troops)
+		elseif other.Team == team then
+			need += count(other.Troops) * (if realm then odds.Behind else odds.Open)
+		end
+	end
+	return if have >= need * odds.Good then "Good" elseif have < need * odds.Slim then "Slim" else "Risky"
 end
 
 local function collide(state: State): Event?

@@ -67,6 +67,8 @@ field.Castle                        -- nil, or { Id, X, Z, Radius (of the yard),
 - `WarSim.SetTroops(war, side, { Spears = 3, Archers = 2 })`: so many squads wait inside the side's golem. The key Call lists them, and calling one
   costs nothing; it marches out of the golem two seconds later. A side without troops calls for supplies, as before.
 - `run.AddPlayer(player, team, squads, { Troops = { ... } })`: the same for a player. Without it they get `WarConfig.Troops`.
+- Worn squads that stand in peace beside their golem (`Line.JoinAfter`) become whole ones by themselves: those of one kind join up (the smaller one is gone,
+  without an event), then men of that kind who wait inside come down to them. Only for sides with troops.
 - While the golem is down nobody comes out. `WarSim.CountTroops(war, side)`.
 
 ### Ranks, new orders and heart
@@ -228,6 +230,7 @@ return {
 - `kit.Marks({ { Id, X, Z, Icon, Color, Text? } })`: signs of yours on the war map; in the world a mode draws its own
 - `kit.Hint(text?)`: what to do first, at the foot of the war map that fills the screen, until it is done; nil takes it away. While that map
   is open the camera looks at the sky, so that the hidden world costs next to nothing
+- `kit.Notes({ [id] = { Text, Color } })`: a word under signs of `run.Board`, for this player only; `{}` takes them away
 - `kit.BodyAt(id): CFrame?`: where a body is drawn right now, smoothly between two messages. The core draws a ring and health for each body;
   the thing itself (wagon, giant) is the mode's, unless it is a player's golem
 - `kit.Root`: a frame for a screen of your own, over the war screen; nothing may cover the bar with the squads
@@ -259,6 +262,9 @@ Both are a campaign on the war map; every fight is on a battlefield. Nothing of 
 - In both, an army that is beaten flees to the nearest kingdom of its team. A team that holds none then has lost.
 - A golem with its soldiers is one army. A tap on a kingdom marches there: to storm it, or to stand in it, where squads come twice as fast. A tap on an enemy goes
   after him. A kingdom that falls sends two squads of its own people along, and puts others on its walls after a while.
+- Under every enemy and free kingdom, and enemy armies in the open, stands what a fight there would be like with the soldiers one has now: good odds,
+  risky or too strong (`Campaign.Odds`, numbers in `CampaignConfig.Odds`, measured with simulated battles of a beginner). An order that is too strong is
+  carried out, with a warning.
 - A fight: at a castle (its guards on the walls, without a golem; armies near it take part) or in the open, on the land where they met. On the field team 1 are the
   attackers. The map waits. Sieges by the warlord that no player is near to are counted out in `SiegeSeconds`: time to come and help.
 - Files: `Sim/War/Campaign` (the rules, pure), `server/War/CampaignRun` (map, battles and pay), `client/War/CampaignView` (screen), `Config/CampaignConfig` (shared numbers),

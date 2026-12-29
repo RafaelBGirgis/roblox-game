@@ -125,6 +125,35 @@ return function(h)
 		check(again == nil, "again at once")
 	end)
 
+	test("the odds: soldiers against walls, whoever stands behind them, and friends who are near", function()
+		local state, ann, lord = war()
+		local hoarhold = state.Realms.Hoarhold
+		local function odds(squads, realm, foe)
+			ann.Troops = { Spears = squads }
+			return Campaign.Odds(state, ann, realm, foe)
+		end
+		expect(odds(8, hoarhold), "Good")
+		expect(odds(2, hoarhold), "Risky")
+		expect(odds(1, hoarhold), "Slim")
+		expect(odds(8, state.Realms.Harrowmead), nil)
+		-- The warlord behind the walls of his kingdom
+		lord.Troops = { Spears = 6 }
+		check(Campaign.IsHome(state, lord), "he is at home")
+		expect(odds(6, state.Realms.Rustgate), "Slim")
+		expect(odds(13, state.Realms.Rustgate), "Good")
+		-- In the open he is weaker, and he counts for a kingdom he is near to
+		lord.X, lord.Z = hoarhold.X + 100, hoarhold.Z
+		expect(odds(5, nil, lord), "Good")
+		expect(odds(3, nil, lord), "Risky")
+		expect(odds(4, hoarhold), "Good")
+		hoarhold.Team = 2
+		expect(odds(4, hoarhold), "Slim")
+		-- Somebody comes along
+		local ben = Campaign.Join(state, 8, "Ben", 1, true)
+		ben.X, ben.Z, ben.Troops = hoarhold.X, hoarhold.Z + 100, { Spears = 8 }
+		expect(odds(4, hoarhold), "Good")
+	end)
+
 	test("soldiers come faster at home and with more kingdoms, up to a limit", function()
 		local state, ann = war()
 		local home = Campaign.MusterSpeed(state, ann)
