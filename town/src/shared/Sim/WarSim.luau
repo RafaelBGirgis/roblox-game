@@ -374,7 +374,10 @@ function WarSim.HurtSquad(war: War, id: number, damage: number, by: number?)
 		war.Squads[id] = nil
 		tell(war, { Kind = "SquadLost", Squad = id, Side = squad.Side, By = by, X = squad.X, Z = squad.Z })
 	elseif war.Field and war.Kinds[squad.Kind].Heart ~= false then
-		squad.Heart = math.max(0, squad.Heart - damage / squad.Most * HEART.PerLoss)
+		local gate = if war.Gate then war.Bodies[war.Gate] else nil
+		local storms = gate ~= nil and not gate.Down and WarSim.Enemies(war, squad.Side, gate.Side)
+		local share = if storms then HEART.Storm else 1
+		squad.Heart = math.max(0, squad.Heart - damage / squad.Most * HEART.PerLoss * share)
 	end
 end
 
@@ -444,6 +447,14 @@ function WarSim.HurtBody(war: War, id: number, damage: number, by: number?)
 			for _, squad in war.Squads do
 				if squad.Side == body.Side and war.Kinds[squad.Kind].Heart ~= false then
 					squad.Heart = math.max(0.05, squad.Heart - HEART.GolemDown)
+				end
+			end
+		end
+		if id == war.Gate then
+			-- Who stormed it takes heart, archers too: now they go in
+			for _, squad in war.Squads do
+				if squad.Heart > 0 and WarSim.Enemies(war, squad.Side, body.Side) then
+					squad.Heart = math.min(1, squad.Heart + HEART.GateOpen)
 				end
 			end
 		end

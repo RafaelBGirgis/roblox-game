@@ -263,24 +263,29 @@ return function(h)
 	end)
 
 	test("a slam lands where Colossus puts the fist", function()
-		local fight, bots = begin("Ember", 1)
-		local slams = 0
-		local last
-		run(fight, bots, 0.3, function()
-			local act = fight.Act
-			if act and act ~= last and act.Move == "Slam" then
-				last = act
-				local him = fight.War.Bodies[fight.Body]
-				local units = far(act.X, act.Z, him.X, him.Z) / fight.Giant.Scale
-				check(units >= Colossus.ReachLeast - 0.01 and units <= Colossus.ReachMost + 0.01, `{units}`)
-				local dx, dz = act.X - him.X, act.Z - him.Z
-				local right = dx * math.cos(fight.Turn) - dz * math.sin(fight.Turn)
-				check((right < 0) == (act.Side == "Left") or math.abs(right) < 0.1, "the other arm")
-				check(fight.Spots[1] ~= nil and far(fight.Spots[1].X, fight.Spots[1].Z, act.X, act.Z) < 0.2, "ring")
-				slams += 1
-			end
-		end)
-		check(slams >= 3, `{slams} slams`)
+		local slams, each = 0, {}
+		for seed = 11, 15 do -- one fight alone may see few of them
+			local fight, bots = begin("Ember", 1, seed)
+			local last
+			local before = slams
+			run(fight, bots, 0.3, function()
+				local act = fight.Act
+				if act and act ~= last and act.Move == "Slam" then
+					last = act
+					local him = fight.War.Bodies[fight.Body]
+					local units = far(act.X, act.Z, him.X, him.Z) / fight.Giant.Scale
+					check(units >= Colossus.ReachLeast - 0.01 and units <= Colossus.ReachMost + 0.01, `{units}`)
+					local dx, dz = act.X - him.X, act.Z - him.Z
+					local right = dx * math.cos(fight.Turn) - dz * math.sin(fight.Turn)
+					check((right < 0) == (act.Side == "Left") or math.abs(right) < 0.1, "the other arm")
+					check(fight.Spots[1] ~= nil and far(fight.Spots[1].X, fight.Spots[1].Z, act.X, act.Z) < 0.2, "ring")
+					slams += 1
+				end
+			end)
+			table.insert(each, slams - before)
+		end
+		check(slams >= 10, table.concat(each, ", ") .. " slams")
+		print("  slams: " .. table.concat(each, ", "))
 	end)
 
 	test("on his knees blows count for more", function()

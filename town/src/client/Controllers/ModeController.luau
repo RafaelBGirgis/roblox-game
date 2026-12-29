@@ -42,6 +42,7 @@ export type Kit = {
 	Clock: (seconds: number?) -> (),
 	Say: (text: string, tone: WarScreen.Tone) -> (),
 	Marks: (list: { Mark }) -> (),
+	Hint: (text: string?) -> (),
 	BodyAt: (id: number) -> CFrame?,
 	MenAt: (squad: number) -> { CFrame },
 	ColorOf: (side: number) -> Color3,
@@ -102,6 +103,7 @@ local known: { [number]: boolean } = {} -- squads we have seen
 local mapOpen = false
 local boardOpen = false -- the war map of a mode that has one
 local slowIn = 0
+local unseen: { Text: string, Tone: WarScreen.Tone }? = nil -- said while one was on the way to a battlefield
 
 local function play(name: string)
 	local sounds: any = controllers.SoundController
@@ -111,7 +113,11 @@ local function play(name: string)
 end
 
 local function say(text: string, tone: WarScreen.Tone)
-	screen.Say(text, tone)
+	if cover.IsShown() then
+		unseen = { Text = text, Tone = tone }
+	else
+		screen.Say(text, tone)
+	end
 	if mapOpen and tone == "Bad" then
 		play("No")
 	end
@@ -135,7 +141,7 @@ function ModeController.IsOn(): boolean
 end
 
 function ModeController.Message(text: string, tone: string)
-	screen.Say(text, if tone == "Good" or tone == "Bad" then tone else "Info")
+	say(text, if tone == "Good" or tone == "Bad" then tone else "Info")
 end
 
 -- Squads -----------------------------------------------------------------------------------------------------------------
@@ -821,6 +827,7 @@ local function stop()
 	screen.SetKeys({}, function() end)
 	screen.SetOpen(false)
 	setBoard(false)
+	board.SetHint(nil)
 	setMap(false)
 	sheets.Close()
 	table.clear(chosen)
@@ -897,6 +904,9 @@ local function start(id: string, spec: Battlefield.Spec?, fight: number)
 		Say = say,
 		Marks = function(list: { Mark })
 			new.Marks = list
+		end,
+		Hint = function(text: string?)
+			board.SetHint(text)
 		end,
 		BodyAt = function(body: number): CFrame?
 			return new.Field.BodyAt(body)
@@ -1061,9 +1071,44 @@ local function onEvents(events: any)
 	call("Events", events)
 end
 
+-- Under the war map the world would still be drawn, for nothing: the camera looks at the sky there, which leaves hardly anything of it
+-- (games can't switch drawing off). Asked anew each frame and before anything else, so that it comes back whatever happens to a mode
+local home: CFrame? = nil -- where the camera looked before
+local function hideWorld()
+	local hide = run ~= nil and run.Battle == nil and boardOpen and not cover.IsShown()
+	local camera = workspace.CurrentCamera :: Camera?
+	if camera == nil then
+		return
+	end
+	local before = home
+	if hide then
+		if before == nil then
+			before = camera.CFrame
+			home = before
+			controllers.CameraController.SetAway(true)
+		end
+		local at = (before :: CFrame).Position
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(at, at + Vector3.new(0, 1, 0.001))
+	elseif before then
+		home = nil
+		camera.CameraType = Enum.CameraType.Custom
+		camera.CFrame = before
+		controllers.CameraController.SetAway(false)
+	end
+end
+
 local function step(dt: number)
+	hideWorld()
 	cover.Step(dt)
 	local current = run
+	local words = unseen
+	if words and not cover.IsShown() then
+		unseen = nil
+		if current then
+			screen.Say(words.Text, words.Tone)
+		end
+	end
 	if current == nil then
 		return
 	end
@@ -1242,7 +1287,7 @@ function ModeController:Start()
 	Remotes.OnClientEvent("WarSay", function(text: string, tone: string)
 		if run then
 			ModeController.Message(text, tone)
-			if tone == "Bad" then
+			if tone == "Bad" and not mapOpen then
 				play("No")
 			end
 		end

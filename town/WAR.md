@@ -226,6 +226,8 @@ return {
 - `kit.Goal(text, share: number?)`: the line at the top of the screen: what to do now, and how far it is
 - `kit.Clock(seconds: number?)`: counts down beside it
 - `kit.Marks({ { Id, X, Z, Icon, Color, Text? } })`: signs of yours on the war map; in the world a mode draws its own
+- `kit.Hint(text?)`: what to do first, at the foot of the war map that fills the screen, until it is done; nil takes it away. While that map
+  is open the camera looks at the sky, so that the hidden world costs next to nothing
 - `kit.BodyAt(id): CFrame?`: where a body is drawn right now, smoothly between two messages. The core draws a ring and health for each body;
   the thing itself (wagon, giant) is the mode's, unless it is a player's golem
 - `kit.Root`: a frame for a screen of your own, over the war screen; nothing may cover the bar with the squads

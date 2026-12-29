@@ -147,6 +147,7 @@ function CampaignView.New(goal: (info: any, team: number) -> (string, number?)):
 			return
 		end
 		panel.Set(me, kit.Free())
+		kit.Hint(if me.New then "Tap a kingdom to march there. Grey ones are free." else nil)
 		kit.Clock(info.Left)
 		if info.Ahead == me.Team then
 			kit.Goal(`You hold {info.Held[me.Team]} kingdoms. Keep them for {info.WinIn} s!`)

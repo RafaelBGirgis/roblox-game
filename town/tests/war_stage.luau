@@ -197,6 +197,7 @@ local function pass(seconds)
 	end
 end
 
+Stage.Sent = sent
 Stage.Loader, Stage.Environment, Stage.Vector3, Stage.Players = Loader, environment, Vector3, Players
 Stage.check, Stage.last, Stage.pass, Stage.newPlayer = check, last, pass, newPlayer
 Stage.everybody, Stage.attributes, Stage.tried, Stage.warned = everybody, attributes, tried, warned

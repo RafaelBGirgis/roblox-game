@@ -226,7 +226,16 @@ return table.freeze({
 		Blow = 0.6, -- and of its stomps and rocks to soldiers
 	}),
 	-- Heart: lost with every man, and when the golem falls; it comes back when nobody hurts them
-	Heart = table.freeze({ PerLoss = 1.45, GolemDown = 0.5, After = 5, PerSecond = 0.02, Near = 0.06 }),
+	-- Storm: share of that for those who wait before a shut gate, and GateOpen: what it gives them back when it breaks
+	Heart = table.freeze({
+		PerLoss = 1.45,
+		GolemDown = 0.5,
+		After = 5,
+		PerSecond = 0.02,
+		Near = 0.06,
+		Storm = 0.6,
+		GateOpen = 0.5,
+	}),
 	-- Who waits inside a player's golem when a mode says nothing else
 	Troops = table.freeze({ Spears = 4, Archers = 3, Climbers = 3 }) :: { [string]: number },
 

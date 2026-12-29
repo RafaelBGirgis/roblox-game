@@ -28,6 +28,7 @@ export type Token = {
 	ToZ: number?,
 }
 
+local HINT = table.freeze({ Wide = 340, High = 52, Low = 10 }) -- pixels: a hint at the foot of the map
 local THUMB = 30 -- pixels round a sign that are still about it
 
 local WarBoard = {}
@@ -57,6 +58,19 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 	})
 	Kit.Corner(map)
 	local face = WarMap.Face(map)
+	-- What to do first, until it is done. Taps go through it
+	local hint = Kit.Panel({ Name = "Hint", Visible = false, ZIndex = 6, Parent = sheet })
+	local hintText = Kit.Label({
+		Name = "Text",
+		Heading = true,
+		TextSize = 16,
+		TextColor3 = Theme.OnColor,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(10, 2),
+		Size = UDim2.new(1, -20, 1, -4),
+		Parent = hint,
+	})
 
 	map.Activated:Connect(function(input: InputObject)
 		local size = map.AbsoluteSize
@@ -100,6 +114,11 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 		face.SetLines(lines)
 	end
 
+	function board.SetHint(text: string?)
+		hint.Visible = text ~= nil
+		hintText.Text = text or ""
+	end
+
 	function board.SetOpen(open: boolean)
 		if open and not sheet.Visible then
 			face.Paint()
@@ -114,6 +133,9 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 		local at = WarLayout.Board(w, h, touch, MapLayout.Ratio)
 		map.Position, map.Size = UDim2.fromOffset(at.X, at.Y), UDim2.fromOffset(at.W, at.H)
 		face.SetSize(at.W, at.H)
+		local wide = math.min(HINT.Wide, at.W - 16)
+		hint.Position = UDim2.fromOffset(at.X + (at.W - wide) / 2, at.Y + at.H - HINT.High - HINT.Low)
+		hint.Size = UDim2.fromOffset(wide, HINT.High)
 	end
 	return board
 end

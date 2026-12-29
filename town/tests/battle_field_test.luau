@@ -187,6 +187,21 @@ return function(h)
 		check(field.InYard(squad.X, squad.Z), "stays outside of a broken gate")
 	end)
 
+	test("before a shut gate they lose heart more slowly, and take heart when it breaks", function()
+		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
+		local gate = Battle.ShutGate(war, 2)
+		local castle = field.Castle
+		local archers = WarSim.AddSquad(war, 1, "Archers", castle.GateX - 60, castle.GateZ)
+		local guards = WarSim.AddSquad(war, 2, "Archers", castle.GateX + 60, castle.GateZ)
+		WarSim.HurtSquad(war, archers.Id, archers.Most * 0.4, 2)
+		WarSim.HurtSquad(war, guards.Id, guards.Most * 0.4, 1)
+		local before = archers.Heart
+		check(before > guards.Heart + 0.1, "as afraid as those inside")
+		local inside = guards.Heart
+		WarSim.HurtBody(war, gate.Id, 1e6, 1)
+		check(archers.Heart > before + 0.2 and guards.Heart == inside, "nobody takes heart")
+	end)
+
 	test("soldiers of a golem at the shut gate come out before it", function()
 		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
 		local gate = Battle.ShutGate(war, 2)

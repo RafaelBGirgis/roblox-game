@@ -537,6 +537,8 @@ do
 		end
 		check(seen, `{where}: no map`)
 	end)
+	step(0.1)
+	check(away, "the world is drawn under the war map")
 	-- The army's panel of the wars over the kingdoms beside it, at its fullest
 	modeKit.Keys({}, function() end)
 	local View = load(node("src/client/War/CampaignView")).New(function()
@@ -558,6 +560,7 @@ do
 		Next = 12,
 		Held = 0,
 		Do = "Go",
+		New = true, -- it was never sent anywhere
 	}
 	local campaign = setmetatable(
 		{ Me = 1, Info = { Armies = { ["1"] = army }, Held = { 2, 3 }, Ahead = 0, WinIn = 0, Left = 700 } },
@@ -582,6 +585,18 @@ do
 		end
 		check(seen, `{where}: no army`)
 	end)
+	local function hinted()
+		for _, item in Fake.shown(W, H) do
+			if item.Thing.Name == "Hint" then
+				return true
+			end
+		end
+		return false
+	end
+	check(hinted(), "nothing says what to do first")
+	army.New = false
+	View.Update(campaign)
+	check(not hinted(), "the hint stays after the first order")
 	View.Stop(campaign)
 	local MapLayout = load(node("src/client/Ui/MapLayout"))
 	local land
@@ -602,6 +617,8 @@ end
 -- It ends
 listeners.ModeState({ In = false, Names = {}, Open = false })
 check(not Controller.IsOn() and field.Gone, "the war goes on")
+step(0.1)
+check(not away, "the world does not come back")
 listeners.WarResult({
 	Id = "Kingdoms",
 	Won = true,

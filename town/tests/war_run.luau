@@ -39,6 +39,7 @@ local mode = {
 	end,
 	Join = function(run, player)
 		table.insert(heard, "Join " .. player.Name)
+		run.Say(`Welcome, {player.Name}`, "Info", player)
 		run.AddPlayer(player, 1)
 	end,
 	Leave = function(_, player)
@@ -84,6 +85,15 @@ local run = ModeService:Now()
 check(run ~= nil, "no war: " .. tostring(warned[1]))
 check(ModeService:IsIn(ann) and not ModeService:IsIn(ben), "who is in it")
 check(last("ModeState", ann)[1].In == true and last("ModeState", ben)[1].In == false, "everybody hears of it")
+local toldAt, saidAt = 0, 0
+for index, one in Stage.Sent do
+	if one.Player == ann and one.Name == "ModeState" and one.Args[1].In then
+		toldAt = index
+	elseif one.Player == ann and one.Name == "WarSay" then
+		saidAt = index
+	end
+end
+check(toldAt > 0 and saidAt > toldAt, "what a mode says on joining comes before the screen that shows it")
 check(WarSim.CountSquads(run.War, 1) == 3, "the first squads")
 check(bodies[ann].Share == WarConfig.Golem.Speed, "a golem at war walks faster")
 

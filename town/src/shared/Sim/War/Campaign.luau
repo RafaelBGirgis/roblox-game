@@ -31,6 +31,7 @@ export type Army = {
 	Goal: Goal,
 	Way: { WarRoute.Point },
 	LookAt: number,
+	Ordered: boolean?, -- it has been sent somewhere at least once
 	Troops: Troops,
 	Muster: number, -- 0..1, how far the next squad is
 	RestUntil: number, -- nobody fights with it before,
@@ -212,7 +213,7 @@ function Campaign.Order(state: State, id: number, goal: Goal): boolean
 		end
 		goal = { Do = "Army", X = foe.X, Z = foe.Z, Army = foe.Id } :: Goal
 	end
-	army.Goal, army.LookAt = goal, 0
+	army.Goal, army.LookAt, army.Ordered = goal, 0, true
 	return true
 end
 

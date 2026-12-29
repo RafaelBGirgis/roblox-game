@@ -105,6 +105,7 @@ function CampaignRun.New(
 				Next = math.ceil((1 - army.Muster) * 60 / speed),
 				Held = math.max(0, math.ceil(army.HeldUntil - now.Clock)),
 				Do = army.Goal.Do,
+				New = not army.Ordered,
 				Realm = army.Goal.Realm,
 			}
 		end
@@ -423,7 +424,6 @@ function CampaignRun.New(
 			addPlayer(run, on, army, player, false) -- the warlord fights this one to its end
 		else
 			fill(now)
-			run.Say("Tap a kingdom to march there. Grey ones are free." :: string, "Info", player)
 		end
 		show(run, now)
 		inform(run, now)

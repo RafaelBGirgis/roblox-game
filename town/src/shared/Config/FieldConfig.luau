@@ -2,7 +2,8 @@
 -- The battlefield (WAR.md, "Battlefields"): how the piece of land is made on which a fight takes place. The rules are in
 -- Shared/World/Battlefield, what is built in server/World/FieldBuilder. Studs.
 return table.freeze({
-	Middle = table.freeze({ X = 6400, Z = 1000 }), -- far out in the east, where the overworld's water ends
+	-- Far out in the south: both armies look along X, so neither has the overworld in the picture. Positions are sent up to 8191 (WarView)
+	Middle = table.freeze({ X = 0, Z = 7040 }),
 	Zoom = 2.4, -- everything of the place stands so many times as big around the fight: hills, roads, the castle
 	Flat = 200, -- level ground round the middle, when a mode says nothing else
 	FlatMost = 420,
@@ -27,7 +28,7 @@ return table.freeze({
 	Clear = 85, -- studs round the starts, and behind them where the camera is, without anything tall
 	Prepare = 0.016, -- seconds of every frame spent on writing it
 	-- Trees, rocks and flowers: tries, and how big
-	Scenery = table.freeze({ Tries = 520, Most = 230, Size = 1.9 }),
+	Scenery = table.freeze({ Tries = 520, Most = 170, Size = 1.9 }),
 	-- Lighting while one is there. The afternoon sun stands behind those who attack. At night dark figures have to be seen
 	Sky = table.freeze({
 		Day = table.freeze({

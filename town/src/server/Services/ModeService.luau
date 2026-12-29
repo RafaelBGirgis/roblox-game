@@ -118,6 +118,8 @@ local ModeService = { Priority = 72 }
 local services: { [string]: any } = {}
 local current: Run? = nil
 local members: { [Player]: Member } = {}
+-- What a mode says to somebody who is just joining: their screen of the war isn't there yet, and would lose it
+local early: { [Player]: { { any } } } = {}
 local blows: { Blow } = {}
 local events: { WarSim.Event } = {} -- for the clients
 local ending: Finish? = nil
@@ -128,6 +130,15 @@ local stop: (finish: Finish?) -> ()
 
 local function notify(player: Player, text: string, tone: Tone)
 	Remotes.FireClient("Notify", player, text, tone)
+end
+
+local function tell(player: Player, remote: string, ...: any)
+	local waiting = early[player]
+	if waiting then
+		table.insert(waiting, { remote, ... })
+	else
+		Remotes.FireClient(remote, player, ...)
+	end
 end
 
 -- Runs a function of the mode. An error ends the run.
@@ -373,14 +384,14 @@ local function newRun(id: string, mode: Mode): Run
 	run.Say = function(text: string, tone: Tone, player: Player?)
 		for one in run.Players do
 			if player == nil or one == player then
-				Remotes.FireClient("WarSay", one, text, tone)
+				tell(one, "WarSay", text, tone)
 			end
 		end
 	end
 	run.Tell = function(payload: any, player: Player?)
 		for one in run.Players do
 			if player == nil or one == player then
-				Remotes.FireClient("ModeTold", one, payload)
+				tell(one, "ModeTold", payload)
 			end
 		end
 	end
@@ -497,6 +508,7 @@ local function enter(run: Run, player: Player): boolean
 	services.BodyService:SetSitting(player, false)
 	services.BodyService:SetSpeedShare(player, GOLEM.Speed)
 	local mode: Mode = run.Mode
+	early[player] = {}
 	call("Join", mode.Join, run, player)
 	if ending == nil and run.Board == nil and run.War.Sides[player.UserId] == nil then
 		run.AddPlayer(player, 1)
@@ -504,7 +516,19 @@ local function enter(run: Run, player: Player): boolean
 	return true
 end
 
+-- They are in it: everybody sees it, and they hear what the mode had to say to them
+local function welcome(run: Run, player: Player)
+	tellNow()
+	sendState(run)
+	local waiting: { { any } } = early[player] or {}
+	early[player] = nil
+	for _, words in waiting do
+		Remotes.FireClient(words[1], player, table.unpack(words, 2))
+	end
+end
+
 local function leave(player: Player, quiet: boolean?)
+	early[player] = nil
 	local run, member = current, members[player]
 	if run == nil or member == nil then
 		return
@@ -599,8 +623,7 @@ local function join(player: Player, free: boolean): (boolean, string?)
 	elseif not enter(run, player) then
 		return false, "Your golem is not ready yet."
 	end
-	tellNow()
-	sendState(run)
+	welcome(run, player)
 	return true, nil
 end
 
@@ -658,8 +681,7 @@ local function start(player: Player, id: string, free: boolean): (boolean, strin
 		end
 	end
 	if call("Start", mode.Start, run) and enter(run, player) then
-		tellNow()
-		sendState(run)
+		welcome(run, player)
 		return true, nil
 	end
 	stop(nil)
