@@ -1240,6 +1240,16 @@ local function rest(war: War, squad: Squad, dt: number)
 end
 
 -- Friends who stand on each other's feet move apart
+-- Nobody is pushed through a wall, as long as the gate is shut
+local function nudge(war: War, squad: Squad, dx: number, dz: number)
+	local x, z = squad.X + dx, squad.Z + dz
+	local field, gate = war.Field, if war.Gate then war.Bodies[war.Gate] else nil
+	if field and gate and not gate.Down and field.InYard(x, z) ~= field.InYard(squad.X, squad.Z) then
+		return
+	end
+	squad.X, squad.Z = x, z
+end
+
 local function spread(war: War, dt: number)
 	local list: { Squad } = {}
 	for _, squad in war.Squads do
@@ -1257,10 +1267,8 @@ local function spread(war: War, dt: number)
 					dx, dz, far = math.cos(turn), math.sin(turn), 1
 				end
 				local push = math.min(want - far, (if war.Field then 18 else 10) * dt) / 2 / far
-				one.X -= dx * push
-				one.Z -= dz * push
-				two.X += dx * push
-				two.Z += dz * push
+				nudge(war, one, -dx * push, -dz * push)
+				nudge(war, two, dx * push, dz * push)
 			end
 		end
 	end

@@ -200,6 +200,21 @@ return function(h)
 		check(gate.Health < gate.Most, "nobody knocks")
 	end)
 
+	test("a crowd at the shut gate pushes nobody through it", function()
+		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
+		Battle.ShutGate(war, 2)
+		local castle = field.Castle
+		for index = 0, 9 do
+			WarSim.AddSquad(war, 1, "Archers", castle.GateX - 4 - index % 2, castle.GateZ + index % 5)
+		end
+		for _ = 1, 40 do
+			run(war, 0.1)
+			for _, squad in war.Squads do
+				check(squad.Side ~= 1 or not field.InYard(squad.X, squad.Z), "pushed through the gate")
+			end
+		end
+	end)
+
 	-- What the server does for a captain's golem
 	local function lead(war, captain, state)
 		local body = war.Bodies[captain.Body]
