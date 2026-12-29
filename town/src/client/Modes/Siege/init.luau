@@ -29,7 +29,7 @@ type Mine = {
 	Keys: string, -- which keys are shown now
 	Sent: string?, -- the node last asked for
 	SentAt: number,
-	Push: string?, -- Up, Down, Left or Right, while the player pushes
+	Pushed: { [string]: number }, -- Up, Down, Left, Right: when the player last pushed that way
 	Stone: string?, -- the glowing stone that up leads to
 	View: CFrame?, -- the camera, for smoothness
 	Back: Vector3?, -- from the colossus to the sieger, level
@@ -111,8 +111,10 @@ local function wayTo(mine: Mine, state: SiegeSim.Packed, one: SiegeSim.Shown, pu
 	local pressed = if math.abs(pushed.Y) >= math.abs(pushed.X) * 0.6
 		then (if pushed.Y > 0 then "Up" else "Down")
 		else (if pushed.X > 0 then "Right" else "Left")
-	local fresh = pressed ~= mine.Push
-	mine.Push = pressed
+	-- A new press, not a flicker while the camera swings
+	local now = os.clock()
+	local fresh = now - (mine.Pushed[pressed] or -math.huge) > 0.25
+	mine.Pushed[pressed] = now
 	local siege: any = { Giant = state.Giant }
 	if pressed == "Up" then
 		local goal = mine.Stone
@@ -155,8 +157,6 @@ local function climb(kit: Kit, mine: Mine, state: SiegeSim.Packed, one: SiegeSim
 	local to, way = nil :: string?, nil :: number?
 	if pushed.Magnitude > 0.2 then
 		to, way = wayTo(mine, state, one, pushed)
-	else
-		mine.Push = nil
 	end
 	if to == nil and one.Toward == nil then
 		mine.Sent = nil
@@ -208,6 +208,8 @@ local function goal(kit: Kit, state: SiegeSim.Packed, one: SiegeSim.Shown?)
 		local place = if node then CONFIG.Nodes[node] else nil
 		if place and place.Stone and stones[place.Stone] > 0 and (count >= CONFIG.Stones[place.Stone].After) then
 			text = "Hammer the glowing stone!"
+		elseif place and place.Ledge and one.Grip < 75 then
+			text = "Rest here until your grip is back"
 		elseif one.Grip < 30 then
 			text = "Your grip is going. Rest on a ledge."
 		elseif count >= 4 then
@@ -536,6 +538,7 @@ function Siege.Start(kit: Kit)
 		Since = os.clock(),
 		Keys = "",
 		SentAt = 0,
+		Pushed = {},
 		AimMoved = 0,
 		Swing = 0,
 		Swung = 0,
