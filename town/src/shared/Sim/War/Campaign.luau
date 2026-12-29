@@ -554,6 +554,10 @@ function Campaign.Settle(state: State, fight: Event, outcome: Outcome): { Event 
 		if army then
 			army.Troops = troops
 			army.RestUntil = state.Clock + CampaignConfig.Rest
+			if army.IsPlayer and army.Goal.Do == "Army" then
+				-- That was the one it went after. Where next, the player says
+				army.Goal, army.Way = { Do = "Go", X = army.X, Z = army.Z }, {}
+			end
 		end
 	end
 	local realm = if fight.Realm then state.Realms[fight.Realm] else nil

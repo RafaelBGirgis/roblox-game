@@ -444,6 +444,7 @@ local function newRun(id: string, mode: Mode): Run
 			member.Calls, member.Ready = {}, {}
 			local body: any = services.BodyService
 			body:SetSitting(player, false)
+			body:SetSpeedShare(player, GOLEM.Speed) -- whoever fell in this fight walks in the next
 			body:HoldScale(player, nil, true)
 			body:Teleport(player, member.Home)
 		end

@@ -126,6 +126,12 @@ handlers.ModeGo(ben, "Kingdoms")
 pass(2)
 sound()
 check(run.War.Sides[2] and next(run.War.Sides[2].Troops) == nil, "he brings soldiers from far away")
+-- Whoever falls in one battle walks again after it
+run.GolemOf(ann).Down = true
+pass(0.2)
+check(bodies[ann].Share == 0 and bodies[ann].Sitting, "a fallen golem walks")
+run.EndBattle()
+check(bodies[ann].Share > 0 and not bodies[ann].Sitting, "can't walk in the next battle")
 handlers.ModeLeave(ben)
 handlers.ModeLeave(cat)
 handlers.ModeLeave(ann)
@@ -238,6 +244,10 @@ local function war(id, players, most)
 		if run.Field then
 			if fights ~= run.Fight then
 				fights, fightAt = run.Fight, seconds
+				for _, player in players do
+					local body = bodies[player]
+					check(body.Share > 0 and not body.Sitting, `{id}: their golem can't walk in battle {fights}`)
+				end
 			end
 			inFight += 1
 			long = math.max(long, seconds - fightAt)
