@@ -33,7 +33,12 @@ local function listAll(root: Instance): { Thing }
 			local up = math.abs(turn.XVector.Y) * half.X
 				+ math.abs(turn.YVector.Y) * half.Y
 				+ math.abs(turn.ZVector.Y) * half.Z
-			table.insert(found, { Part = part, At = part.Position, Reach = half.Magnitude, Top = part.Position.Y + up })
+			table.insert(found, {
+				Part = part,
+				At = part.Position,
+				Reach = half.Magnitude,
+				Top = part.Position.Y + up,
+			})
 		end
 	end
 	return found
@@ -89,6 +94,31 @@ local function inTheWay(thing: Thing, eye: Vector3, target: Vector3, radius: num
 	return false
 end
 
+-- With a gatehouse go the roofs on it and the banners before it, or they would hang in the air
+local function hideWith(all: { Thing }, floor: number)
+	local gone: { Thing } = {}
+	for _, thing in all do
+		if blocking[thing.Part] then
+			table.insert(gone, thing)
+		end
+	end
+	for _, thing in all do
+		if blocking[thing.Part] or thing.Top <= floor then
+			continue
+		end
+		for _, under in gone do
+			if thing.Reach < under.Reach * VIEW.With then
+				local place, half = under.Part.CFrame:PointToObjectSpace(thing.At), under.Part.Size / 2 + VIEW.Beside
+				if math.abs(place.X) < half.X and math.abs(place.Z) < half.Z and place.Y > -half.Y then
+					blocking[thing.Part] = true
+					hidden[thing.Part] = hidden[thing.Part] or rest(thing.Part)
+					break
+				end
+			end
+		end
+	end
+end
+
 -- Every frame. Without a target everything comes back. `floor` is the height below which nothing is in the way. `field`: the
 -- battlefield, instead of the island.
 function ClearView.Step(dt: number, eye: Vector3, target: Vector3?, radius: number, floor: number, field: Instance?)
@@ -114,6 +144,9 @@ function ClearView.Step(dt: number, eye: Vector3, target: Vector3?, radius: numb
 				blocking[thing.Part] = true
 				hidden[thing.Part] = hidden[thing.Part] or rest(thing.Part)
 			end
+		end
+		if field then
+			hideWith(all, floor)
 		end
 	end
 	local change = dt / VIEW.FadeSeconds

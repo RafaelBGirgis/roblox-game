@@ -13,7 +13,7 @@ export type Numbers = {
 	Speed: number, -- studs a second of its golem
 	Aim: number, -- studs a thrown rock may miss by
 	Pause: number, -- seconds between two blows
-	Golems: number?, -- the smaller, the rather it throws at golems than at soldiers; 0.8 unless said
+	Duel: number?, -- in its own yard: the smaller, the rather it throws at the golem there than at soldiers; 0.8 unless said
 	Forms: boolean, -- knows walls and loose lines
 }
 export type Captain = {
@@ -26,6 +26,8 @@ export type Captain = {
 	Since: number,
 	GoX: number,
 	GoZ: number,
+	Golems: number?, -- Numbers.Duel, while there is one
+	Round: number, -- 1 or -1: which way he goes round there
 }
 
 local LINE = WarConfig.Line
@@ -50,6 +52,7 @@ function Captain.New(war: WarSim.War, side: number, body: number, numbers: Numbe
 		Since = war.Clock,
 		GoX = own.X,
 		GoZ = own.Z,
+		Round = 1,
 	}
 end
 
@@ -103,12 +106,15 @@ local function duel(
 )
 	local soon = war.Clock + DUEL.Early
 	local near = soon >= captain.BlowAt and soon >= (ready.Stomp or 0)
-	local turn = math.atan2(body.Z - foe.Z, body.X - foe.X) + (if near then 0 else DUEL.Turn)
+	local turn = math.atan2(body.Z - foe.Z, body.X - foe.X) + (if near then 0 else DUEL.Turn * captain.Round)
 	local out = if near then DUEL.Near else DUEL.Round
 	local x, z = foe.X + math.cos(turn) * out - castle.X, foe.Z + math.sin(turn) * out - castle.Z
 	local far = math.sqrt(x * x + z * z)
 	local share = if far > DUEL.Yard then DUEL.Yard / far else 1 -- not into the houses
 	captain.GoX, captain.GoZ = castle.X + x * share, castle.Z + z * share
+	if share < 1 and not near then
+		captain.Round = -captain.Round -- the yard ends here: back the other way
+	end
 end
 
 local function plan(war: WarSim.War, captain: Captain, body: WarSim.Body, ready: { [string]: number })
@@ -196,8 +202,10 @@ local function plan(war: WarSim.War, captain: Captain, body: WarSim.Body, ready:
 			end
 		end
 		if not shut and foe and field.InYard(foe.X, foe.Z) then
+			captain.Golems = numbers.Duel
 			duel(war, captain, body, foe, castle, ready)
 		else
+			captain.Golems = nil
 			captain.GoX, captain.GoZ = castle.GateX + 74, castle.GateZ
 		end
 	elseif castle and gate and shut then

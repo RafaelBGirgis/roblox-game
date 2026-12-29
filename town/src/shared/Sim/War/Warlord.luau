@@ -228,7 +228,7 @@ end
 -- The blow it strikes now, if any. `ready`: when its moves can be made again (ModeService.Strike keeps it).
 function Warlord.Blow(
 	war: WarSim.War,
-	lord: { Side: number, BlowAt: number, Numbers: { Aim: number, Pause: number, Golems: number? } },
+	lord: { Side: number, BlowAt: number, Numbers: { Aim: number, Pause: number }, Golems: number? },
 	body: WarSim.Body,
 	ready: { [string]: number }
 ): Blow?
@@ -253,7 +253,7 @@ function Warlord.Blow(
 	end
 	for _, other in war.Bodies do
 		if not other.Down and not other.Safe then
-			look(other.X, other.Z, other.Side, lord.Numbers.Golems or 0.8)
+			look(other.X, other.Z, other.Side, lord.Golems or 0.8)
 		end
 	end
 	local wanted: Blow? = nil

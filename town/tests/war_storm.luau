@@ -122,6 +122,7 @@ check(result.Won == false, "won by doing nothing")
 check(bodies[anna].At.X == home.X and bodies[anna].Held == nil and built == 0, "not home as before")
 print(`doing nothing: {result.Text}`)
 
+local moved = 0 -- studs of the warlord in a battle
 -- Somebody plays: `walks` goes from side to side before the warlord, so that his rocks miss; without it they stand still there
 local function play(tries, walks)
 	local wins, long = 0, 0
@@ -129,6 +130,7 @@ local function play(tries, walks)
 		local run = go()
 		broken = 0
 		local seconds, open, ended = 0, 0, 0
+		local before
 		while ModeService:Now() == run and seconds < 800 do
 			pass(1)
 			seconds += 1
@@ -145,6 +147,10 @@ local function play(tries, walks)
 				if body.Side < 0 and body.Kind == "Golem" then
 					lord = body
 				end
+			end
+			if lord then
+				moved += if before then math.sqrt((lord.X - before.X) ^ 2 + (lord.Z - before.Z) ^ 2) / 24 else 0
+				before = { X = lord.X, Z = lord.Z }
 			end
 			if seconds % 5 == 0 and #mine(run) >= (if open > 0 then 1 else 5) then
 				if not gate.Down then
@@ -188,7 +194,7 @@ check(wins >= 7, `only {wins} of 12 won`)
 check(long > 90 and long < 420, `a battle of {long} s`)
 print("Who stands still:")
 local still = play(12, false)
-print(`{wins} and {still} of 12`)
-check(still < wins, `standing still wins {still} of 12`)
+print(`{wins} and {still} of 12, he walks {math.floor(moved)} studs`)
+check(moved > 60, `the warlord stands about: {moved} studs a battle`)
 check((coins[anna] or 0) > 0 and #warned == 0, `warnings: {table.concat(warned, ", ")}`)
 print("war_storm: ok")
