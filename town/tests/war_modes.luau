@@ -1,5 +1,5 @@
--- The wars over the kingdoms on the real server (WAR.md): War of the Seven Kingdoms and Rival warlord, with the real warlord whose
--- stone body alone is pretended. Who stands on which side, who takes over from whom, and every way in which a war ends.
+-- The wars over the kingdoms on the real server (WAR.md): War of the Seven Kingdoms and Rival warlord. The ground and the warlord's
+-- stone body are pretended, everything else is real: whole wars, map and battles, of a player who does the simplest things.
 --   lune run tests/war_modes.luau
 local Stage = require("./war_stage")
 
@@ -7,6 +7,18 @@ local Loader, Environment, Vector3 = Stage.Loader, Stage.Environment, Stage.Vect
 local check, last, pass, newPlayer = Stage.check, Stage.last, Stage.pass, Stage.newPlayer
 local handlers, bodies, coins, warned = Stage.handlers, Stage.bodies, Stage.coins, Stage.warned
 
+local built = 0
+Loader.Replace("src/server/World/FieldBuilder.luau", {
+	Build = function()
+		built += 1
+		return {
+			BreakGate = function() end,
+			Destroy = function()
+				built -= 1
+			end,
+		}
+	end,
+})
 Environment.game.GetService(Environment.game, "ReplicatedStorage")
 local tagged, shown, giants = {}, {}, 0
 local realService = Environment.game.GetService
@@ -54,164 +66,228 @@ Stage.Services.StateService = {
 	end,
 }
 local ModeService = Stage.Load()
-local WarSim = Loader.Require("src/shared/Sim/WarSim.luau")
-local Realms = Loader.Require("src/shared/Sim/War/Realms.luau")
-local Config = Loader.Require("src/shared/Config/Modes/Kingdoms.luau")
+local Kingdoms = Loader.Require("src/shared/Config/Modes/Kingdoms.luau")
 local Lone = Loader.Require("src/shared/Config/Modes/Warlord.luau")
+Environment.Random.new = function()
+	return {
+		NextNumber = function()
+			return math.random()
+		end,
+	}
+end
+math.randomseed(11)
 
 local ann, ben, cat = newPlayer(1, "Ann", 0), newPlayer(2, "Ben", 100), newPlayer(3, "Cat", 200)
+local home = bodies[ann].At
 local function sound()
 	check(#warned == 0, tostring(warned[1]))
 end
-local function lordOf(run)
-	for id, side in run.War.Sides do
-		if id < 0 then
-			return side
-		end
-	end
-	return nil
+local function infoOf(player)
+	return last("WarState", player)[3]
 end
-local function golemOf(run, side)
-	for _, body in run.War.Bodies do
-		if body.Side == side then
-			return body
-		end
-	end
-	return nil
-end
-local function give(run, side, many)
-	local left = many
-	for id in Config.Realms do
-		if left > 0 then
-			run.War.Places[id].Owner = side
-			left -= 1
-		end
-	end
+local function board(player)
+	return last("WarBoard", player)[1]
 end
 
--- Alone: the warlord is on the other side
+-- Who stands on which side, and who takes over from whom
 handlers.ModeGo(ann, "Kingdoms")
+pass(1)
 sound()
 local run = ModeService:Now()
-check(run and run.War.Sides[1].Team == 1, "no war")
-check(math.abs(bodies[ann].At.X - Config.Starts[1].X) < 1, "Ann begins at the start")
-local lord = lordOf(run)
-check(lord and lord.Team == 2 and giants == 1 and shown[-300] ~= nil, "no warlord")
-pass(20)
-sound()
-check(last("WarState", ann)[3].Held[1] == 0, "what the client is told")
-local golem = golemOf(run, lord.Id)
-check(math.abs(golem.X - Config.Starts[2].X) + math.abs(golem.Z - Config.Starts[2].Z) > 20, "the warlord stands still")
-
--- Ben takes over from him
-WarSim.HurtBody(run.War, golem.Id, 1, 1)
-run.War.Places.Rustgate.Owner = lord.Id
+check(run and run.Field == nil and bodies[ann].At.X == home.X, "a war begins on the map, and nobody is moved")
+check(next(run.War.Squads) == nil and next(run.War.Bodies) == nil, "soldiers in the overworld")
+local info = infoOf(ann)
+check(info.Armies["1"].Team == 1 and info.Armies["-2"].Team == 2 and info.Held[1] == 1, "no warlord")
+check(board(ann).RealmHarrowmead.Color == "Blue" and board(ann).RealmHoarhold.Color == "Grey", "colours")
 handlers.ModeGo(ben, "Kingdoms")
-sound()
-check(run.War.Sides[2].Team == 2, "both on one side")
-check(run.War.Places.Rustgate.Owner == 2, "his kingdoms are Ben's now")
-check(WarSim.CountSquads(run.War, 2) > 3, "his squads are Ben's now")
-check(lordOf(run) == nil and giants == 0 and shown[-300] == nil, "he is still there")
+pass(1)
+info = infoOf(ben)
+check(info.Armies["2"].Team == 2 and info.Armies["-2"] == nil, "Ben doesn't take over from the warlord")
 handlers.ModeGo(cat, "Kingdoms")
-check(run.War.Sides[3].Team == 1 and lordOf(run) ~= nil and giants == 1, "two against one, and he helps the one")
-handlers.ModeLeave(cat)
-check(lordOf(run) == nil, "even again")
 handlers.ModeLeave(ben)
-check(lordOf(run) ~= nil and lordOf(run).Team == 2, "and he fills the place that is left")
+pass(1)
+info = infoOf(ann)
+check(info.Armies["3"].Team == 1 and info.Armies["-2"] ~= nil, "he does not come back")
+handlers.WarTap(ann, "RealmNowhere", 0, 0)
+handlers.WarTap(ann, nil, 0 / 0, 0)
+handlers.WarTap(ann, "Army1", 0, 0)
+handlers.WarTap(ann, "RealmHoarhold", 0, 0)
+pass(0.4)
+check(infoOf(ann).Armies["1"].Realm == "Hoarhold", "a tap on a kingdom")
+
+-- Ann storms it, Cat comes along
+handlers.WarTap(cat, "RealmHoarhold", 0, 0)
+pass(12)
+sound()
+check(run.Field and run.Field.Spec.Castle == "Hoarhold" and built == 1, "no battle at the gate")
+check(run.War.Sides[1].Team == 1 and run.War.Sides[3].Team == 1 and run.War.Sides[3].Troops, "both of them")
+check(infoOf(ann).Fight.Attacker == 1 and infoOf(ann).Fight.Men[2] > 20, "guards on the walls")
+handlers.ModeGo(ben, "Kingdoms")
+pass(2)
+sound()
+check(run.War.Sides[2] and next(run.War.Sides[2].Troops) == nil, "he brings soldiers from far away")
+handlers.ModeLeave(ben)
+handlers.ModeLeave(cat)
+handlers.ModeLeave(ann)
 pass(1)
 sound()
+check(ModeService:Now() == nil and built == 0 and bodies[ann].At.X == home.X and bodies[ann].Held == nil, "not home")
 
--- Four kingdoms, long enough
-for id, squad in run.War.Squads do
-	if squad.Side ~= 1 then
-		WarSim.RemoveSquad(run.War, id)
-	end
-end
-give(run, 1, 4)
-pass(1)
-check(last("WarState", ann)[3].Ahead == 1, "nobody is ahead")
-for _ = 1, Config.WinHold + 2 do
-	-- Nobody comes back for them here
-	for id, squad in run.War.Squads do
-		if squad.Side ~= 1 then
-			WarSim.RemoveSquad(run.War, id)
+-- Whole wars ------------------------------------------------------------------------------------------------------------------
+
+local function mine(war, id)
+	local list = {}
+	for squadId, squad in war.Squads do
+		if squad.Side == id then
+			table.insert(list, squadId)
 		end
 	end
-	pass(1)
+	return list
 end
-sound()
-check(ModeService:Now() == nil, "four kingdoms don't win")
-check(last("WarResult", ann)[1].Won and last("WarResult", ann)[1].Title == "Victory!", "the result")
-check(coins[ann] == Config.Coins.Won + 4 * Config.Coins.PerKingdom, `coins: {coins[ann]}`)
-check(giants == 0 and shown[-300] == nil, "the warlord stays behind")
 
--- The gemstone of the warlord
-handlers.ModeGo(ann, "Warlord")
-sound()
-run = ModeService:Now()
-lord = lordOf(run)
-check(Realms.Held(run.War, 2) == #Lone.Holds and Realms.Held(run.War, 1) == 0, "what he holds from the start")
-golem = golemOf(run, lord.Id)
-local one = golem.Most
-handlers.ModeGo(ben, "Warlord")
-check(run.War.Sides[2].Team == run.War.Sides[1].Team and golem.Most > one, "together, and he braver")
-pass(60)
-sound()
-WarSim.HurtBody(run.War, golem.Id, 1e6, 1)
-pass(0.4)
-local gem
-for id, place in run.War.Places do
-	if place.For then
-		gem = id
+-- One second of somebody who fights simply: everybody out, at the gate, at the golem
+local function fight(run, player, seconds)
+	local war, id = run.War, player.UserId
+	local me = run.GolemOf(player)
+	if me == nil or run.Info.Over then
+		return
+	end
+	if seconds % 6 == 0 then
+		handlers.WarRecruit(player, "All")
+	end
+	local gate = if war.Gate then war.Bodies[war.Gate] else nil
+	local shut = gate and not gate.Down
+	local isIn = gate and war.Sides[gate.Side].Team == war.Sides[id].Team
+	local target, least = nil, 320
+	for _, body in war.Bodies do
+		if body.Kind == "Golem" and not body.Down and war.Sides[body.Side].Team ~= war.Sides[id].Team then
+			target = body
+		end
+	end
+	if target == nil then
+		for _, squad in war.Squads do
+			local far = math.abs(squad.X - me.X) + math.abs(squad.Z - me.Z)
+			if war.Sides[squad.Side].Team ~= war.Sides[id].Team and far < least then
+				target, least = squad, far
+			end
+		end
+	end
+	if seconds % 5 == 0 and seconds > 8 then
+		if shut and not isIn then
+			handlers.WarOrder(player, "Attack", mine(war, id), nil, nil, "Body", gate.Id)
+		elseif not shut then
+			handlers.WarOrder(player, "Charge", mine(war, id))
+		end
+	end
+	if shut and not isIn then
+		target = gate
+	end
+	if me.Down then
+		return
+	end
+	if not isIn and seconds > 12 and target then
+		local x, z = target.X - (if shut then 130 else 36), target.Z + (if seconds % 4 < 2 then 26 else -26)
+		local at = bodies[player].At
+		bodies[player].At =
+			Vector3.new(at.X + math.clamp(x - at.X, -25, 25), at.Y, at.Z + math.clamp(z - at.Z, -25, 25))
+	end
+	if target then
+		handlers.WarMove(player, "Throw", target.X, target.Z)
+		handlers.WarMove(player, "Stomp", me.X, me.Z)
 	end
 end
-check(gem, "no gemstone")
-for id, squad in run.War.Squads do
-	if squad.Side < 0 then
-		WarSim.RemoveSquad(run.War, id)
+
+-- On the map: home when few are left, else at the nearest kingdom that isn't theirs
+local function march(run, player)
+	local tokens = run.Board.Tokens
+	local army = run.Info.Armies[tostring(player.UserId)]
+	local at = tokens[`Army{player.UserId}`]
+	if army == nil or at == nil or army.Held > 0 then
+		return
+	end
+	local few = at.Men < 6
+	local own = if army.Team == 1 then "Blue" else "Red"
+	local best, least = nil, math.huge
+	for id, token in tokens do
+		if token.Realm and (token.Color == own) == few then
+			local far = math.sqrt((token.X - at.X) ^ 2 + (token.Z - at.Z) ^ 2)
+			if far < least then
+				best, least = id, far
+			end
+		end
+	end
+	if best then
+		handlers.WarTap(player, best, 0, 0)
+	else
+		for id, token in tokens do
+			if not token.Realm and token.Color ~= own then
+				handlers.WarTap(player, id, 0, 0)
+			end
+		end
 	end
 end
-local ids = {}
-for index = 1, 3 do
-	table.insert(ids, WarSim.AddSquad(run.War, 1, "Spears", golem.X + index * 5, golem.Z).Id)
-end
-handlers.WarOrder(ann, "Capture", ids, nil, nil, "Place", gem)
-pass(Config.Gem.Seconds + 1)
-sound()
-check(ModeService:Now() == nil and last("WarResult", ben)[1].Won, "his gemstone doesn't win")
 
--- A gemstone closes again when the golem gets up, and ours loses the war
-handlers.ModeGo(ann, "Warlord")
-run = ModeService:Now()
-lord = lordOf(run)
-golem = run.GolemOf(ann)
-WarSim.HurtBody(run.War, golem.Id, 1e6, lord.Id)
-pass(0.4)
-check(run.War.Places[`Gem {golem.Id}`] ~= nil, "ours lies open too")
-pass(19)
-check(run.War.Places[`Gem {golem.Id}`] == nil and not golem.Down, "and closes")
-WarSim.HurtBody(run.War, golem.Id, 1e6, lord.Id)
-pass(0.4)
-run.War.Places[`Gem {golem.Id}`].Owner = lord.Id
-pass(0.4)
-check(ModeService:Now() == nil and not last("WarResult", ann)[1].Won, "losing it loses the war")
-
--- Six kingdoms in his hand
-handlers.ModeGo(ann, "Warlord")
-run = ModeService:Now()
-lord = lordOf(run)
-for id, squad in run.War.Squads do
-	if squad.Side >= 0 then
-		WarSim.RemoveSquad(run.War, id) -- nobody takes them back
+local function war(id, players, most)
+	for _, player in players do
+		handlers.ModeGo(player, id)
 	end
+	local run = ModeService:Now()
+	check(run, `no {id}`)
+	local seconds, fights, fightAt, long, inFight = 0, 0, 0, 0, 0
+	while ModeService:Now() == run and seconds < most do
+		if run.Field then
+			if fights ~= run.Fight then
+				fights, fightAt = run.Fight, seconds
+			end
+			inFight += 1
+			long = math.max(long, seconds - fightAt)
+			for _, player in players do
+				fight(run, player, seconds - fightAt)
+			end
+		elseif seconds % 3 == 0 then
+			for _, player in players do
+				march(run, player)
+			end
+		end
+		pass(1)
+		seconds += 1
+		sound()
+	end
+	check(ModeService:Now() == nil, `{id} never ends`)
+	local how = last("WarResult", players[1])[1]
+	print(
+		`{id}, {#players} playing: {if how.Won then "won" else "lost"} after {math.floor(seconds / 60)} min, {seconds - inFight} s on the map, {fights} battles, the longest {long} s. {how.Text}`
+	)
+	check(built == 0 and bodies[players[1]].At.X == home.X, "not home")
+	return how.Won, seconds, fights
 end
-for _ = 1, Lone.LosesHold + 2 do
+
+local paid = coins[ann] or 0
+local TRIES = 3
+local won, long = 0, 0
+for _ = 1, TRIES do
+	local ok, seconds = war("Kingdoms", { ann }, 7200)
+	won += if ok then 1 else 0
+	long += seconds / TRIES
+end
+check(won >= TRIES * 0.6, `only {won} of {TRIES} won`)
+check(long > 240 and long < 2400, `wars of {long} s`)
+check(coins[ann] > paid and Kingdoms.Coins.Won > 0, "no coins")
+won = 0
+for _ = 1, TRIES do
+	won += if war("Warlord", { ann }, 9000) then 1 else 0
+end
+check(won >= 1, "nobody can beat the warlord")
+war("Warlord", { ann, ben }, 9000)
+check(Lone.Rules.Win[2] == 6, "six kingdoms")
+
+-- Who does nothing at all loses
+handlers.ModeGo(ann, "Warlord")
+for _ = 1, 3600 do
 	if ModeService:Now() then
-		give(run, lord.Id, 6)
+		pass(1)
 	end
-	pass(1)
 end
 sound()
-check(ModeService:Now() == nil and not last("WarResult", ann)[1].Won, "six kingdoms don't lose")
-check(giants == 0, "stone giants stay behind")
+check(ModeService:Now() == nil and not last("WarResult", ann)[1].Won, "won by doing nothing")
 print("war_modes: ok")

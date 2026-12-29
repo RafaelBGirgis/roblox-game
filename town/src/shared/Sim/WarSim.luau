@@ -716,7 +716,8 @@ function WarSim.Strike(
 	if only ~= "Squads" then
 		for _, body in bodies do
 			if not body.Down and not body.Safe then
-				WarSim.HurtBody(war, body.Id, damage, side)
+				local share = if war.Field and body.Kind == "Golem" then LINE.Duel else 1
+				WarSim.HurtBody(war, body.Id, damage * share, side)
 				hits += 1
 			end
 		end
@@ -1005,7 +1006,7 @@ local function fight(war: War, squad: Squad, dt: number, blows: { Blow }, onMarc
 		end
 	elseif big and not big.Down and not big.Safe then
 		x, z, room = big.X, big.Z, big.Radius
-		harm = kind.Siege
+		harm = kind.Siege * (if war.Field and big.Kind == "Golem" then LINE.ToGolem else 1)
 	else
 		return false
 	end

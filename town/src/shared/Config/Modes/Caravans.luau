@@ -52,12 +52,7 @@ return table.freeze({
 			Name = "The Tollmaster",
 			Stone = "Ember",
 			Buildings = 40,
-			Scale = 8,
-			Squads = table.freeze({}) :: { string },
 			Health = 700,
-			Supplies = 0,
-			Extra = 0,
-			Mind = table.freeze({ ThinkEvery = 8, Dare = 1.6, Speed = 24, Rest = 0.35, Aim = 26, Pause = 10 }),
 			Captain = table.freeze({
 				ThinkEvery = 2,
 				Out = 4,

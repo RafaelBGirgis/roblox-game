@@ -1,6 +1,6 @@
 --!strict
--- A golem on the field of a war that no player leads (WAR.md): its side, squads and body in the war, the stone giant with a kingdom
--- on it that everybody sees, and its mind (Shared/Sim/War/Warlord). A mode makes one, steps it, and destroys it.
+-- A golem on a battlefield that no player leads (WAR.md): its side, soldiers and body in the war, the stone giant with a kingdom on
+-- it that everybody sees, and its mind (Shared/Sim/War/Captain). A mode makes one, steps it, and destroys it.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,10 +8,8 @@ local Shared = ReplicatedStorage.Shared
 local Captain = require(Shared.Sim.War.Captain)
 local FieldConfig = require(Shared.Config.FieldConfig)
 local KingdomMaker = require(Shared.Sim.KingdomMaker)
-local Land = require(Shared.World.Land)
 local WarConfig = require(Shared.Config.WarConfig)
 local WarSim = require(Shared.Sim.WarSim)
-local Warlord = require(Shared.Sim.War.Warlord)
 
 local RivalBody = require(script.Parent.Parent.World.RivalBody)
 
@@ -19,15 +17,9 @@ export type Numbers = {
 	Name: string,
 	Stone: string,
 	Buildings: number,
-	Scale: number,
-	Squads: { string },
 	Health: number,
-	Supplies: number,
-	Extra: number,
-	Mind: Warlord.Numbers,
-	-- On a battlefield: how he leads there, and who marches out of him
-	Captain: Captain.Numbers?,
-	Troops: { [string]: number }?, -- squads by kind
+	Captain: Captain.Numbers, -- how he leads
+	Troops: { [string]: number }?, -- who marches out of him: squads by kind
 	Men: { [string]: number }?, -- or men by kind
 }
 export type LordGolem = {
@@ -54,13 +46,13 @@ local POSES: { [string]: { number } } = {
 
 local LordGolem = {}
 
--- `start`: where it begins, and goes back to when it is tired. On a battlefield nil will do: the start of its team
+-- `place`: where it begins; nil: the start of its team
 function LordGolem.New(run: any, team: number, place: { X: number, Z: number }?, numbers: Numbers): LordGolem
 	local war: WarSim.War = run.War
-	local field = war.Field
-	local start: { X: number, Z: number } = place or (assert(field, "where does it begin?").Starts[team] :: any)
+	local field = assert(war.Field, "a golem without a field")
+	local start: { X: number, Z: number } = place or (field.Starts[team] :: any)
 	local side = WarSim.WildId(war)
-	WarSim.AddSide(war, side, { Name = numbers.Name, Team = team, Color = "Red", Supplies = numbers.Supplies })
+	WarSim.AddSide(war, side, { Name = numbers.Name, Team = team, Color = "Red" })
 	local body = assert(
 		WarSim.AddBody(war, {
 			Side = side,
@@ -74,34 +66,25 @@ function LordGolem.New(run: any, team: number, place: { X: number, Z: number }?,
 		}),
 		"no room for a warlord"
 	)
-	if field then
-		if numbers.Men then
-			WarSim.SetMen(war, side, numbers.Men)
-		else
-			WarSim.SetTroops(war, side, numbers.Troops or WarConfig.Troops)
-		end
+	if numbers.Men then
+		WarSim.SetMen(war, side, numbers.Men)
+	else
+		WarSim.SetTroops(war, side, numbers.Troops or WarConfig.Troops)
 	end
-	for index, kind in (if field then {} else numbers.Squads) :: { string } do
-		local turn = index / #numbers.Squads * math.pi * 2
-		local out = WarConfig.Start.Out
-		WarSim.AddSquad(war, side, kind, start.X + math.cos(turn) * out, start.Z + math.sin(turn) * out)
-	end
-	local captain = if field and numbers.Captain then Captain.New(war, side, body.Id, numbers.Captain) else nil
-	local mind: any = captain or Warlord.New(side, body.Id, start.X, start.Z, numbers.Mind)
-	local pace = if captain then captain.Numbers.Speed else numbers.Mind.Speed
+	local captain = Captain.New(war, side, body.Id, numbers.Captain)
+	local pace = numbers.Captain.Speed
 
 	-- What one sees
 	local dice = Random.new()
 	local state = KingdomMaker.Rival(TOWN_ID, numbers.Name, numbers.Buildings, function(): number
 		return dice:NextNumber()
 	end)
-	local scale = if field then field.Spec.Golem or FieldConfig.Golem else numbers.Scale
+	local scale = field.Spec.Golem or FieldConfig.Golem
 	local rival = RivalBody.Build(numbers.Name, TOWN_ID, scale, 7, numbers.Stone)
 	rival.Root.CanCollide = false -- it goes where the war says it goes
 	local stand = RivalBody.RootHeight * scale
 	local function at(low: number): Vector3
-		local ground = if field then field.HeightAt(body.X, body.Z) else (Land.TravelAt(body.X, body.Z))
-		return Vector3.new(body.X, ground + stand - low, body.Z)
+		return Vector3.new(body.X, field.HeightAt(body.X, body.Z) + stand - low, body.Z)
 	end
 	rival.Model:PivotTo(CFrame.new(at(0)))
 	run.Services.StateService:Show(state)
@@ -109,7 +92,7 @@ function LordGolem.New(run: any, team: number, place: { X: number, Z: number }?,
 
 	local ready: { [string]: number } = {}
 	local blowUntil, blow, upAt = 0, "Stand", nil :: number?
-	local yaw, stride, posed = if field then math.atan2(start.X - field.X, start.Z - field.Z) else 0, 0, "Stand"
+	local yaw, stride, posed = math.atan2(start.X - field.X, start.Z - field.Z), 0, "Stand"
 	local limbs: any = rival.Limbs
 	local motors: { Motor6D } = { limbs.LeftArm, limbs.RightArm, limbs.LeftLeg, limbs.RightLeg }
 	local function pose(name: string)
@@ -132,8 +115,7 @@ function LordGolem.New(run: any, team: number, place: { X: number, Z: number }?,
 				WarSim.RaiseBody(war, body.Id, body.Most * GOLEM.UpShare)
 			end
 		end
-		WarSim.Give(war, side, numbers.Extra * dt / 60)
-		local wanted = if captain then Captain.Step(war, captain, ready) else Warlord.Step(war, mind, ready)
+		local wanted = Captain.Step(war, captain, ready)
 		if wanted and run.Services.ModeService:Strike(body.Id, wanted.Move, wanted.X, wanted.Z, ready) then
 			blow, blowUntil = wanted.Move, war.Clock + 1.6
 			if wanted.Move == "Throw" then
@@ -144,12 +126,8 @@ function LordGolem.New(run: any, team: number, place: { X: number, Z: number }?,
 		local striking = war.Clock < blowUntil
 		local walking = false
 		if not body.Down and not striking then
-			local toX, toZ = mind.GoX, mind.GoZ
-			if field then
-				local way = field.Find(body.X, body.Z, toX, toZ)[1]
-				toX, toZ = way[1], way[2]
-			end
-			local dx, dz = toX - body.X, toZ - body.Z
+			local way = field.Find(body.X, body.Z, captain.GoX, captain.GoZ)[1]
+			local dx, dz = way[1] - body.X, way[2] - body.Z
 			local far = math.sqrt(dx * dx + dz * dz)
 			if far > 6 then
 				local go = math.min(1, pace * dt / far)

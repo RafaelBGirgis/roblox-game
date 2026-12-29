@@ -28,6 +28,7 @@ local EDGE = 8
 local GAP = 6
 local TOP = 44
 local FREE_W, FREE_H = 172, 176
+local BOARD_TOP = 118 -- what the mode shows over the war map on an upright screen
 WarLayout.Orders = 4
 WarLayout.Moves = 6
 
@@ -147,14 +148,22 @@ function WarLayout.Sheet(w: number, h: number, rows: number, row: number): Sheet
 	}
 end
 
--- The war map that fills the screen: as big as it can be under the goal. `ratio`: width of the land by its height
+-- The war map that fills the screen: as big as it can be under the goal, beside what the mode shows at the left, or upright under it.
+-- `ratio`: width of the land by its height
 function WarLayout.Board(w: number, h: number, touch: boolean, ratio: number): Rect
-	local goal = WarLayout.War(w, h, touch).Goal
-	local top = goal.Y + goal.H + GAP
+	local war = WarLayout.War(w, h, touch)
+	local free = war.Free
+	local top = war.Goal.Y + war.Goal.H + GAP
+	if h > w then
+		top += BOARD_TOP
+		local wide = math.min(w - EDGE * 2, (h - top - EDGE) * ratio)
+		return rect((w - wide) / 2, h - EDGE - wide / ratio, wide, wide / ratio)
+	end
 	local roomW, roomH = w - EDGE * 2, h - top - EDGE
-	local wide = math.min(roomW, roomH * ratio)
+	local wide = math.min(roomW - free.W - GAP, roomH * ratio)
 	local high = wide / ratio
-	return rect((w - wide) / 2, top + (roomH - high) / 2, wide, high)
+	-- In the middle, unless that column is in its way
+	return rect(math.max(free.X + free.W + GAP, (w - wide) / 2), top + (roomH - high) / 2, wide, high)
 end
 
 -- The map over everything, the squads at its foot. `ratio`: width of the land by its height

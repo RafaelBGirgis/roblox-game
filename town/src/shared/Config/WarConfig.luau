@@ -220,6 +220,10 @@ return table.freeze({
 		OutEvery = 1.4,
 		Harm = 0.42,
 		Wall = 0.5,
+		-- Soldiers decide a battle, not two golems that trade blows: harm of soldiers to a golem, and of a golem to another
+		ToGolem = 1.5,
+		Duel = 0.65,
+		Blow = 0.6, -- and of its stomps and rocks to soldiers
 	}),
 	-- Heart: lost with every man, and when the golem falls; it comes back when nobody hurts them
 	Heart = table.freeze({ PerLoss = 1.45, GolemDown = 0.5, After = 5, PerSecond = 0.02, Near = 0.06 }),

@@ -11,12 +11,7 @@ return table.freeze({
 		Name = "Warlord Grimstone",
 		Stone = "Ember",
 		Buildings = 60,
-		Scale = 8,
-		Squads = table.freeze({}) :: { string },
-		Health = 850,
-		Supplies = 0,
-		Extra = 0,
-		Mind = table.freeze({ ThinkEvery = 8, Dare = 1.6, Speed = 20, Rest = 0.35, Aim = 20, Pause = 10 }),
+		Health = 1000,
 		Captain = table.freeze({
 			ThinkEvery = 2.5,
 			Out = 6,
@@ -28,7 +23,7 @@ return table.freeze({
 			Duel = 0.4,
 			Forms = false,
 		}) :: Captain.Numbers,
-		Troops = table.freeze({ Spears = 4, Reapers = 3, Archers = 4 }) :: { [string]: number },
+		Troops = table.freeze({ Spears = 3, Reapers = 2, Archers = 3 }) :: { [string]: number },
 	}),
 	MorePerPlayer = 0.7, -- share of his troops and courage for each player after the first
 	Coins = table.freeze({ Won = 250, Lost = 60 }),

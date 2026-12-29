@@ -198,7 +198,7 @@ check(not Controller.IsOn(), "on before the server said so")
 listeners.ModeState({ Id = "Kingdoms", In = true, Names = { "Me" }, Open = true })
 check(Controller.IsOn(), "not on")
 
-local KingdomsConfig = load(node("src/shared/Config/Modes/Kingdoms"))
+local RealmsConfig = load(node("src/shared/Config/RealmConfig")).Realms
 local function squad(id, side, kind, x, z, men, extra)
 	local new = {
 		Id = id,
@@ -250,7 +250,7 @@ local function state(squads: number)
 	end
 	local places = {}
 	local index = 0
-	for id in KingdomsConfig.Realms or KingdomsConfig.Places or {} do
+	for id in RealmsConfig do
 		index += 1
 		table.insert(places, {
 			Id = id,
@@ -537,6 +537,52 @@ do
 		end
 		check(seen, `{where}: no map`)
 	end)
+	-- The army's panel of the wars over the kingdoms beside it, at its fullest
+	modeKit.Keys({}, function() end)
+	local View = load(node("src/client/War/CampaignView")).New(function()
+		return "Take the warlord's kingdoms, then beat him. He holds 3, and with 6 he wins.", 0.5
+	end)
+	local army = {
+		Team = 1,
+		Name = "Me",
+		Troops = {
+			Spears = 3,
+			Archers = 3,
+			Climbers = 2,
+			Shieldwall = 2,
+			Longbows = 2,
+			Harpooners = 2,
+			Reedrunners = 1,
+		},
+		Most = 16,
+		Next = 12,
+		Held = 0,
+		Do = "Go",
+	}
+	local campaign = setmetatable(
+		{ Me = 1, Info = { Armies = { ["1"] = army }, Held = { 2, 3 }, Ahead = 0, WinIn = 0, Left = 700 } },
+		{ __index = modeKit }
+	)
+	View.Start(campaign)
+	page("campaign", function(where)
+		View.Update(campaign)
+		hud(where, Fake.Input == "Touch", true)
+		local seen = false
+		for _, item in Fake.shown(W, H) do
+			if item.Thing.Name == "Army" then
+				seen = true
+				local land = load(node("src/client/War/WarLayout")).Board(
+					W,
+					H,
+					Fake.Input == "Touch",
+					load(node("src/client/Ui/MapLayout")).Ratio
+				)
+				check(item.X + item.W <= land.X or item.Y + item.H <= land.Y + 1, `{where}: the army lies on the map`)
+			end
+		end
+		check(seen, `{where}: no army`)
+	end)
+	View.Stop(campaign)
 	local MapLayout = load(node("src/client/Ui/MapLayout"))
 	local land
 	for _, item in Fake.shown(W, H) do
