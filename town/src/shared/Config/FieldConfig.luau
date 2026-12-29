@@ -21,6 +21,9 @@ return table.freeze({
 	Gate = table.freeze({ Health = 700, Radius = 16 }), -- the castle's
 	Golem = 6.5, -- size of the golems: about 34 studs tall
 	Camera = 19, -- its distance, in units of the body
+	Slope = 0.62, -- how far it looks down for each stud forwards: over the golem, at the soldiers before it
+	Sight = 26, -- studs round the golem, and a little before it, that walls and trees never hide
+	Aftermath = 5, -- seconds between the end of a fight and the way home
 	Clear = 85, -- studs round the starts, and behind them where the camera is, without anything tall
 	Prepare = 0.016, -- seconds of every frame spent on writing it
 	-- Trees, rocks and flowers: tries, and how big

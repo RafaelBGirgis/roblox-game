@@ -18,7 +18,11 @@ return {
 			end
 		end
 		local count = `{info.Ours} against {info.His}`
-		if mine and mine.Down then
+		if info.Over then
+			kit.Goal(
+				if lord and lord.Down then "The warlord has fallen. Harrowmead is yours!" else "The battle is over."
+			)
+		elseif mine and mine.Down then
 			kit.Goal(`Your golem has fallen. Win with the soldiers you have! {count}.`)
 		elseif gate and not gate.Down then
 			kit.Goal(`Break the gate: send your squads, throw rocks. {count}.`, 1 - gate.Health / gate.Most)

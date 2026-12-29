@@ -1,7 +1,6 @@
 --!strict
 -- The battle for Harrowmead (WAR.md, "Battlefields"): the players' soldiers march out of their golems, break the gate and beat the
--- warlord who holds the castle. Whoever has neither a
--- golem on its feet nor soldiers on the field has lost.
+-- warlord who holds the castle. Whoever has neither a golem on its feet nor soldiers on the field has lost.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared

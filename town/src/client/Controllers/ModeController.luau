@@ -856,7 +856,7 @@ local function raise(current: Run, spec: Battlefield.Spec?, fight: number)
 	table.clear(known)
 	screen.SetField(battle ~= nil)
 	setBoard(false)
-	controllers.CameraController.SetFight(if battle then FieldConfig.Camera else nil)
+	controllers.CameraController.SetFight(if battle then FieldConfig.Camera else nil, battle ~= nil)
 	setMap(false)
 end
 

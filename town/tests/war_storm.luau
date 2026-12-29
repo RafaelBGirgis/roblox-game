@@ -78,6 +78,7 @@ Environment.Random.new = function()
 	}
 end
 
+math.randomseed(7) -- the same battles every time
 local anna = newPlayer(1, "Anna", 100)
 newPlayer(2, "Ben", 200)
 local home = bodies[anna].At
@@ -121,58 +122,73 @@ check(result.Won == false, "won by doing nothing")
 check(bodies[anna].At.X == home.X and bodies[anna].Held == nil and built == 0, "not home as before")
 print(`doing nothing: {result.Text}`)
 
--- Whoever leads well wins
-local wins, long = 0, 0
-for try = 1, 8 do
-	run = go()
-	broken = 0
-	local seconds, open = 0, 0
-	while ModeService:Now() == run and seconds < 800 do
-		pass(1)
-		seconds += 1
-		if ModeService:Now() ~= run then
-			break
-		end
-		if seconds % 6 == 0 then
-			handlers.WarRecruit(anna, "All")
-		end
-		local gate, me = gateOf(run), run.GolemOf(anna)
-		if seconds % 5 == 0 and #mine(run) >= (if open > 0 then 1 else 5) then
-			if not gate.Down then
-				handlers.WarOrder(anna, "Attack", mine(run), nil, nil, "Body", gate.Id)
-			else
-				handlers.WarOrder(anna, "Charge", mine(run))
+-- Somebody plays: `walks` goes from side to side before the warlord, so that his rocks miss; without it they stand still there
+local function play(tries, walks)
+	local wins, long = 0, 0
+	for try = 1, tries do
+		local run = go()
+		broken = 0
+		local seconds, open, ended = 0, 0, 0
+		while ModeService:Now() == run and seconds < 800 do
+			pass(1)
+			seconds += 1
+			if ModeService:Now() ~= run then
+				break
+			end
+			ended += if run.Info.Over then 1 else 0
+			if seconds % 6 == 0 then
+				handlers.WarRecruit(anna, "All")
+			end
+			local gate, me = gateOf(run), run.GolemOf(anna)
+			local lord
+			for _, body in run.War.Bodies do
+				if body.Side < 0 and body.Kind == "Golem" then
+					lord = body
+				end
+			end
+			if seconds % 5 == 0 and #mine(run) >= (if open > 0 then 1 else 5) then
+				if not gate.Down then
+					handlers.WarOrder(anna, "Attack", mine(run), nil, nil, "Body", gate.Id)
+				else
+					handlers.WarOrder(anna, "Charge", mine(run))
+				end
+			end
+			-- The golem walks up behind them and throws
+			if seconds > 15 and not me.Down then
+				local castle = run.Field.Castle
+				local x = castle.GateX - (if gate.Down then -36 else 150)
+				local z = if walks then castle.GateZ + (if seconds % 4 < 2 then 30 else -30) else castle.GateZ
+				local at = bodies[anna].At
+				bodies[anna].At =
+					Vector3.new(at.X + math.clamp(x - at.X, -25, 25), at.Y, at.Z + math.clamp(z - at.Z, -25, 25))
+			end
+			local target = if gate.Down then lord else gate
+			if target and not target.Down and not me.Down then
+				handlers.WarMove(anna, "Throw", target.X, target.Z)
+				handlers.WarMove(anna, "Stomp", me.X, me.Z)
+			end
+			if gate.Down and open == 0 then
+				open = seconds
+			elseif gate.Down then
+				check(broken == 1, "the gate still stands")
 			end
 		end
-		-- The golem walks up behind them and throws
-		if seconds > 15 then
-			local x = run.Field.Castle.GateX - (if gate.Down then -20 else 150)
-			local at = bodies[anna].At
-			bodies[anna].At = Vector3.new(at.X + math.clamp(x - at.X, -25, 25), at.Y, at.Z)
-		end
-		local target = if gate.Down then nil else gate
-		for _, body in run.War.Bodies do
-			if gate.Down and body.Side < 0 and body.Kind == "Golem" and not body.Down then
-				target = body
-			end
-		end
-		if target and not me.Down then
-			handlers.WarMove(anna, "Throw", target.X, target.Z)
-			handlers.WarMove(anna, "Stomp", me.X, me.Z)
-		end
-		if gate.Down and open == 0 then
-			open = seconds
-		elseif gate.Down then
-			check(broken == 1, "the gate still stands")
-		end
+		local how = last("WarResult", anna)[1]
+		print(`{try}: {if how.Won then "won" else "lost"} after {seconds} s, gate open after {open} s. {how.Text}`)
+		check(ended >= 4 and ended <= 6, `{ended} s to see the end`)
+		wins += if how.Won then 1 else 0
+		long += seconds / tries
+		check(built == 0, "the ground is still there")
 	end
-	local how = last("WarResult", anna)[1]
-	print(`{try}: {if how.Won then "won" else "lost"} after {seconds} s, gate open after {open} s. {how.Text}`)
-	wins += if how.Won then 1 else 0
-	long += seconds / 8
-	check(built == 0, "the ground is still there")
+	return wins, long
 end
-check(wins >= 5, `only {wins} of 8 won`)
-check(long > 70 and long < 420, `a battle of {long} s`)
+print("Who keeps moving:")
+local wins, long = play(12, true)
+check(wins >= 7, `only {wins} of 12 won`)
+check(long > 90 and long < 420, `a battle of {long} s`)
+print("Who stands still:")
+local still = play(12, false)
+print(`{wins} and {still} of 12`)
+check(still < wins, `standing still wins {still} of 12`)
 check((coins[anna] or 0) > 0 and #warned == 0, `warnings: {table.concat(warned, ", ")}`)
 print("war_storm: ok")
