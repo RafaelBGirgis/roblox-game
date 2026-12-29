@@ -185,7 +185,7 @@ local Hordes = {
 	TownPeople = 90,
 	TownPower = 0.5,
 	TownLeast = 0.5,
-	TownMost = 2.1,
+	TownMost = 2.5,
 	-- Every night that was won makes the next one harder
 	NightStrength = 0.35,
 	NightHealth = 0.1,
