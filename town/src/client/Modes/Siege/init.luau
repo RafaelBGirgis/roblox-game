@@ -31,6 +31,8 @@ type Mine = {
 	SentAt: number,
 	Pushed: { [string]: number }, -- Up, Down, Left, Right: when the player last pushed that way
 	Stone: string?, -- the glowing stone that up leads to
+	Resting: boolean, -- up waits on a ledge until the grip is back
+	Past: string?, -- the ledge that the player does not want to rest on: up was pressed again there
 	View: CFrame?, -- the camera, for smoothness
 	Back: Vector3?, -- from the colossus to the sieger, level
 	Swing: number, -- how far the camera went round to keep the rock out of the way, in degrees
@@ -127,6 +129,17 @@ local function wayTo(mine: Mine, state: SiegeSim.Packed, one: SiegeSim.Shown, pu
 			goal = SiegeWay.Goal(siege, spot, goal) or goal
 		end
 		mine.Stone = goal
+		local node = SiegeSim.NodeAt(spot)
+		if node and fresh then
+			mine.Past = node
+		elseif node and node ~= mine.Past then
+			mine.Past = nil
+		end
+		local comes = act ~= nil and act.Move == "Swat" and not act.Landed
+		mine.Resting = goal ~= node and not comes and mine.Past == nil and SiegeWay.Rests(spot, one.Grip, mine.Resting)
+		if mine.Resting then
+			return nil, nil
+		end
 		if goal then
 			return SiegeWay.Up(spot, goal)
 		end
@@ -154,6 +167,7 @@ end
 
 local function climb(kit: Kit, mine: Mine, state: SiegeSim.Packed, one: SiegeSim.Shown)
 	local pushed = push()
+	mine.Resting = mine.Resting and pushed.Magnitude > 0.2
 	local now = os.clock()
 	local to, way = nil :: string?, nil :: number?
 	if pushed.Magnitude > 0.2 then
@@ -176,7 +190,7 @@ end
 
 -- The words at the top ----------------------------------------------------------------------------------------------
 
-local function goal(kit: Kit, state: SiegeSim.Packed, one: SiegeSim.Shown?)
+local function goal(kit: Kit, mine: Mine, state: SiegeSim.Packed, one: SiegeSim.Shown?)
 	local stones = state.Giant.Stones
 	local left, whole, count = 0, 0, 0
 	for id, stone in CONFIG.Stones do
@@ -209,7 +223,9 @@ local function goal(kit: Kit, state: SiegeSim.Packed, one: SiegeSim.Shown?)
 		local place = if node then CONFIG.Nodes[node] else nil
 		if place and place.Stone and stones[place.Stone] > 0 and (count >= CONFIG.Stones[place.Stone].After) then
 			text = "Hammer the glowing stone!"
-		elseif place and place.Ledge and one.Grip < 75 then
+		elseif mine.Resting then
+			text = "Resting. You climb on when your grip is back"
+		elseif place and place.Ledge and one.Grip < CONFIG.Breath.Below then
 			text = "Rest here until your grip is back"
 		elseif one.Grip < 30 then
 			text = "Your grip is going. Rest on a ledge."
@@ -540,6 +556,7 @@ function Siege.Start(kit: Kit)
 		Keys = "",
 		SentAt = 0,
 		Pushed = {},
+		Resting = false,
 		AimMoved = 0,
 		Swing = 0,
 		Swung = 0,
@@ -571,7 +588,7 @@ function Siege.Told(kit: Kit, payload: any)
 	mine.Field.Events(payload.Events)
 	local one = shownOf(state, me)
 	mine.Panel.Show(state, one)
-	goal(kit, state, one)
+	goal(kit, mine, state, one)
 	setKeys(kit, mine, state, one)
 end
 
@@ -586,7 +603,11 @@ function Siege.Step(kit: Kit, dt: number)
 	setCamera(kit, mine, one)
 	if one and one.State == "Climb" and state.Over == nil then
 		climb(kit, mine, state, one)
-	elseif one == nil and state.Over == nil then
+	else
+		-- After a fall it begins again with the nearest stone
+		mine.Stone, mine.Resting, mine.Past = nil, false, nil
+	end
+	if state.Over == nil and one == nil then
 		aim(kit, mine, state, dt)
 	end
 	if one then

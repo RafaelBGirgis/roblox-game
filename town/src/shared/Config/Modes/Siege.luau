@@ -65,6 +65,7 @@ local Siege = {
 	Climb = 0.23, -- units a second
 	LastStep = 0.18, -- units before a hold within which a climber who stops goes on to it
 	Grip = 100,
+	Breath = table.freeze({ Below = 85, Until = 97 }), -- grip: up stops by itself on a ledge below the one, and goes on from the other
 	GripMoving = 6.5, -- lost a second
 	GripStill = 2,
 	GripHammer = 5, -- a blow
