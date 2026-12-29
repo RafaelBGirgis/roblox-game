@@ -33,6 +33,16 @@ local Modes: { [string]: Mode } = {
 		Open = true,
 		Most = 4,
 	},
+	Hordes = {
+		On = true,
+		Name = "Night hordes",
+		Text = "Creatures climb out of the mine and up your golem. Keep your gemstone until dawn.",
+		Icon = "Deep",
+		Order = 5,
+		People = 36,
+		Open = true,
+		Most = 3,
+	},
 	Warlord = {
 		On = true,
 		Name = "Rival warlord",

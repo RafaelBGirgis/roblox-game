@@ -41,6 +41,8 @@ UNIT = REPO / "tests" / "unit"
 LUNE_RUNS = [
     ("war_run", ""),
     ("war_caravans_run", ""),
+    ("war_hordes_run", ""),
+    ("war_hordes_screen", ""),
     ("war_siege_run", ""),
     ("war_siege_ui", ""),
     ("war_giants_run", ""),
