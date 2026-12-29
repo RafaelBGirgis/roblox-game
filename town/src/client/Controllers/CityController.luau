@@ -4661,6 +4661,8 @@ end
 function Act.onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId then
 		return
+	elseif TownStore.IsFighting() and event.Kind ~= "Secret" then
+		return -- nobody plans a town in the middle of a battle or in the mine
 	elseif event.Kind == "LowRoof" then
 		local state = mine()
 		local house = if state and event.Building then CityWords.Building(state, event.Building) else nil
