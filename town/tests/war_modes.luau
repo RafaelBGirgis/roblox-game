@@ -65,6 +65,14 @@ Stage.Services.StateService = {
 		shown[id] = nil
 	end,
 }
+local state -- of the campaign that runs
+local Campaign = table.clone(Loader.Require("src/shared/Sim/War/Campaign.luau"))
+local newCampaign = Campaign.New
+Campaign.New = function(rules)
+	state = newCampaign(rules)
+	return state
+end
+Loader.Replace("src/shared/Sim/War/Campaign.luau", Campaign)
 local ModeService = Stage.Load()
 local Kingdoms = Loader.Require("src/shared/Config/Modes/Kingdoms.luau")
 local Lone = Loader.Require("src/shared/Config/Modes/Warlord.luau")
@@ -117,6 +125,24 @@ check(infoOf(ann).Armies["1"].Realm == "Hoarhold", "a tap on a kingdom")
 check(board(ann)["Army-2"].Beside == "RealmRustgate" and board(ann).Army1.Beside == nil, "who stands beside a kingdom")
 local odds = infoOf(ann).Armies["1"].Odds
 check(odds.RealmHoarhold == "Good" and odds.RealmRustgate and odds.RealmHarrowmead == nil, "no odds")
+
+-- On the way there it becomes too strong: one warning, and a new one only for a new order
+local function warnings()
+	local many = 0
+	for _, call in Stage.Sent do
+		many += if call.Name == "WarSay" and string.find(tostring(call.Args[1]), "too strong") then 1 else 0
+	end
+	return many
+end
+local before, hoarhold = warnings(), state.Realms.Hoarhold
+check(before == 0, "warned without a reason")
+local guards = hoarhold.Troops
+hoarhold.Troops = { Shieldwall = 40 }
+pass(1)
+check(warnings() == 1, `{warnings()} warnings on the way`)
+handlers.WarTap(ann, "RealmHoarhold", 0, 0)
+check(warnings() == 2, "no warning for the new order")
+hoarhold.Troops = guards
 
 -- Ann storms it, Cat comes along
 handlers.WarTap(cat, "RealmHoarhold", 0, 0)
