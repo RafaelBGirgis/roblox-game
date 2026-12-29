@@ -155,7 +155,7 @@ local function sayWhat(run: Run, now: HordesNight.Night, event: HordesNight.Even
 			run.Say(`Wave {count} of {#Hordes.Waves}. Here they come!`, "Bad")
 		end
 	elseif kind == "Calm" then
-		run.Say("Beaten back! Your people mend what they can.", "Good")
+		run.Say("Beaten back! Your wounded are on their feet again. Call them out.", "Good")
 	elseif kind == "Open" then
 		run.Say(`The ground breaks open in {Hordes.Holes[count].Name}. Squads that hold the hole shut it.`, "Bad")
 	elseif kind == "Shut" then

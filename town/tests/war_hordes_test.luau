@@ -2,6 +2,7 @@
 -- The mode Hordes: the rules of a night, and how towns of different sizes hold.
 -- CAVERNS: on
 return function(h)
+	local BoardingSim = h.load("Sim/BoardingSim")
 	local CityConfig = h.load("Config/CityConfig")
 	local Hordes = h.load("Config/Modes/Hordes")
 	local HordesNight = h.load("Sim/War/HordesNight")
@@ -25,6 +26,7 @@ return function(h)
 		local war = WarSim.New(dice(seed), Hordes.Kinds)
 		local night = HordesNight.new(war, level, 1, dice(seed + 1))
 		WarSim.AddSide(war, ME, { Name = "Me", Team = 1, Color = "Blue", Supplies = 0 })
+		WarSim.SetTroops(war, ME, Hordes.Troops)
 		local stand, golem = Hordes.Stand, WarConfig.Golem
 		local body = WarSim.AddBody(war, {
 			Side = ME,
@@ -40,12 +42,13 @@ return function(h)
 	end
 
 	-- Plays it as a player of little skill would: squads stay with the golem, more are called, it stomps when somebody is near
+	-- `crowd`: whoever waits inside is called at once, every 40 seconds, and stays where it comes out
 	-- `slow`: seconds a beginner lets pass before the next stomp; and calls squads only twice a minute
-	local function play(night, war, body, stomps, squads, seconds, slow)
+	local function play(night, war, body, stomps, squads, seconds, slow, crowd)
 		local move = WarConfig.Golem.Moves.Stomp
 		local seen = { Most = 0, Kinds = {}, Downs = 0 }
 		local stompAt, upAt, callAt = 0, 0, 0
-		local troops = table.clone(Hordes.Troops)
+		local troops = war.Sides[ME].Troops
 		local took = os.clock()
 		while night.Phase ~= "Dawn" and night.Phase ~= "Lost" and night.Clock < (seconds or 900) do
 			local events = WarSim.Step(war, DT)
@@ -70,7 +73,8 @@ return function(h)
 				end
 			end
 			if squads and night.Clock >= callAt then
-				callAt = night.Clock + (if slow then 20 else 2)
+				callAt = night.Clock
+					+ (if crowd and WarSim.CountTroops(war, ME) == 0 then 40 elseif slow and not crowd then 20 else 2)
 				-- Troops that wait inside the golem cost nothing
 				local kind = nil
 				for _, name in WarConfig.Trained do
@@ -78,11 +82,9 @@ return function(h)
 				end
 				local new = nil
 				if kind then
-					WarSim.Give(war, ME, WarConfig.Kinds[kind].Cost)
 					new = WarSim.Recruit(war, ME, kind)
-					troops[kind] -= if new then 1 else 0
 				end
-				if new then
+				if new and not crowd then
 					WarSim.Order(war, ME, { new.Id }, { Do = "Defend", Body = body.Id })
 				end
 			end
@@ -156,22 +158,29 @@ return function(h)
 		end)
 	end
 
-	test("a beginner who stomps every ten seconds wins the first night over most towns", function()
-		local won, all = 0, 0
-		for _, town in TOWNS do
-			local line = ""
-			for seed = 1, 4 do
-				local state = town.Make()
-				local night, war, body = begin(state, 1, seed * 131, state.Army)
-				play(night, war, body, true, true, nil, 10)
-				all += 1
-				won += if night.Phase == "Dawn" then 1 else 0
-				line ..= ` {night.Phase}@{night.Wave}`
+	for _, crowd in { false, true } do
+		test(
+			`a beginner who stomps every ten seconds wins the first night over most towns{if crowd
+				then ", all men out at once"
+				else ""}`,
+			function()
+				local won, all = 0, 0
+				for _, town in TOWNS do
+					local line = ""
+					for seed = 1, 4 do
+						local state = town.Make()
+						local night, war, body = begin(state, 1, seed * 131, state.Army)
+						play(night, war, body, true, true, nil, 10, crowd)
+						all += 1
+						won += if night.Phase == "Dawn" then 1 else 0
+						line ..= ` {night.Phase}@{night.Wave}`
+					end
+					print(`{town.Name}:{line}`)
+				end
+				check(won >= all * 0.75, `{won} of {all}`)
 			end
-			print(`{town.Name}:{line}`)
-		end
-		check(won >= all * 0.75, `{won} of {all}`)
-	end)
+		)
+	end
 
 	test("towers and walls hold them up", function()
 		local function hold(bare)
@@ -296,5 +305,11 @@ return function(h)
 		end
 		HordesTown.Stomp(town)
 		check(town.Beaten > 4 and town.Beaten < 25, `{town.Beaten} of 40 fell`)
+		-- Also those inside, who are at the gemstone
+		local foe = town.Foes[1]
+		foe.Climbing, foe.Node = 0, BoardingSim.Node("Chest", 1)
+		local before = foe.Health
+		HordesTown.Stomp(town)
+		check(foe.Health < before and foe.Dazed > 0, "a stomp does nothing inside")
 	end)
 end

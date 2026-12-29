@@ -592,9 +592,10 @@ function HordesTown.Stomp(town: Town)
 			if town.Random() < rule.Fall then
 				hurt(town, foe, foe.Health)
 			end
-		elseif GridConfig.Grids[(BoardingSim.Place(foe.Node))].Kind == "Deck" then
-			foe.Dazed = math.max(foe.Dazed, rule.DeckDaze)
-			hurt(town, foe, rule.DeckDamage)
+		else
+			local deck = GridConfig.Grids[(BoardingSim.Place(foe.Node))].Kind == "Deck"
+			foe.Dazed = math.max(foe.Dazed, if deck then rule.DeckDaze else rule.CaveDaze)
+			hurt(town, foe, if deck then rule.DeckDamage else rule.CaveDamage)
 		end
 	end
 end

@@ -18,6 +18,7 @@ export type Golem = {
 	Town: HordesTown.Town,
 	Scale: number, -- the mode keeps these two up to date
 	Yaw: number, -- 0 looks to -Z
+	Men: { [string]: number }, -- soldiers by kind, as the night began
 }
 type Pack = { Squad: number, Kind: string, Men: number, OrderAt: number, ClimbAt: number, SpitAt: number }
 type Ram = { Body: number, King: boolean, RamAt: number, Angle: number }
@@ -123,6 +124,7 @@ function HordesNight.Join(
 		Town = HordesTown.new(state, soldiers, night.Random),
 		Scale = scale,
 		Yaw = 0,
+		Men = WarSim.MenOf(night.War, side),
 	}
 	night.Golems[side] = golem
 	return golem
@@ -234,6 +236,21 @@ local function lookAtBurrows(night: Night)
 		if place and place.Owner ~= night.Wild and not night.Shut[hole] then
 			night.Shut[hole] = true
 			report(night, { Kind = "Shut", Count = hole })
+		end
+	end
+end
+
+-- After a wave the wounded are on their feet again, inside the golem
+local function healMen(night: Night)
+	for side, golem in night.Golems do
+		local own = night.War.Sides[side]
+		local troops = if own then own.Troops else nil
+		if troops then
+			local now = WarSim.MenOf(night.War, side)
+			for kind, first in golem.Men do
+				local fallen = math.max(0, first - (now[kind] or 0))
+				troops[kind] = (troops[kind] or 0) + math.floor(fallen * Hordes.Back + 0.5)
+			end
 		end
 	end
 end
@@ -542,11 +559,13 @@ local function stepPhase(night: Night, dt: number)
 			finish(night, "Dawn")
 		else
 			closeBurrows(night)
+			healMen(night)
 			enter(night, "Calm", Hordes.CalmSeconds)
 			report(night, { Kind = "Calm", Count = night.Wave })
 		end
 	elseif night.Clock >= night.PhaseEnds then
 		if not last then
+			healMen(night)
 			startWave(night)
 		elseif night.Clock >= night.PhaseEnds + Hordes.WaveMost then
 			finish(night, "Dawn") -- the sun is up, and the rest of them run

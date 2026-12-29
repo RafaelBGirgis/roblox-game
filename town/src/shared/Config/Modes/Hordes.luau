@@ -136,12 +136,13 @@ local Hordes = {
 	Field = { Land = { X = -66, Z = 28 }, Night = true, Golem = 9 },
 	-- Where the golem stands when the night begins, and how far from there it may go
 	Stand = Vector3.new(-60, 0, 0),
-	Turn = 38, -- degrees it stands turned away from the mine: the camera behind it sees the mine past its shoulder
+	Turn = 55, -- degrees it stands turned away from the mine: the camera behind it sees the mine past its shoulder
 	Beside = 48, -- studs between two golems there
 	Leash = 170,
 	AwaySeconds = 8, -- so long it may be further out, then it is back
 	-- Squads that wait inside the golem and march out when they are called
 	Troops = { Spears = 4, Archers = 3, Climbers = 2 } :: { [string]: number },
+	Back = 0.6, -- of the men who fell, so many are on their feet again after a wave
 	-- Where they come out: the mine first, then burrows that break open later in the night. Squads that hold a burrow shut it:
 	-- whoever was still to come from there takes the way through the mine
 	Holes = {
@@ -184,7 +185,7 @@ local Hordes = {
 	TownPeople = 90,
 	TownPower = 0.5,
 	TownLeast = 0.5,
-	TownMost = 2.4,
+	TownMost = 2.1,
 	-- Every night that was won makes the next one harder
 	NightStrength = 0.35,
 	NightHealth = 0.1,
@@ -229,6 +230,8 @@ local Hordes = {
 	Stomp = {
 		DeckDamage = 13,
 		DeckDaze = 1.6,
+		CaveDamage = 10, -- inside, on the way to the gemstone and around it
+		CaveDaze = 1.3,
 		Fall = 0.3, -- chance for each climber to lose its hold, which finishes it
 	},
 

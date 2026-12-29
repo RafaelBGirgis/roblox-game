@@ -10,7 +10,7 @@ All numbers are in `Config/Modes/Hordes`.
 
 1. The golem stands across the meadow from the mine and has 14 seconds to turn. Its troops wait inside (`Troops`) and come out when they are called. **They climb the side that faces them**, so a golem can turn its best walls to them.
 2. Each wave comes out of the mine; from wave 3 on burrows break open in the north and the south too. **Squads that hold a burrow shut it** for that wave.
-3. Between waves people mend what broke, towers first.
+3. Between waves people mend what broke, towers first, and most of the fallen soldiers (`Back`) are on their feet again inside the golem.
 4. The last wave is led by the Old Grumblehide.
 5. Creatures that stand at the gemstone for 15 seconds take it: the night is lost. Castles make it take longer, more creatures shorter.
 
@@ -22,7 +22,7 @@ All numbers are in `Config/Modes/Hordes`.
 | Grumblehide | rams the golem: a house falls, the guards stagger |
 
 Towers shoot at creatures on the golem, and from open decks at those on the ground. Barracks and the army of the town post guards. A stomp hurts everybody near the
-golem, shakes those on it and throws climbers off.
+golem, hurts and stuns those on it and inside it, and throws climbers off.
 
 Bigger towns meet bigger hordes. Every night won makes the next one harder, until the player leaves the server.
 
