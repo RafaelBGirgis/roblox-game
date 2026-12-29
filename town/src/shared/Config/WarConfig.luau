@@ -193,6 +193,7 @@ return table.freeze({
 	Direct = 170, -- studs that are walked straight, without looking for a road
 	Arrived = 7,
 	Apart = 15, -- between the middles of two squads of a team that stand together
+	ChargeApart = 80, -- studs further a squad that charges goes for a place of its own, for each friend who is on the way to this one
 	Guard = 75, -- who defends goes for enemies this near to what they guard
 	Leash = 110, -- and turns back this far from it
 	Notice = 45, -- on the way to a place they stop for enemies this near

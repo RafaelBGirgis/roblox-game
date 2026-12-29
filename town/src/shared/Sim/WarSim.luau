@@ -50,6 +50,7 @@ export type Squad = {
 	HurtAt: number,
 	Form: Form,
 	Heart: number, -- 0..1; at 0 they run home. Only on a battlefield
+	Toward: string?, -- the place it goes for, when it charges and there is no enemy
 }
 export type Body = {
 	Id: number,
@@ -1118,6 +1119,31 @@ local function settle(squad: Squad, x: number, z: number)
 	squad.Order = { Do = "Defend", X = x, Z = z, Face = squad.Order.Face }
 end
 
+-- A charge with no enemy on the field goes for the nearest place to take: the ropes of a siege. Not all for the same one
+local function chargePlace(war: War, squad: Squad): Place?
+	local best: Place?, least = nil, math.huge
+	for id, place in war.Places do
+		local owner = war.Sides[place.Owner]
+		if mayTake(war, squad.Side, place) and not (owner and owner.Team == war.Sides[squad.Side].Team) then
+			local cost = apart(squad.X, squad.Z, place.X, place.Z)
+			for _, other in war.Squads do
+				if
+					other ~= squad
+					and other.Side == squad.Side
+					and other.Order.Do == "Charge"
+					and other.Toward == id
+				then
+					cost += WarConfig.ChargeApart
+				end
+			end
+			if cost < least or (cost == least and best and id < best.Id) then
+				best, least = place, cost
+			end
+		end
+	end
+	return best
+end
+
 local function stepSquad(war: War, squad: Squad, dt: number, blows: { Blow })
 	squad.Fighting, squad.Moving = false, false
 	local order = squad.Order
@@ -1129,7 +1155,11 @@ local function stepSquad(war: War, squad: Squad, dt: number, blows: { Blow })
 		return
 	elseif order.Do == "Charge" then
 		squad.FoeSquad, squad.FoeBody = findFoe(war, squad, squad.X, squad.Z, math.huge)
-		fight(war, squad, dt, blows, false)
+		local place = if fight(war, squad, dt, blows, false) then nil else chargePlace(war, squad)
+		squad.Toward = if place then place.Id else nil
+		if place then
+			march(war, squad, place.X, place.Z, place.Radius * 0.6, dt)
+		end
 		return
 	elseif order.Do == "Move" then
 		local x, z = seatAt(war, squad, order.X :: number, order.Z :: number)

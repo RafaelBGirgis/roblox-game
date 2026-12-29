@@ -331,11 +331,13 @@ check(last()[2] == "Defend" and last()[6] == "Body" and last()[7] == 1, "with me
 tap("Hold")
 check(last()[2] == "Defend" and #last()[3] == 1 and last()[4] ~= nil, "hold where they stand")
 tap("All")
-tap("All")
-local count = #calls
+local everybody = 0
 click(0, 60)
-check(#calls == count, "nobody was chosen")
+everybody = #last()[3]
 tap("All")
+click(0, 60)
+check(everybody > 2 and #last()[3] == everybody, "a second tap on All let some of them go")
+local count
 
 -- The golem
 key(Enum.KeyCode.Q)

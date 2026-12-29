@@ -450,4 +450,47 @@ return function(h)
 			check(field.InYard(squad.X, squad.Z), `one stands outside at {squad.X - castle.X}, {squad.Z - castle.Z}`)
 		end
 	end)
+	test("a charge without an enemy goes for the places to take, not all for the same one", function()
+		local war, field = new({ Land = "Harrowmead" })
+		golem(war, 2).Safe = true
+		local ids = {}
+		for index, dx in { -60, 60 } do
+			WarSim.AddPlace(
+				war,
+				{ Id = `Rope{index}`, Name = "Rope", X = field.X + dx, Z = field.Z, Radius = 16, Seconds = 4, For = 1 }
+			)
+			table.insert(ids, WarSim.AddSquad(war, 1, "Spears", field.X - 20, field.Z + 90 + index).Id)
+		end
+		check(WarSim.Order(war, 1, ids, { Do = "Charge" }) == 2, "they don't go")
+		run(war, 25)
+		for index = 1, 2 do
+			check(war.Places[`Rope{index}`].Owner == 1, `nobody took rope {index}`)
+		end
+		-- An enemy comes first again
+		local foe = WarSim.AddSquad(war, 2, "Spears", field.X, field.Z + 150)
+		run(war, 1)
+		check(war.Squads[ids[1]].FoeSquad == foe.Id, "they stay where they are")
+	end)
+	test("above: ten squads and their golem fit in the first picture of an upright phone", function()
+		local AboveMath = h.load("AboveMath")
+		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead", Above = true })
+		local at = golem(war, 1)
+		for _ = 1, 10 do
+			local squad = WarSim.AddSquad(war, 1, "Spears", at.X, at.Z)
+			squad.Order = { Do = "Defend", Body = at.Id }
+		end
+		run(war, 20)
+		local first = FieldConfig.Above.FirstAt
+		local x, z = field.Starts[1].X + first.X, field.Starts[1].Z + first.Z
+		local wide, high = 390, 844
+		local half = AboveMath.PerPixel(AboveMath.First(wide, high), high) * wide / 2
+		local function fits(what, one, room)
+			local right = AboveMath.OnMap(one.X - x, one.Z - z, 1)
+			check(math.abs(right) + room <= half - 5, `{what}: {right} of {half}`)
+		end
+		fits("golem", at, at.Radius)
+		for id, squad in war.Squads do
+			fits(`squad {id}`, squad, 13) -- half of what a squad is wide in the picture
+		end
+	end)
 end

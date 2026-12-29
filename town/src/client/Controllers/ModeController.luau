@@ -222,13 +222,9 @@ local function showSquads()
 end
 
 local function chooseAll()
-	local list = mine()
-	local all = #picked() == #list
 	table.clear(chosen)
-	if not all then
-		for _, squad in list do
-			chosen[squad.Id] = true
-		end
+	for _, squad in mine() do
+		chosen[squad.Id] = true
 	end
 	showSquads()
 end
@@ -709,27 +705,31 @@ local function setAbove(battle: Battlefield.Field?)
 	controllers.CameraController.SetAway(true)
 	controllers.HeftController.Lead(true)
 	GuiService.TouchControlsEnabled = false
-	current.Above = AboveView.new(battle, { X = start.X + 45, Z = start.Z }, {
-		Pick = function(at: Vector2, more: boolean)
-			local target = whoAt(at, POINTER, true)
-			chooseTarget(if isMine(target) then target else nil, more)
-		end,
-		Order = function(at: Vector2)
-			orderAt(at, POINTER)
-		end,
-		Tap = function(at: Vector2)
-			local target = whoAt(at, HAND, true)
-			if isMine(target) then
-				chooseTarget(target, false)
-			else
-				orderAt(at, HAND)
-			end
-		end,
-		Box = chooseBox,
-		Free = function(): boolean
-			return sheets.Open() == nil and not cover.IsShown() and current.Camera == nil
-		end,
-	})
+	current.Above = AboveView.new(
+		battle,
+		{ X = start.X + FieldConfig.Above.FirstAt.X, Z = start.Z + FieldConfig.Above.FirstAt.Z },
+		{
+			Pick = function(at: Vector2, more: boolean)
+				local target = whoAt(at, POINTER, true)
+				chooseTarget(if isMine(target) then target else nil, more)
+			end,
+			Order = function(at: Vector2)
+				orderAt(at, POINTER)
+			end,
+			Tap = function(at: Vector2)
+				local target = whoAt(at, HAND, true)
+				if isMine(target) then
+					chooseTarget(target, false)
+				else
+					orderAt(at, HAND)
+				end
+			end,
+			Box = chooseBox,
+			Free = function(): boolean
+				return sheets.Open() == nil and not cover.IsShown() and current.Camera == nil
+			end,
+		}
+	)
 	current.Lead = GolemLead.new(battle, current.View, {
 		Me = player.UserId,
 		Body = function(): WarView.Body?
