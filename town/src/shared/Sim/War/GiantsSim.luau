@@ -44,6 +44,8 @@ export type Fight = {
 	NextBlow: number,
 	NextPower: number,
 	Knelt: number,
+	NextFresh: number, -- squads for the golems
+	Fresh: number, -- how many times they came
 	Health: number, -- at the end of the last step
 	Told: { [string]: boolean },
 	Over: boolean,
@@ -129,6 +131,8 @@ function GiantsSim.New(war: WarSim.War, id: string, players: number, field: Gian
 		NextBlow = 0,
 		NextPower = 0,
 		Knelt = 0,
+		NextFresh = 0,
+		Fresh = 0,
 		Health = health,
 		Told = {},
 		Over = false,
@@ -189,6 +193,62 @@ local function callUp(fight: Fight, notes: { Note })
 	for index, side in golems do
 		for more = 1, RULES.Gift do
 			WarSim.AddSquad(war, side, kind, gx - more * 16, gz - index * 14)
+		end
+	end
+end
+
+-- One more squad gets ready in every golem that stands
+local function refresh(fight: Fight, notes: { Note })
+	local war, rules = fight.War, RULES.Fresh
+	if war.Clock < fight.NextFresh then
+		return
+	end
+	fight.NextFresh = war.Clock + rules.Every
+	fight.Fresh += 1
+	local kind = rules.Kinds[(fight.Fresh - 1) % #rules.Kinds + 1]
+	for _, body in war.Bodies do
+		local own = if body.Kind == "Golem" and not body.Down then war.Sides[body.Side] else nil
+		if own and own.Troops and WarSim.CountTroops(war, body.Side) < rules.Most then
+			own.Troops[kind] = (own.Troops[kind] or 0) + war.Kinds[kind].Men
+			if not fight.Told.Fresh then
+				fight.Told.Fresh = true
+				table.insert(notes, {
+					Kind = "Say",
+					Text = "Fresh soldiers wait in your golem. Call them out!",
+					Tone = "Good",
+				})
+			end
+		end
+	end
+end
+
+-- Squads run out of the rings they stand in
+local function dodge(fight: Fight, dt: number)
+	local war, field = fight.War, fight.Field
+	for _, squad in war.Squads do
+		local worst: Spot? = nil
+		for _, one in fight.Spots do
+			if
+				one.Squads > 0
+				and war.Clock >= one.From + RULES.Dodge.After
+				and far(squad.X, squad.Z, one.X, one.Z) < one.Radius
+				and (worst == nil or one.At < worst.At)
+			then
+				worst = one
+			end
+		end
+		if worst == nil then
+			continue
+		end
+		local dx, dz = squad.X - worst.X, squad.Z - worst.Z
+		local long = math.sqrt(dx * dx + dz * dz)
+		if long < 0.5 then
+			dx, dz, long = math.cos(squad.Id), math.sin(squad.Id), 1 -- right in the middle: anywhere, but not all the same way
+		end
+		local step = war.Kinds[squad.Kind].Speed * RULES.Dodge.Speed * dt
+		local x, z = squad.X + dx / long * step, squad.Z + dz / long * step
+		if field.IsInside(x, z) then
+			squad.X, squad.Z = x, z
 		end
 	end
 end
@@ -468,11 +528,15 @@ function GiantsSim.Step(fight: Fight, dt: number): { Note }
 			body.Safe = false
 			enter(fight, "March")
 			fight.NextBlow, fight.NextPower = now + 5, now + 14
+			fight.NextFresh = now + RULES.Fresh.Every
 			callUp(fight, notes)
 		end
 		fight.Health = body.Health
 		return notes
 	end
+
+	refresh(fight, notes)
+	dodge(fight, dt)
 
 	-- To his knees
 	local mark = RULES.KneelsAt[fight.Knelt + 1]

@@ -36,7 +36,7 @@ return function(h)
 		local bots, spots = {}, {}
 		for index = 1, players do
 			local side = 100 + index
-			WarSim.AddSide(war, side, { Name = "Bot", Team = GiantsConfig.Players, Color = "Blue", Supplies = 60 })
+			WarSim.AddSide(war, side, { Name = "Bot", Team = GiantsConfig.Players, Color = "Blue" })
 			local x, z = GiantsField.StartOf(FIELD, spots)
 			table.insert(spots, { x, z })
 			local body = WarSim.AddBody(war, {
@@ -48,10 +48,9 @@ return function(h)
 				Radius = WarConfig.Golem.Radius,
 				Health = WarConfig.Golem.Health,
 			})
-			for kind, many in GiantsConfig.Troops do
-				for _ = 1, many do
-					WarSim.AddSquad(war, side, kind, x + 20, z)
-				end
+			WarSim.SetTroops(war, side, GiantsConfig.Troops)
+			for _, kind in GiantsConfig.Squads do
+				WarSim.AddSquad(war, side, kind, x + 20, z)
 			end
 			table.insert(
 				bots,
@@ -83,6 +82,9 @@ return function(h)
 				local x, z = if blow.X then blow.X else me.X, if blow.Z then blow.Z else me.Z
 				WarSim.Strike(war, bot.Side, x, z, MOVES[blow.Move].Radius, MOVES[blow.Move].Bodies, "Bodies")
 			end
+		end
+		for _, kind in GiantsConfig.Squads do -- everybody out, as with Call
+			WarSim.Recruit(war, bot.Side, kind)
 		end
 		local mine = {}
 		for id, squad in war.Squads do
@@ -192,6 +194,47 @@ return function(h)
 			check(won >= 4, `{id}: only {won} of 6 won`)
 			check(all / 6 > 110 and all / 6 < 360, `{id}: {all / 6} s`)
 		end
+	end)
+
+	test("there are soldiers with him until the end, and they run out of his rings", function()
+		for _, id in { "Ember", "SnowedIn", "Eldest" } do
+			local empty, all = 0, 0
+			local fight, bots = begin(id, 1, 51)
+			run(fight, bots, 0.6, function()
+				if fight.Phase == "March" or fight.Phase == "Siege" or fight.Phase == "Kneel" then
+					all += 1
+					empty += if WarSim.CountSquads(fight.War, bots[1].Side) == 0 then 1 else 0
+				end
+			end)
+			print(`  {id}: {all * DT // 1} s, without soldiers for {empty * DT // 1} s`)
+			check(empty / all < 0.15, `{id}: {empty / all}`)
+		end
+		local fight = begin("Ember", 1)
+		while fight.Phase == "Wake" do
+			WarSim.Step(fight.War, DT)
+			GiantsSim.Step(fight, DT)
+		end
+		local him = fight.War.Bodies[fight.Body]
+		local squad = WarSim.AddSquad(fight.War, 101, "Spears", him.X + 90, him.Z)
+		local now = fight.War.Clock
+		table.insert(fight.Spots, {
+			X = squad.X + 8,
+			Z = squad.Z,
+			Radius = 24,
+			From = now,
+			At = now + 2,
+			Look = "Blow",
+			Golems = 0,
+			Squads = 30,
+			Walls = 0,
+		})
+		local x, before = squad.X + 8, squad.Health
+		for _ = 1, 11 do
+			WarSim.Step(fight.War, DT)
+			GiantsSim.Step(fight, DT)
+		end
+		check(far(squad.X, squad.Z, x, him.Z) > 24, `still in it: {squad.X - x}`)
+		expect(squad.Health, before)
 	end)
 
 	test("four golems need about as long as one, and it is not over at once", function()

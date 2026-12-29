@@ -145,7 +145,7 @@ function Giants.Step(run: Run, dt: number, _events: { any })
 	for _, note in GiantsSim.Step(fight, dt) do
 		local kind, name = note.Kind, fight.Giant.Name
 		if kind == "Comes" then
-			run.Say(`{name} walks at {realmName(note)}. Its soldiers have joined you.`, "Bad")
+			run.Say(`Soldiers of {realmName(note)} have joined you. Stop him before he is there!`, "Good")
 		elseif kind == "Reaches" then
 			run.Say(`{name} is at the walls of {realmName(note)}!`, "Bad")
 		elseif kind == "Falls" then
