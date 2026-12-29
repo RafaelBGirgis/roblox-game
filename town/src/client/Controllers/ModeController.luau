@@ -491,7 +491,7 @@ local function whoAt(at: Vector2, finger: number, oursFirst: boolean): Target?
 		local away = current.Field.AwayFrom(id, x, z)
 		local cost = away - (if oursFirst and squad.Side == player.UserId then reach else 0)
 		if away < reach and cost < least then
-			best, least = { Kind = "Squad", X = squad.X, Z = squad.Z, Id = id }, cost
+			best, least = { Kind = "Squad", X = squad.X, Z = squad.Z, Id = id } :: Target, cost
 		end
 	end
 	if best then
@@ -507,7 +507,7 @@ local function whoAt(at: Vector2, finger: number, oursFirst: boolean): Target?
 			local dx = math.abs(foot.X - at.X)
 			local dy = math.max(0, at.Y - foot.Y - wide * 0.4, head.Y - at.Y)
 			if dx < wide and dy < finger and dx < least then
-				best, least = { Kind = "Body", X = body.X, Z = body.Z, Id = id }, dx
+				best, least = { Kind = "Body", X = body.X, Z = body.Z, Id = id } :: Target, dx
 			end
 		end
 	end

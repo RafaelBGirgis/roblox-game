@@ -228,7 +228,9 @@ function WarScreen.new(root: Frame, actions: Actions)
 		Visible = false,
 		Parent = supplies,
 	})
-	pickGolem.Activated:Connect(actions.Golem)
+	pickGolem.Activated:Connect(function()
+		actions.Golem()
+	end)
 	Kit.Corner(pickGolem)
 	local chosenEdge = Kit.Stroke(pickGolem, Theme.Honey, 3)
 	chosenEdge.Enabled = false
