@@ -7,7 +7,7 @@ local Campaign = require(ReplicatedStorage.Shared.Sim.War.Campaign)
 local CampaignRun = require(script.Parent.Parent.War.CampaignRun)
 local Config = require(ReplicatedStorage.Shared.Config.Modes.Kingdoms)
 
-return CampaignRun.New(Config.Rules, Config.Coins, function(state: Campaign.State): number
+return CampaignRun.New(Config.Rules, Config.Coins :: any, function(state: Campaign.State): number
 	return if Campaign.CountPlayers(state, 2) < Campaign.CountPlayers(state, 1) then 2 else 1
 end, function(state: Campaign.State, team: number): boolean
 	return Campaign.CountPlayers(state, 3 - team) > 0

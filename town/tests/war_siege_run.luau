@@ -278,6 +278,36 @@ if shown(ann).State == "Climb" then
 	check(shown(ann).State == "Ground" and not part(ann).Anchored, "let go, and free")
 end
 
+-- Their golem changes sides: the soldiers go round it, not between its feet
+do
+	local function nearest(): number
+		local least, giant = math.huge, told(ann).State.Giant
+		for _, squad in run.War.Squads do
+			if squad.Side == 1 then
+				least = math.min(least, math.sqrt((squad.X - giant.X) ^ 2 + (squad.Z - giant.Z) ^ 2))
+			end
+		end
+		return least
+	end
+	local function stand(side: number)
+		local giant = told(ann).State.Giant
+		part(ann).Position = Vector3.new(giant.X + side * 60, 30, giant.Z)
+	end
+	if shown(ann).State == "Ground" then
+		stand(-1)
+		pass(16)
+		local before = nearest()
+		stand(1)
+		local least = math.huge
+		for _ = 1, 160 do
+			pass(0.1)
+			least = math.min(least, nearest())
+		end
+		check(before == math.huge or least > 90, `soldiers crossed at {least} studs, from {before}`)
+		print(`soldiers round it: {before} studs before, {least} at the nearest`)
+	end
+end
+
 -- Ropes: a place that soldiers take is a held rope
 local held = run.War.Places.RopeNorth
 held.Owner = 1

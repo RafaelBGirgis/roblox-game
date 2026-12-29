@@ -225,8 +225,8 @@ function CampaignRun.New(
 	end
 
 	local function man(run: Run, on: Fight, realm: Campaign.Realm)
-		local field = assert(run.Field)
-		local castle = assert(field.Castle)
+		local field = assert(run.Field, "a fight has its field")
+		local castle = assert(field.Castle, "a siege has its castle")
 		local side = WarSim.WildId(run.War)
 		local color = if realm.Team == 0 then "Grey" else COLORS[realm.Team]
 		WarSim.AddSide(run.War, side, { Name = `The guards of {realm.Name}`, Team = DEFEND, Color = color })

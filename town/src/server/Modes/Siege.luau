@@ -294,6 +294,12 @@ local function holdBack(run: any, field: Field)
 		end
 		-- In rows of five across the way from the colossus to their golem, and beyond
 		local turn = (if away > 1 then math.atan2(dx, dz) else giant.Turn) + (squad.Seat % 5 - 2) * 0.2
+		-- To another side they go round it step by step, never between its feet
+		local now = math.atan2(squad.X - giant.X, squad.Z - giant.Z)
+		local round = (turn - now + math.pi) % (math.pi * 2) - math.pi
+		if math.abs(round) > CONFIG.SquadsRound then
+			turn = now + CONFIG.SquadsRound * math.sign(round)
+		end
 		local out = near + math.floor(squad.Seat / 5) * 26
 		local x, z = giant.X + math.sin(turn) * out, giant.Z + math.cos(turn) * out
 		if waits and (waits.X - x) ^ 2 + (waits.Z - z) ^ 2 < 24 ^ 2 then

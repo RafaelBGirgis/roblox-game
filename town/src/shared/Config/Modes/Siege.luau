@@ -36,6 +36,7 @@ local Siege = {
 	RestAsPlayer = 0.6, -- a player who is the colossus chooses faster
 	KneelSpare = 2.5, -- seconds of peace while it staggers and goes down
 	SquadsWait = 165, -- studs from it: soldiers who only follow their golem come no nearer, out of reach of its fists
+	SquadsRound = 0.6, -- radians: so far round it they go in one stretch when their golem has changed sides
 	SquadDamage = 60, -- of a slam or a stomp, on soldiers in the ring
 
 	-- Siegers

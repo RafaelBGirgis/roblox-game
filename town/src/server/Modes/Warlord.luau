@@ -9,7 +9,7 @@ local Config = require(ReplicatedStorage.Shared.Config.Modes.Warlord)
 
 local OURS, HIS = 1, 2
 
-return CampaignRun.New(Config.Rules, Config.Coins, function(_state: Campaign.State): number
+return CampaignRun.New(Config.Rules, Config.Coins :: any, function(_state: Campaign.State): number
 	return OURS
 end, function(_state: Campaign.State, team: number): boolean
 	return team == HIS

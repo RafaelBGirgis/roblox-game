@@ -204,13 +204,13 @@ function Campaign.Order(state: State, id: number, goal: Goal): boolean
 		if realm == nil then
 			return false
 		end
-		goal = { Do = "Realm", X = realm.X, Z = realm.Z, Realm = realm.Id }
+		goal = { Do = "Realm", X = realm.X, Z = realm.Z, Realm = realm.Id } :: Goal
 	elseif goal.Do == "Army" then
 		local foe = Campaign.Army(state, goal.Army)
 		if foe == nil or foe.Team == army.Team then
 			return false
 		end
-		goal = { Do = "Army", X = foe.X, Z = foe.Z, Army = foe.Id }
+		goal = { Do = "Army", X = foe.X, Z = foe.Z, Army = foe.Id } :: Goal
 	end
 	army.Goal, army.LookAt = goal, 0
 	return true
