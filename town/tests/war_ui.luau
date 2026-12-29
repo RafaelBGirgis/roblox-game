@@ -654,6 +654,20 @@ do
 		listeners.WarSay("Drag round soldiers to choose them. Right click sends them.", "Info")
 		hud(where, Fake.Input == "Touch")
 	end)
+	-- Who waits inside takes the squads' place, and the field stays free
+	key(Enum.KeyCode.C)
+	check(Fake.find("Call1", W, H) and Fake.find("CallAll", W, H), "nobody to call")
+	check(not Fake.find("GoSpears", W, H) and not Fake.find("All", W, H), "a sheet, or the squads as well")
+	HUD[table.find(HUD, "Squads")] = "Calls"
+	page("above-calls", function(where)
+		hud(where, Fake.Input == "Touch")
+	end)
+	tap("Call1")
+	check(last()[1] == "WarRecruit" and last()[2] == "Spears", "the wrong ones come")
+	key(Enum.KeyCode.One)
+	check(last()[1] == "WarRecruit" and last()[2] == "Spears", "the number calls nobody")
+	tap("CallAll")
+	check(last()[2] == "All" and Fake.find("All", W, H) and not Fake.find("Call1", W, H), "the squads don't come back")
 	fromAbove = false
 	services.Players.LocalPlayer.Character = nil
 	cameraAt(0, 0)

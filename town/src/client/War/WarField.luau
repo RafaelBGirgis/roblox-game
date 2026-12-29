@@ -17,6 +17,7 @@ local Puffs = require(Client:WaitForChild("Juice").Puffs)
 local Settings = require(Client.Ui.Settings)
 local Theme = require(Client.Ui.Theme)
 local WarConfig = require(Shared.Config.WarConfig)
+local Behind = require(War.Behind)
 local WarIcons = require(War.WarIcons)
 local WarView = require(Shared.WarView)
 
@@ -24,7 +25,7 @@ local LOOK = WarConfig.Look
 local MOVES = WarConfig.Golem.Moves
 local SET, MAN = "WorldTrade", "Guard"
 local ARMY = "WorldArmy" -- of a battle seen from above: a man, and his cloth
-local SHADE, LIT = Color3.fromRGB(30, 38, 24), Color3.fromRGB(255, 255, 255) -- the spot he stands on, and when he is chosen
+local SHADE, LIT = Color3.fromRGB(30, 38, 24), Color3.fromRGB(255, 226, 96) -- the spot he stands on, and when he is chosen
 local SMOOTH = 7 -- how quickly what is drawn follows what the server says
 local JUMP = 70 -- studs: further than that it has been put somewhere else
 local BIG = LOOK.Tall / 4.6 -- the sizes below are for a man of 4.6 studs
@@ -50,6 +51,7 @@ type Figure = {
 	Y: number,
 	YAt: number,
 	Phase: number,
+	Behind: boolean?, -- something covers him, and he shines through it
 	Put: { number }?, -- seen from above: where he was drawn last, so that who stands still costs nothing
 }
 type Runner = { Figure: Figure, Way: number, Age: number }
@@ -180,6 +182,10 @@ function WarField.new(
 	local pickIn, clock = 0, 0
 	local moved: { BasePart }, frames: { CFrame } = {}, {}
 	local above = battle ~= nil and battle.Spec.Above == true
+	local behind: any = nil -- War/Behind, seen from above
+	local behindOf: number? = nil -- the squad whose men were looked at last
+	local golemRing: BasePart? = nil
+	local ringOn = false
 	local focus: Vector3? = nil -- what a player looks at who sees it from above
 	local staffHigh = if above then LOOK.Above.Banner else LOOK.Banner
 	local flag = if above then LOOK.Above.Cloth else FLAG
@@ -194,6 +200,9 @@ function WarField.new(
 		return (LOOK.Colors :: any)[if one then one.Color else "Grey"]
 	end
 	field.ColorOf = colorOf
+	if above then
+		behind = Behind.new(folder, colorOf)
+	end
 
 	local function eye(): Vector3
 		if focus then
@@ -293,7 +302,21 @@ function WarField.new(
 		table.insert(frames, frame)
 	end
 
+	local function setBehind(figure: Figure, side: number?)
+		local on = side ~= nil
+		if behind == nil or (figure.Behind == true) == on then
+			return
+		end
+		figure.Behind = on
+		local home: Instance = if side then behind.Of(side) else folder
+		figure.Part.Parent = home
+		if figure.Tool then
+			figure.Tool.Parent = home
+		end
+	end
+
 	local function giveBack(figure: Figure)
+		setBehind(figure, nil)
 		figure.Part.CFrame = HIDDEN
 		figure.Put = nil
 		if figure.Spot then
@@ -362,7 +385,8 @@ function WarField.new(
 			local color = if lit then LIT else SHADE
 			if spot.Color ~= color then
 				spot.Color = color
-				spot.Transparency = if lit then 0.4 else 0.6
+				spot.Transparency = if lit then 0.1 else 0.6
+				spot.Size = if lit then Vector3.new(0.3, 5.8, 5.8) else Vector3.new(0.3, 4.7, 4.7)
 			end
 			put(spot, CFrame.new(figure.X, figure.Y + 0.25, figure.Z) * CFrame.Angles(0, 0, math.pi / 2))
 		end
@@ -435,7 +459,7 @@ function WarField.new(
 		local look = if kind then kind.Look else "Spears"
 		local staff = newPart("Pole", Vector3.new(0.8, staffHigh, 0.8), Theme.Wood, folder)
 		local cloth = newPart("Banner", Vector3.new(0.3, flag, flag * 1.5), color, folder)
-		local tag = newTag(staff, 40, 30, staffHigh / 2 + 2.5, LOOK.Within)
+		local tag = newTag(staff, if above then 46 else 40, 30, staffHigh / 2 + 2.5, LOOK.Within)
 		local back: Frame = Kit.new("Frame", {
 			Name = "Back",
 			BackgroundColor3 = color:Lerp(Theme.Shade, 0.25),
@@ -471,7 +495,7 @@ function WarField.new(
 			Pole = staff,
 			Cloth = cloth,
 			Tag = tag,
-			Bar = bar(tag, UDim2.new(0, 0, 1, -5), UDim2.new(1, 0, 0, 5)),
+			Bar = bar(tag, UDim2.new(0, 0, 1, if above then -7 else -5), UDim2.new(1, 0, 0, if above then 7 else 5)),
 			Y = groundAt(squad.X, squad.Z),
 			Far = 0,
 			Gap = 1,
@@ -792,6 +816,33 @@ function WarField.new(
 		end
 	end
 
+	-- Whose men something covers: one squad a frame, that is each of them a few times a second
+	local function lookBehind()
+		local camera = workspace.CurrentCamera
+		if behind == nil or camera == nil then
+			return
+		end
+		local id, group = next(groups, if behindOf and groups[behindOf] then behindOf else nil)
+		behindOf = id
+		if group == nil or group.Gone then
+			return
+		end
+		local eyeAt = camera.CFrame.Position
+		local golems: { Behind.Golem } = {}
+		for bodyId, body in view.Bodies do
+			local name = names[bodyId]
+			if name and body.Kind == "Golem" and not body.Down then
+				table.insert(golems, { X = name.X, Y = groundAt(name.X, name.Z), Z = name.Z, Radius = body.Radius })
+			end
+		end
+		local chest = LOOK.Above.Man * 1.5
+		local near = behind.Near(Vector3.new(group.X, group.Y + chest, group.Z), eyeAt, 30)
+		for _, figure in group.Figures do
+			local at = Vector3.new(figure.X, figure.Y + chest, figure.Z)
+			setBehind(figure, if behind.Covered(at, eyeAt, near, golems) then group.Side else nil)
+		end
+	end
+
 	-- What happens -------------------------------------------------------------------------------------------------------
 
 	local function addEffect(step: (age: number) -> boolean, ending: () -> ())
@@ -981,13 +1032,30 @@ function WarField.new(
 		return least
 	end
 
-	function field.SetChosen(new: { [number]: boolean })
-		chosen = new
+	function field.SetChosen(new: { [number]: boolean }, golem: boolean?)
+		chosen, ringOn = new, golem == true
 	end
 
 	local function drawCircles()
 		if above then
-			return -- every man has a spot of his own
+			-- Every man has a spot of his own; the golem a wide one
+			local ring = golemRing
+			local at: CFrame? = nil
+			local wide = 0
+			for id, body in view.Bodies do
+				if ringOn and body.Side == me and body.Kind == "Golem" and not body.Down then
+					at, wide = field.BodyAt(id), body.Radius * 2.5
+				end
+			end
+			if at and ring == nil then
+				local made = newPart("Chosen", Vector3.new(0.4, wide, wide), LIT, folder, Enum.PartType.Cylinder)
+				made.Transparency = 0.45
+				golemRing, ring = made, made
+			end
+			if ring then
+				put(ring, if at then at * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.pi / 2) else HIDDEN)
+			end
+			return
 		end
 		local index = 0
 		for id in chosen do
@@ -1035,6 +1103,7 @@ function WarField.new(
 			stepName(id, name, dt)
 		end
 		drawCircles()
+		lookBehind()
 		if #moved > 0 then
 			workspace:BulkMoveTo(moved, frames, Enum.BulkMoveMode.FireCFrameChanged)
 		end

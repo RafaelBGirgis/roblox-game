@@ -24,7 +24,9 @@ export type Actions = {
 	Form: () -> (),
 	Move: (move: string) -> (),
 	Leave: () -> (),
-	Golem: () -> (), -- a press on its health: choose it, and look there
+	Golem: () -> (), -- a press on its health: choose it, the second time look there
+	CallAll: () -> (), -- in a battle seen from above: out of the golem
+	CallKind: (order: number) -> (),
 	Look: (x: number, z: number) -> (), -- on the small map
 }
 
@@ -45,10 +47,11 @@ local function icon(name: string, props: { [string]: any }): Frame
 end
 
 -- The row of squads; also at the foot of the map
-function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) -> ())
+-- `calls`: the row of those who wait inside instead, which has one colour
+function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) -> (), calls: boolean?)
 	local bar = {}
 	local holder: ScrollingFrame = Kit.new("ScrollingFrame", {
-		Name = "Squads",
+		Name = if calls then "Calls" else "Squads",
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 0,
 		ClipsDescendants = true,
@@ -59,7 +62,10 @@ function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) 
 	local tall = false
 	type Made = { Key: Kit.Key, Icon: Frame, Look: string, Men: TextLabel, Bar: Kit.Bar }
 	local made: { [number]: Made } = {}
-	local all = Kit.Key({ Name = "All", Text = "All", TextSize = 16, Color = Theme.Stone, Parent = holder }, onAll)
+	local all = Kit.Key(
+		{ Name = if calls then "CallAll" else "All", Text = "All", TextSize = 16, Color = Theme.Stone, Parent = holder },
+		onAll
+	)
 	local shown: { Chip } = {}
 	local calm = false
 
@@ -109,9 +115,12 @@ function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) 
 			local one = made[chip.Id]
 			if one == nil then
 				local id = chip.Id
-				local key = Kit.Key({ Name = `Squad{id}`, Color = Theme.Stone, Parent = holder }, function()
-					onSquad(id)
-				end)
+				local key = Kit.Key(
+					{ Name = `{if calls then "Call" else "Squad"}{id}`, Color = Theme.Stone, Parent = holder },
+					function()
+						onSquad(id)
+					end
+				)
 				local new: Made = {
 					Key = key,
 					Look = chip.Look,
@@ -146,8 +155,9 @@ function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) 
 			now.Men.Text = tostring(chip.Men)
 			now.Bar.Set(chip.Share, if chip.Share < 0.35 then Theme.Berry else Theme.Leaf)
 			now.Key.SetColor(
-				if calm and chip.Chosen
-					then Theme.Sky
+				if calls
+					then Theme.Persimmon
+					elseif calm and chip.Chosen then Theme.Sky
 					elseif chip.Fighting then Theme.Berry
 					elseif chip.Chosen then Theme.Persimmon
 					else Theme.Stone
@@ -161,7 +171,13 @@ function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) 
 			end
 		end
 		all.SetFocus(everyone)
-		all.SetColor(if not everyone then Theme.Stone elseif calm then Theme.Sky else Theme.Persimmon)
+		all.SetColor(
+			if calls
+				then Theme.Persimmon
+				elseif not everyone then Theme.Stone
+				elseif calm then Theme.Sky
+				else Theme.Persimmon
+		)
 		shown = chips
 		arrange()
 	end
@@ -348,6 +364,9 @@ function WarScreen.new(root: Frame, actions: Actions)
 	-- From left to right, in the world and on a battlefield
 	local WORLD, FIELD = { "Follow", "Hold", "Call", "Map" }, { "Charge", "Follow", "Form", "Call" }
 	local bar = WarScreen.Bar(hud, actions.All, actions.Squad)
+	local callBar = WarScreen.Bar(hud, actions.CallAll, actions.CallKind, true)
+	callBar.Show(false)
+	local calling = false
 	-- Who has no squads, and can't call any, needs no keys for them
 	local function showOrders()
 		local any = (leads or calls) and not onBoard
@@ -370,7 +389,9 @@ function WarScreen.new(root: Frame, actions: Actions)
 			end
 			one.Chip.Text = if hints then one.Hint else ""
 		end
-		bar.Show(any)
+		bar.Show(any and not calling)
+		callBar.Show(calling and not onBoard)
+		orders.Call.Key.SetFocus(calling)
 	end
 
 	-- What the golem does
@@ -462,6 +483,7 @@ function WarScreen.new(root: Frame, actions: Actions)
 		place(confirm, now.Confirm)
 		showOrders()
 		bar.Apply(now.Bar, now.Chip.W, now.Chip.H)
+		callBar.Apply(now.Bar, now.Chip.W, now.Chip.H)
 		fitGoal()
 		placeMoves()
 	end
@@ -489,6 +511,13 @@ function WarScreen.new(root: Frame, actions: Actions)
 			orders[name].Key.SetEnabled(any)
 		end
 		leads = #list > 0
+		showOrders()
+	end
+
+	-- Who can be called stands in the squads' place; nil puts the squads back
+	function view.SetCalls(list: { Chip }?)
+		calling = list ~= nil
+		callBar.Set(list or {})
 		showOrders()
 	end
 

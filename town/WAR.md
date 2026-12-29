@@ -74,6 +74,8 @@ A mode asks for it with `Above = true` in its Spec, and needs nothing else. The 
 - **Orders**: right click, or tap, on ground, enemy, gate or golem. R, Z, F, C and the number keys are as before. The golem is a piece like the others (`Shared/GolemLead`): it finds its way, goes for a shut gate first, and stomps and throws by itself at whoever is near. Q and E still work. Nobody walks it by hand, so Roblox's thumb stick is off.
 - **Field**: a road from the attackers to the gate, crops in farming country, woods beside the open strip, clear air and brighter ground. The starts, the castle and the ways are those of the same field without `Above`.
 - **Soldiers**: `WorldArmy` (`art/world/army.py`), a natural body and a cloth in the side's colour, sizes in `WarConfig.Look.Above`. A new kind of soldier needs a model there, `<Name>` and `<Name>Cloth`.
+- **Covered men**: whom a tower, a roof, a tree or a golem covers shines through it in his side's colour (`client/War/Behind`, `FieldConfig.Above.Shine`).
+- **Call** (C) puts those who wait inside where the squads' keys were; no sheet lies over the field.
 - A mode's own keys (`kit.Keys`) and things in the world stay as they are. Its own cameras (`kit.Camera`) win over this one.
 
 Tests: `above_test`, and the pages "above" in `war_ui`.

@@ -142,4 +142,26 @@ return function(h)
 		golem.Step(0.1)
 		check(golem.Goal() == nil, "it goes on for a beaten golem")
 	end)
+
+	test("above: an upright phone begins further away, and as wide as it should be", function()
+		expect(AboveMath.First(1920, 1080), ABOVE.First)
+		local far = AboveMath.First(390, 844)
+		check(far > ABOVE.First and far <= ABOVE.Most, `{far}`)
+		check(near(AboveMath.PerPixel(far, 844) * 390, ABOVE.FirstWide, 1), `{AboveMath.PerPixel(far, 844) * 390}`)
+	end)
+
+	test("above: who stands behind a tower or a golem is covered, who stands before it is not", function()
+		local function at(x, y, z)
+			return { X = x, Y = y, Z = z }
+		end
+		local half, eye = at(5, 20, 5), at(-300, 300, 0)
+		check(AboveMath.Crosses(at(12, -18, 0), eye, half), "behind a tower")
+		check(not AboveMath.Crosses(at(-12, -18, 0), eye, half), "before a tower")
+		check(not AboveMath.Crosses(at(12, -18, 30), eye, half), "beside a tower")
+		check(not AboveMath.Crosses(at(120, -18, 0), eye, half), "far behind a tower one sees over")
+		local golem = { X = 0, Y = 0, Z = 0, Radius = 14 }
+		check(AboveMath.BehindGolem(at(18, 4, 0), eye, golem), "behind a golem")
+		check(not AboveMath.BehindGolem(at(-18, 4, 0), eye, golem), "before a golem")
+		check(not AboveMath.BehindGolem(at(90, 4, 0), eye, golem), "far behind a golem")
+	end)
 end

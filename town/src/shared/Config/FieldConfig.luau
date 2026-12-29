@@ -54,6 +54,7 @@ return table.freeze({
 		Least = 170, -- studs from the camera to the middle of the picture
 		Most = 640,
 		First = 360,
+		FirstWide = 124, -- and at least so many studs from side to side, on an upright phone
 		Room = 430, -- so far from the middle of the field it can look
 		Keys = 0.95, -- share of the picture's height a second, by keys or at the window's edge
 		Edge = 6, -- pixels
@@ -83,6 +84,9 @@ return table.freeze({
 		FarmRegions = table.freeze({ Home = true, Downs = true }) :: { [string]: boolean },
 		Saturation = 0.12,
 		Contrast = 0.06,
+		-- Men behind something shine through it: how high and wide a thing must be to count, how much of its box it fills, and how
+		-- clear the colour is
+		Shine = table.freeze({ High = 7, Wide = 5, Fill = 0.72, Clear = 0.35 }),
 		Twice = 0.35, -- seconds between two clicks that mean all of a kind
 	}),
 	SeaInner = 760, -- the far sheets of the sea begin so far from the middle

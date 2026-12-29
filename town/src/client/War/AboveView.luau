@@ -33,6 +33,11 @@ local PUSH: { [Enum.KeyCode]: { number } } = {
 	[Enum.KeyCode.Right] = { 1, 0 },
 }
 
+local function firstFar(): number
+	local camera = workspace.CurrentCamera :: Camera?
+	return if camera then AboveMath.First(camera.ViewportSize.X, camera.ViewportSize.Y) else ABOVE.First
+end
+
 local AboveView = {}
 
 local function flat(input: InputObject): Vector2
@@ -46,7 +51,7 @@ end
 
 function AboveView.new(field: Battlefield.Field, start: { X: number, Z: number }, hooks: Hooks)
 	local view = {}
-	local goal: AboveMath.Aim = AboveMath.Clamp({ X = start.X, Z = start.Z, Far = ABOVE.First }, field.X, field.Z)
+	local goal: AboveMath.Aim = AboveMath.Clamp({ X = start.X, Z = start.Z, Far = firstFar() }, field.X, field.Z)
 	local now: AboveMath.Aim = table.clone(goal)
 	local height = field.HeightAt(goal.X, goal.Z)
 	local lens: number? = nil -- Roblox's own

@@ -107,6 +107,8 @@ local now: any = { In = false, Names = {}, Open = false } -- ModeService.Now
 local chosen: { [number]: boolean } = {}
 local known: { [number]: boolean } = {} -- squads we have seen
 local golemChosen = false -- only in a battle seen from above
+local callRow = false -- there too: who waits inside stands where the squads were
+local callable: { string } = {} -- and these are the kinds
 local clicked: { Id: number, At: number }? = nil -- the last click on a squad there
 local mapOpen = false
 local boardOpen = false -- the war map of a mode that has one
@@ -215,7 +217,7 @@ local function showSquads()
 	end
 	screen.SetGolem(golemChosen)
 	map.SetSquads(chips)
-	current.Field.SetChosen(chosen)
+	current.Field.SetChosen(chosen, golemChosen)
 end
 
 local function chooseAll()
@@ -690,6 +692,8 @@ local function setAbove(battle: Battlefield.Field?)
 	end
 	screen.Map.SetField(if on then battle else nil)
 	golemChosen, clicked = false, nil
+	callRow = false
+	screen.SetCalls(nil)
 	if battle == nil or not on then
 		return
 	end
@@ -962,7 +966,65 @@ local function setBoard(open: boolean)
 	end
 end
 
+-- In a battle seen from above: who waits inside stands where the squads were, and the field stays free
+local function showCallRow()
+	local current = run
+	local side = if current then current.View.Sides[player.UserId] else nil
+	local troops = if side then side.Troops else nil
+	callable = {}
+	if current == nil or troops == nil or not callRow then
+		callRow = false
+		screen.SetCalls(nil)
+		return
+	end
+	local chips: { WarScreen.Chip } = {}
+	for id in current.Kinds do
+		local men = troops[id] or 0
+		if men > 0 then
+			table.insert(callable, id)
+		end
+	end
+	table.sort(callable, function(a: string, b: string): boolean
+		return current.Kinds[a].Order < current.Kinds[b].Order
+	end)
+	for _, id in callable do
+		local kind, men = current.Kinds[id], troops[id]
+		table.insert(chips, {
+			Id = kind.Order,
+			Look = kind.Look,
+			Men = men,
+			Share = math.min(1, men / kind.Men),
+			Chosen = false,
+			Fighting = false,
+		})
+	end
+	callRow = #chips > 0
+	screen.SetCalls(if callRow then chips else nil)
+end
+
+local function callKind(id: string)
+	if #mine() >= WarConfig.Most.SideSquads then
+		say(`{WarConfig.Most.SideSquads} squads are out already.`, "Bad")
+		return
+	end
+	Remotes.FireServer("WarRecruit", id)
+	play("Pick")
+	if id == "All" then
+		callRow = false
+		showCallRow()
+	end
+end
+
 local function openCalls()
+	if run and run.Above then
+		callRow = not callRow
+		local wanted = callRow
+		showCallRow()
+		if wanted and not callRow then
+			say("Nobody is left inside.", "Bad")
+		end
+		return
+	end
 	if sheets.Open() == "Calls" then
 		sheets.Close()
 	else
@@ -1354,6 +1416,9 @@ local function onState(packed: any, _: number, info: any)
 	if sheets.Open() == "Calls" then
 		showCalls()
 	end
+	if callRow then
+		showCallRow()
+	end
 	drawMap()
 	call("Update")
 end
@@ -1394,7 +1459,13 @@ local function onEvents(events: any)
 				)
 			end
 		elseif event.Kind == "SquadFled" and event.Side == player.UserId then
-			say("A squad has lost heart and runs back into your golem.", "Bad")
+			local own = golemOf(player.UserId)
+			say(
+				if own and not own.Down
+					then "A squad has lost heart and runs back into your golem."
+					else "A squad has lost heart and runs away.",
+				"Bad"
+			)
 		end
 	end
 	call("Events", events)
@@ -1518,6 +1589,8 @@ local function onBegan(input: InputObject, processed: boolean)
 	if key == Enum.KeyCode.ButtonB then
 		if sheets.Open() then
 			sheets.Close()
+		elseif callRow then
+			openCalls()
 		elseif mapOpen then
 			setMap(false)
 		end
@@ -1529,7 +1602,11 @@ local function onBegan(input: InputObject, processed: boolean)
 		return
 	end
 	local index = table.find(NUMBERS, key)
-	if index then
+	if index and callRow then
+		if callable[index] then
+			callKind(callable[index])
+		end
+	elseif index then
 		local squad = mine()[index]
 		if squad then
 			toggle(squad.Id)
@@ -1564,6 +1641,18 @@ function ModeController:Init(loaded: { [string]: any })
 		Form = changeForm,
 		Move = move,
 		Golem = pickGolem,
+		CallAll = function()
+			callKind("All")
+		end,
+		CallKind = function(order: number)
+			local current = run
+			for _, id in callable do
+				if current and current.Kinds[id].Order == order then
+					callKind(id)
+					break
+				end
+			end
+		end,
 		Look = function(x: number, z: number)
 			if run and run.Above then
 				run.Above.LookAt(x, z)
