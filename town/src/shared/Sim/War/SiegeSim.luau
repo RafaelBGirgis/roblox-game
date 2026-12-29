@@ -332,7 +332,7 @@ function SiegeSim.Grab(siege: Siege, id: number): boolean
 	return true
 end
 
--- Climb to a node beside him; nil: stay
+-- Climb to a node beside him; nil: stay, or take the last step
 function SiegeSim.Go(siege: Siege, id: number, node: string?): boolean
 	local sieger = siege.Siegers[id]
 	local spot = sieger and sieger.Spot
@@ -340,7 +340,10 @@ function SiegeSim.Go(siege: Siege, id: number, node: string?): boolean
 		return false
 	end
 	if node == nil then
-		sieger.Toward = nil
+		-- Let go a hair before a hold: he takes that last step by himself, or he could neither rest nor hammer there
+		local near = SiegeSim.NearNode(spot)
+		local left = SiegeSim.Between(spot, SiegeSim.SpotOf(near))
+		sieger.Toward = if sieger.Toward == near and left < CONFIG.LastStep then near else nil
 		return true
 	end
 	local at = SiegeSim.NodeAt(spot)
