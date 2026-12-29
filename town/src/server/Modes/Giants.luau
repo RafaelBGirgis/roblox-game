@@ -1,7 +1,6 @@
 --!strict
--- The giants wake (WAR.md): one of the seven sleepers gets up and walks at the kingdoms, and everybody stands together against
--- him. What he does is in Sim/War/GiantsSim; here he gets his place on the server, and players hear of him.
-local CollectionService = game:GetService("CollectionService")
+-- The giants wake (WAR.md): one of the seven sleepers gets up and walks at a castle, and everybody stands together against
+-- him, on a battlefield that looks like his land. What he does is in Sim/War/GiantsSim; here he gets his place on the server, and players hear of him.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -10,19 +9,18 @@ local GiantsConfig = require(Shared.Config.Modes.Giants)
 local GiantsField = require(Shared.Sim.War.GiantsField)
 local GiantsSim = require(Shared.Sim.War.GiantsSim)
 local GolemConfig = require(Shared.Config.GolemConfig)
-local Land = require(Shared.World.Land)
 local Meshes = require(Shared.Meshes)
 local ModeService = require(script.Parent.Parent.Services.ModeService)
 local RealmConfig = require(Shared.Config.RealmConfig)
+local WarSim = require(Shared.Sim.WarSim)
 
 type Run = ModeService.Run
-type State = { Fight: GiantsSim.Fight, Open: { BasePart }, Zero: number, Act: GiantsSim.Act?, Phase: string }
+type State = { Fight: GiantsSim.Fight, Zero: number, Act: GiantsSim.Act?, Phase: string }
 
 local TRY = "TryGiant" -- attribute of workspace: the key of the giant who is to wake, only in Studio
-local STREAM_SECONDS = 6
-local REACH = 190 -- studs round Wake in which the invisible stones are his, when he shares a region with others
 
 local states: { [Run]: State } = {}
+local chosen: { [Run]: string } = {}
 local last: string? = nil -- so that it is somebody else the next time
 
 local Giants = {}
@@ -39,31 +37,6 @@ local function choose(): string
 		end
 	end
 	return ids[math.random(#ids)]
-end
-
--- Nobody bumps into the place where he lay while he is up
-local function openBed(giant: GiantsConfig.Giant): { BasePart }
-	local opened: { BasePart } = {}
-	local island = workspace:FindFirstChild("Island")
-	local region = island and island:FindFirstChild(giant.Region)
-	local from = if giant.Only then region else region and region:FindFirstChild(giant.Landmark, true)
-	if from == nil then
-		return opened
-	end
-	for _, part in from:GetDescendants() do
-		if not part:IsA("BasePart") or not part.CanCollide then
-			continue
-		end
-		if giant.Only then
-			local dx, dz = part.Position.X - giant.Wake[1], part.Position.Z - giant.Wake[2]
-			if part.Name ~= "Solid" or dx * dx + dz * dz > REACH * REACH then
-				continue
-			end
-		end
-		part.CanCollide = false
-		table.insert(opened, part)
-	end
-	return opened
 end
 
 local function countPlayers(run: Run): number
@@ -95,61 +68,52 @@ local function publish(run: Run, state: State)
 	end
 end
 
-function Giants.Start(run: Run)
+-- The land he sleeps in, and the castle of the kingdom he walks at. Before Start
+function Giants.Field(run: Run, _player: Player)
 	local id = choose()
-	last = id
+	last, chosen[run] = id, id
+	local giant = GiantsConfig.Giants[id]
+	return { Land = giant.Region, Flat = GiantsConfig.Field.Flat, Castle = giant.Realm }
+end
+
+function Giants.Start(run: Run)
+	local id = chosen[run]
+	chosen[run] = nil
 	local giant = GiantsConfig.Giants[id]
 	local set = GolemConfig.Sculpted[giant.Kind]
 	if set then
 		Meshes.Want(`{set}Light`)
 		Meshes.Want(set)
 	end
-	local fight = GiantsSim.New(run.War, id, 1)
-	local state: State = { Fight = fight, Open = openBed(giant), Zero = -math.huge, Act = nil, Phase = "" }
+	local fight = GiantsSim.New(run.War, id, 1, run.Field :: any)
+	local state: State = { Fight = fight, Zero = -math.huge, Act = nil, Phase = "" }
 	states[run] = state
 	publish(run, state)
 end
 
-local function isBlocked(x: number, z: number, scale: number): boolean
-	local params = OverlapParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	-- Another golem in the way does count
-	params.RespectCanCollide = true
-	local at = Vector3.new(x, Land.TravelAt(x, z) + 3.2 * scale, z)
-	for _, part in workspace:GetPartBoundsInBox(CFrame.new(at), Vector3.new(2, 4, 2) * scale, params) do
-		if not part:IsA("Terrain") then
-			return true
-		end
-	end
-	for _, host in CollectionService:GetTagged("TownHost") do
-		if host:IsA("Model") then
-			local there = host:GetPivot().Position
-			if (there.X - x) ^ 2 + (there.Z - z) ^ 2 < GiantsConfig.Start.Apart ^ 2 then
-				return true
-			end
-		end
-	end
-	return false
-end
-
 function Giants.Join(run: Run, player: Player)
-	local state = states[run]
-	local fight = state.Fight
-	local host: Model?, _ = run.Services.BodyService:GetHost(player)
-	local scale = if host then tonumber(host:GetAttribute("BodyScale")) or 8 else 8
+	local fight = states[run].Fight
+	run.AddPlayer(player, GiantsConfig.Players, GiantsConfig.Squads, { Troops = GiantsConfig.Troops })
+	-- Before him, in the way to the castle, and beside the others
+	local others: { { number } } = {}
+	local own: WarSim.Body? = nil
+	for _, body in run.War.Bodies do
+		if body.Kind ~= "Golem" then
+			continue
+		elseif body.Side == player.UserId then
+			own = body
+		else
+			table.insert(others, { body.X, body.Z })
+		end
+	end
+	local field = fight.Field
+	local x, z = GiantsField.StartOf(field, others)
 	local him = run.War.Bodies[fight.Body]
-	local x, z = GiantsField.StartOf(fight.Id, 1, function(atX: number, atZ: number): boolean
-		return isBlocked(atX, atZ, scale)
-	end)
-	local ground = Vector3.new(x, Land.TravelAt(x, z), z)
-	task.spawn(function()
-		pcall(function()
-			player:RequestStreamAroundAsync(ground, STREAM_SECONDS)
-		end)
-	end)
-	local aim = if him then Vector3.new(him.X, ground.Y, him.Z) else ground + Vector3.zAxis
-	run.Services.BodyService:Teleport(player, CFrame.lookAt(ground, aim))
-	run.AddPlayer(player, GiantsConfig.Players, GiantsConfig.Squads)
+	local ground = Vector3.new(x, field.HeightAt(x, z), z)
+	run.Services.BodyService:Teleport(player, CFrame.lookAt(ground, Vector3.new(him.X, ground.Y, him.Z)))
+	if own then
+		WarSim.MoveBody(run.War, own.Id, x, z)
+	end
 	GiantsSim.SetPlayers(fight, countPlayers(run))
 	run.Say(`{fight.Giant.Name}. {fight.Giant.Story}`, "Info", player)
 end
@@ -163,15 +127,10 @@ local function finish(run: Run, fight: GiantsSim.Fight, won: boolean)
 	for player in run.Players do
 		coins[player], who[player] = GiantsSim.CoinsFor(fight), won
 	end
-	local standing = 0
-	for _, wall in fight.Walls do
-		standing += if wall.Fallen then 0 else 1
-	end
 	local name = fight.Giant.Name
-	local text = if not won
-		then "The kingdoms on his way are rubble tonight. By morning their people have built them up again."
-		elseif standing == #fight.Walls then `{name} lies in his bed again, and not one wall has fallen.`
-		else `{name} lies in his bed again. The people build up again what he broke.`
+	local text = if won
+		then `{name} lies down where he stood, and the castle is whole.`
+		else "The castle is rubble tonight. By morning its people have built it up again."
 	run.Finish({
 		Won = who,
 		Title = if won then "The giant sleeps" else "Nobody stopped him",
@@ -207,13 +166,7 @@ function Giants.Step(run: Run, dt: number, _events: { any })
 end
 
 function Giants.Stop(run: Run)
-	local state = states[run]
 	states[run] = nil
-	if state then
-		for _, part in state.Open do
-			part.CanCollide = true
-		end
-	end
 end
 
 return Giants

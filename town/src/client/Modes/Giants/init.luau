@@ -15,8 +15,8 @@ local Puffs = require(Client:WaitForChild("Juice"):WaitForChild("Puffs"))
 local Settings = require(Client:WaitForChild("Ui"):WaitForChild("Settings"))
 local Blows = require(script:WaitForChild("Blows"))
 local Body = require(script:WaitForChild("Body"))
+local Look = require(script:WaitForChild("Look"))
 local Ruins = require(script:WaitForChild("Ruins"))
-local Trees = require(script:WaitForChild("Trees"))
 
 local SHOW, COLORS = GiantsConfig.Show, GiantsConfig.Colors
 local DUST = Color3.fromRGB(168, 152, 126)
@@ -26,14 +26,14 @@ local STATE_GRACE = 1 -- seconds in which an older state can't undo what we were
 type Show = {
 	Body: Body.Body,
 	Blows: Blows.Blows,
+	Look: Look.Look,
 	Ruins: Ruins.Ruins,
-	Trees: Trees.Trees,
 	View: any,
 	ToldAt: number,
 	RumbleAt: number,
 	Up: boolean,
 	Phase: string,
-	Health: { [number]: number }, -- of walls
+	Walls: number?, -- the health of the castle's walls when it was last told
 	Winds: number?, -- Began of the blow whose groan was heard
 }
 
@@ -69,7 +69,7 @@ end
 
 local function tellGoal(kit: any, view: any)
 	local giant = GiantsConfig.Giants[view.Giant]
-	local wall = view.Walls[view.Leg]
+	local wall = view.Wall
 	local realm = RealmConfig.Realms[wall.Realm].Name
 	local body = kit.War.Bodies[view.Body]
 	local tired = if body and body.Most > 0 then 1 - body.Health / body.Most else 0
@@ -89,7 +89,7 @@ local function tellGoal(kit: any, view: any)
 		elseif view.Phase == "Sleep" then
 			kit.Goal(`{giant.Name} lies down again.`, 1)
 		else
-			kit.Goal("The kingdoms on his way have fallen.", tired)
+			kit.Goal("The castle has fallen.", tired)
 		end
 	end
 	local marks: { any } = {}
@@ -99,17 +99,14 @@ local function tellGoal(kit: any, view: any)
 			{ Id = "Giant", X = body.X, Z = body.Z, Icon = "Golem", Color = COLORS.Blow, Text = giant.Name }
 		)
 	end
-	for index, one in view.Walls do
-		local place = RealmConfig.Realms[one.Realm]
-		local color = if one.Fallen
-			then COLORS.Rock
-			elseif index == view.Leg then Color3.fromRGB(255, 206, 92)
-			else Color3.fromRGB(150, 206, 140)
-		table.insert(
-			marks,
-			{ Id = one.Realm, X = place.X, Z = place.Z, Icon = "Castle", Color = color, Text = place.Name }
-		)
-	end
+	table.insert(marks, {
+		Id = wall.Realm,
+		X = wall.X,
+		Z = wall.Z,
+		Icon = "Castle",
+		Color = if wall.Fallen then COLORS.Rock else Color3.fromRGB(255, 206, 92),
+		Text = realm,
+	})
 	kit.Marks(marks)
 end
 
@@ -120,16 +117,16 @@ local function take(kit: any, view: any)
 	end
 	if now == nil then
 		local made: Show = {
-			Body = Body.new(kit.Folder, view.Giant),
-			Blows = Blows.new(),
+			Body = Body.new(kit.Folder, view.Giant, kit.Field),
+			Blows = Blows.new(kit.Field.HeightAt),
+			Look = Look.new(),
 			Ruins = Ruins.new(kit.Folder),
-			Trees = Trees.new(GiantsConfig.Giants[view.Giant]),
 			View = view,
 			ToldAt = 0,
 			RumbleAt = 0,
 			Up = false,
 			Phase = "",
-			Health = {},
+			Walls = nil,
 			Winds = nil,
 		}
 		made.Blows.OnLand = function(at: Vector3, radius: number, look: string)
@@ -141,20 +138,17 @@ local function take(kit: any, view: any)
 	local state = now :: Show
 	state.View = view
 	state.Blows.Show(view.Spots)
-	for _, wall in view.Walls do
-		local place = RealmConfig.Realms[wall.Realm]
-		local at = Vector3.new(place.X, state.Body.Ground.Y, place.Z)
-		if wall.Fallen and state.Ruins.Fall(wall.Realm) then
-			thud(at, 70, "Quake", 0.8)
+	local wall = view.Wall
+	local at = Vector3.new(wall.X, kit.Field.HeightAt(wall.X, wall.Z), wall.Z)
+	if wall.Fallen and state.Ruins.Fall(at) then
+		thud(at, 70, "Quake", 0.8)
+	end
+	local stones = kit.War.Bodies[wall.Body]
+	if stones then
+		if state.Walls and stones.Health < state.Walls - 1 and not wall.Fallen then
+			thud(at, 40, "BattleThud", 0.2)
 		end
-		local body = kit.War.Bodies[wall.Body]
-		if body then
-			local before = state.Health[wall.Body]
-			if before and body.Health < before - 1 and not wall.Fallen then
-				thud(at, 40, "BattleThud", 0.2)
-			end
-			state.Health[wall.Body] = body.Health
-		end
+		state.Walls = stones.Health
 	end
 	if view.Phase ~= state.Phase then
 		state.Phase = view.Phase
@@ -207,8 +201,7 @@ function Giants.Step(kit: any, dt: number)
 		end
 	end
 	state.Body.Fade(mine)
-	local ground = state.Body.Ground
-	state.Trees.Step(dt, Vector3.new(ground.X, ground.Y + scale * 2, ground.Z), mine)
+	state.Look.Aim(if view.Phase == "Gone" then nil else state.Body.Ground, mine)
 	if foot then
 		thud(state.Body.Foot(foot), scale * 0.7, "BattleStomp", 0.45, 0.8)
 	end
@@ -232,11 +225,10 @@ end
 function Giants.Stop(_kit: any)
 	local state = show
 	show = nil
-	CameraController.SetFight(nil)
 	if state then
 		state.Blows.Destroy()
 		state.Ruins.Destroy()
-		state.Trees.Destroy()
+		state.Look.Destroy()
 		state.Body.Destroy()
 	end
 end

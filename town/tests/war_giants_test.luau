@@ -7,13 +7,14 @@ return function(h)
 	local GiantsConfig = h.load("Config/Modes/Giants")
 	local GiantsSim = h.load("Sim/War/GiantsSim")
 	local GolemConfig = h.load("Config/GolemConfig")
-	local HamletConfig = h.load("Config/HamletConfig")
-	local Land = h.load("World/Land")
+	local GiantsField = h.load("Sim/War/GiantsField")
 	local ModeConfig = h.load("Config/ModeConfig")
 	local RealmConfig = h.load("Config/RealmConfig")
 	local RegionConfig = h.load("Config/RegionConfig")
 	local WarConfig = h.load("Config/WarConfig")
 	local WarSim = h.load("Sim/WarSim")
+	local FIELD = h.load("World/Battlefield")
+		.New({ Land = "RedSteps", Flat = GiantsConfig.Field.Flat, Castle = "Rustgate" })
 	local DT = WarConfig.StepSeconds
 	local MOVES = WarConfig.Golem.Moves
 
@@ -30,13 +31,14 @@ return function(h)
 		local war = WarSim.New(function()
 			seed = (seed * 48271) % 2147483647
 			return seed / 2147483647
-		end)
-		local fight = GiantsSim.New(war, id, players)
-		local bots = {}
+		end, nil, FIELD)
+		local fight = GiantsSim.New(war, id, players, FIELD)
+		local bots, spots = {}, {}
 		for index = 1, players do
 			local side = 100 + index
 			WarSim.AddSide(war, side, { Name = "Bot", Team = GiantsConfig.Players, Color = "Blue", Supplies = 60 })
-			local x, z = fight.Giant.Wake[1] + 150, fight.Giant.Wake[2] + index * 20
+			local x, z = GiantsField.StartOf(FIELD, spots)
+			table.insert(spots, { x, z })
 			local body = WarSim.AddBody(war, {
 				Side = side,
 				Kind = "Golem",
@@ -46,8 +48,10 @@ return function(h)
 				Radius = WarConfig.Golem.Radius,
 				Health = WarConfig.Golem.Health,
 			})
-			for _, kind in GiantsConfig.Squads do
-				WarSim.AddSquad(war, side, kind, x + 20, z)
+			for kind, many in GiantsConfig.Troops do
+				for _ = 1, many do
+					WarSim.AddSquad(war, side, kind, x + 20, z)
+				end
 			end
 			table.insert(
 				bots,
@@ -150,62 +154,20 @@ return function(h)
 			check(GolemConfig.Kinds[giant.Kind] ~= nil, `{id}: stone`)
 			check(Colossus.Moves[giant.Power.Move] ~= nil, `{id}: move`)
 			check(GiantsConfig.Colors[giant.Power.Look] ~= nil, `{id}: look`)
-			check(#giant.Path >= 2, `{id} goes at one kingdom only`)
 			check(#giant.Power.Text <= 80 and #giant.Story <= 90, `{id}: long words`)
-			for _, leg in giant.Path do
-				check(RealmConfig.Realms[leg.Realm] ~= nil, `{id}: {leg.Realm}`)
-			end
+			check(RealmConfig.Realms[giant.Realm] ~= nil, `{id}: {giant.Realm}`)
 		end
 		expect(seen.Home, nil) -- Old Moss stays where he is
 	end)
 
-	test("their ways are not steep, not through deep water, and past the villages", function()
-		for id, giant in GiantsConfig.Giants do
-			local x, z = giant.Wake[1], giant.Wake[2]
-			for _, leg in giant.Path do
-				local realm = RealmConfig.Realms[leg.Realm]
-				local points = table.clone(leg.Way)
-				table.insert(points, { realm.X, realm.Z })
-				for _, point in points do
-					local long = far(x, z, point[1], point[2])
-					local before
-					for step = 0, math.floor(long / 40) do
-						local px, pz = x + (point[1] - x) * step * 40 / long, z + (point[2] - z) * step * 40 / long
-						local y = Land.HeightAt(px, pz)
-						check(Land.IsInside(px, pz), `{id} leaves the land at {px // 1}, {pz // 1}`)
-						check(y > -48, `{id} walks under water at {px // 1}, {pz // 1}: {y // 1}`)
-						if before then
-							local steep = math.abs(math.max(y, -20) - before) / 40
-							check(steep < 0.75, `{id} climbs {steep} at {px // 1}, {pz // 1}`)
-						end
-						before = math.max(y, -20)
-						for name, hamlet in HamletConfig.Hamlets do
-							check(
-								far(px, pz, hamlet.X, hamlet.Z) > 55,
-								`{id} walks through {hamlet.Name} ({name}) at {px // 1}, {pz // 1}`
-							)
-						end
-						for name, other in RealmConfig.Realms do
-							check(
-								name == leg.Realm or step < 3 or far(px, pz, other.X, other.Z) > 80,
-								`{id} walks through {name}`
-							)
-						end
-					end
-					x, z = point[1], point[2]
-				end
-			end
-		end
-	end)
-
-	test("nobody stops him: every kingdom on his way falls, and it takes a while", function()
+	test("nobody stops him: the castle falls, and it takes a while", function()
 		for id in GiantsConfig.Giants do
 			local fight, bots = begin(id, 1)
 			-- The bot sits far away
-			WarSim.MoveBody(fight.War, bots[1].Body, 0, -900)
+			WarSim.MoveBody(fight.War, bots[1].Body, FIELD.X, -900)
 			local notes = run(fight, bots, nil)
 			expect(notes[#notes].Kind, "Lost")
-			expect(count(notes, "Falls"), #fight.Walls)
+			expect(count(notes, "Falls"), 1)
 			local seconds = fight.War.Clock
 			print(`  {id}: {seconds // 1} s alone`)
 			check(seconds > 150 and seconds < 420, `{id}: {seconds} s`)
@@ -226,7 +188,7 @@ return function(h)
 				all += fight.War.Clock
 				falls += count(notes, "Falls")
 			end
-			print(`  {id}: {won} of 6 won, {all / 6 // 1} s, {falls / 6} kingdoms fell`)
+			print(`  {id}: {won} of 6 won, {all / 6 // 1} s, {falls / 6} castles`)
 			check(won >= 4, `{id}: only {won} of 6 won`)
 			check(all / 6 > 110 and all / 6 < 360, `{id}: {all / 6} s`)
 		end
@@ -316,25 +278,18 @@ return function(h)
 		check(ModeConfig.Giants ~= nil and ModeConfig.Giants.Open, "no entry")
 	end)
 
-	test("eight players have dry, open ground to stand on before each giant", function()
-		local GiantsField = h.load("Sim/War/GiantsField")
-		local WorldConfig = h.load("Config/WorldConfig")
-		for id, giant in GiantsConfig.Giants do
-			local spots = {}
-			for index = 1, 8 do
-				local x, z = GiantsField.StartOf(id, index)
-				check(Land.HeightAt(x, z) > WorldConfig.WaterLevel, `{id}: {index} stands in water`)
-				check(Land.SlopeAt(x, z) <= GiantsConfig.Start.Slope, `{id}: {index} stands on a cliff`)
-				local away = far(x, z, giant.Wake[1], giant.Wake[2])
-				check(away > 150 and away < 580, `{id}: {index} is {away} studs away`)
-				for _, other in spots do
-					check(
-						far(x, z, other[1], other[2]) >= GiantsConfig.Start.Apart - 0.01,
-						`{id}: two stand in each other`
-					)
-				end
-				table.insert(spots, { x, z })
+	test("eight players have room between him and the castle", function()
+		local spots = {}
+		local wakeX, wakeZ = GiantsField.WakeOf(FIELD)
+		for index = 1, 8 do
+			local x, z = GiantsField.StartOf(FIELD, spots)
+			check(far(x, z, wakeX, wakeZ) >= GiantsConfig.Start.Away - 0.01, `{index} is too near`)
+			check(far(x, z, FIELD.X, FIELD.Z) < GiantsConfig.Field.Flat, `{index} stands in the hills`)
+			check(far(x, z, FIELD.Castle.X, FIELD.Castle.Z) > FIELD.Castle.Radius + 30, `{index} stands in the castle`)
+			for _, other in spots do
+				check(far(x, z, other[1], other[2]) >= GiantsConfig.Start.Apart - 0.01, "two stand in each other")
 			end
+			table.insert(spots, { x, z })
 		end
 	end)
 end

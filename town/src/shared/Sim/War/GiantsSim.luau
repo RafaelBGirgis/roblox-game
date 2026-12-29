@@ -2,11 +2,12 @@
 -- The giants wake (WAR.md): what a giant does who walks in his sleep. On top of Sim/WarSim, where he is a body like others and
 -- the walls of a kingdom are one too. Pure: the server steps it, and clients draw what `View` says.
 --
--- Wake, then for each kingdom March and Siege; Kneel in between whenever he has lost a quarter; at the end Sleep (he is
--- tired out) or Gone (no kingdom on his way stands any more).
+-- On a battlefield: Wake, March over it to the castle, Siege; Kneel in between whenever he has lost a quarter; at the end Sleep
+-- (he is tired out) or Gone (the walls have fallen).
 local Shared = script.Parent.Parent.Parent
 local Colossus = require(Shared.Colossus)
 local GiantsConfig = require(Shared.Config.Modes.Giants)
+local GiantsField = require(script.Parent.GiantsField)
 local RealmConfig = require(Shared.Config.RealmConfig)
 local WarSim = require(script.Parent.Parent.WarSim)
 
@@ -27,6 +28,7 @@ export type Wall = { Realm: string, Body: number, X: number, Z: number, Side: nu
 export type Fight = {
 	War: WarSim.War,
 	Id: string, -- a key of GiantsConfig.Giants
+	Field: GiantsField.Field,
 	Giant: GiantsConfig.Giant,
 	Side: number,
 	Body: number,
@@ -34,9 +36,7 @@ export type Fight = {
 	Phase: Phase,
 	Since: number, -- the war's clock when it began
 	Before: Phase, -- what goes on after he knelt
-	Walls: { Wall },
-	Leg: number, -- which of them he goes for
-	Way: { { number } },
+	Wall: Wall, -- of the castle
 	Turn: number, -- as WarSim: atan2(-dx, -dz)
 	Moving: boolean,
 	Act: Act?,
@@ -75,19 +75,12 @@ function GiantsSim.HealthFor(players: number): number
 	return RULES.Health * (1 + RULES.PerPlayer * (math.max(1, players) - 1))
 end
 
-local function wayTo(fight: Fight)
-	local leg = fight.Giant.Path[fight.Leg]
-	local wall = fight.Walls[fight.Leg]
-	fight.Way = {}
-	for _, point in leg.Way do
-		table.insert(fight.Way, point)
-	end
-	table.insert(fight.Way, { wall.X, wall.Z })
-end
-
-function GiantsSim.New(war: WarSim.War, id: string, players: number): Fight
+function GiantsSim.New(war: WarSim.War, id: string, players: number, field: GiantsField.Field): Fight
 	local giant = RULES.Giants[id]
 	assert(giant, `no such giant: {id}`)
+	local castle = field.Castle
+	assert(castle, "he needs a castle to walk at")
+	local wakeX, wakeZ = GiantsField.WakeOf(field)
 	local side = WarSim.WildId(war)
 	WarSim.AddSide(war, side, { Name = giant.Name, Team = RULES.Giant, Color = "Dark" })
 	local health = GiantsSim.HealthFor(players)
@@ -95,35 +88,32 @@ function GiantsSim.New(war: WarSim.War, id: string, players: number): Fight
 		Side = side,
 		Kind = "Giant",
 		Name = giant.Name,
-		X = giant.Wake[1],
-		Z = giant.Wake[2],
+		X = wakeX,
+		Z = wakeZ,
 		Radius = RULES.Radius * giant.Scale,
 		Health = health,
 	})
 	assert(body, "no room for a giant")
 	body.Safe = true
 
-	local walls: { Wall } = {}
-	for _, leg in giant.Path do
-		local realm = RealmConfig.Realms[leg.Realm]
-		local own = WarSim.WildId(war)
-		WarSim.AddSide(war, own, { Name = realm.Name, Team = RULES.Players, Color = "Gold" })
-		local wall = WarSim.AddBody(war, {
-			Side = own,
-			Kind = "Walls",
-			Name = realm.Name,
-			X = realm.X,
-			Z = realm.Z,
-			Radius = RULES.Walls.Radius,
-			Health = RULES.Walls.Health,
-		})
-		assert(wall, "no room for a kingdom")
-		table.insert(walls, { Realm = leg.Realm, Body = wall.Id, X = realm.X, Z = realm.Z, Side = own, Fallen = false })
-	end
+	local realm = RealmConfig.Realms[giant.Realm]
+	local own = WarSim.WildId(war)
+	WarSim.AddSide(war, own, { Name = realm.Name, Team = RULES.Players, Color = "Gold" })
+	local wall = WarSim.AddBody(war, {
+		Side = own,
+		Kind = "Walls",
+		Name = realm.Name,
+		X = castle.X,
+		Z = castle.Z,
+		Radius = castle.Radius,
+		Health = RULES.Walls.Health,
+	})
+	assert(wall, "no room for a castle")
 
 	local fight: Fight = {
 		War = war,
 		Id = id,
+		Field = field,
 		Giant = giant,
 		Side = side,
 		Body = body.Id,
@@ -131,10 +121,8 @@ function GiantsSim.New(war: WarSim.War, id: string, players: number): Fight
 		Phase = "Wake",
 		Since = war.Clock,
 		Before = "March",
-		Walls = walls,
-		Leg = 1,
-		Way = {},
-		Turn = 0,
+		Wall = { Realm = giant.Realm, Body = wall.Id, X = castle.X, Z = castle.Z, Side = own, Fallen = false },
+		Turn = towards(wakeX, wakeZ, castle.X, castle.Z),
 		Moving = false,
 		Act = nil,
 		Spots = {},
@@ -145,8 +133,6 @@ function GiantsSim.New(war: WarSim.War, id: string, players: number): Fight
 		Told = {},
 		Over = false,
 	}
-	wayTo(fight)
-	fight.Turn = towards(body.X, body.Z, fight.Way[1][1], fight.Way[1][2])
 	return fight
 end
 
@@ -180,16 +166,15 @@ end
 
 -- Squads of the kingdom he goes for: its own before the gate, and some for every player
 local function callUp(fight: Fight, notes: { Note })
-	local war, wall = fight.War, fight.Walls[fight.Leg]
-	local realm = RealmConfig.Realms[wall.Realm]
+	local war, wall, castle = fight.War, fight.Wall, fight.Field.Castle
 	local kind = GiantsSim.KindOf(war, wall.Realm)
 	table.insert(notes, { Kind = "Comes", Realm = wall.Realm })
-	if kind == nil then
+	if kind == nil or castle == nil then
 		return
 	end
-	local gx, gz = realm.Gate[1], realm.Gate[2]
+	local gx, gz = castle.GateX, castle.GateZ
 	for index = 1, RULES.Militia do
-		local squad = WarSim.AddSquad(war, wall.Side, kind, gx + index * 14, gz)
+		local squad = WarSim.AddSquad(war, wall.Side, kind, gx, gz + index * 14)
 		if squad then
 			WarSim.Order(war, wall.Side, { squad.Id }, { Do = "Defend", Body = wall.Body })
 		end
@@ -203,7 +188,7 @@ local function callUp(fight: Fight, notes: { Note })
 	table.sort(golems)
 	for index, side in golems do
 		for more = 1, RULES.Gift do
-			WarSim.AddSquad(war, side, kind, gx - index * 16, gz + more * 14)
+			WarSim.AddSquad(war, side, kind, gx - more * 16, gz - index * 14)
 		end
 	end
 end
@@ -372,8 +357,9 @@ end
 -- The way ----------------------------------------------------------------------------------------------------------------------
 
 -- How far from the middle of a kingdom he stops
-function GiantsSim.StandOff(giant: GiantsConfig.Giant): number
-	return RULES.Walls.Radius + RULES.StandOff * giant.Scale
+function GiantsSim.StandOff(fight: Fight): number
+	local castle = fight.Field.Castle
+	return (if castle then castle.Radius else 0) + RULES.StandOff * fight.Giant.Scale
 end
 
 local function turnTo(fight: Fight, goal: number, dt: number): number
@@ -406,16 +392,11 @@ local function isStuck(fight: Fight): boolean
 end
 
 local function march(fight: Fight, body: WarSim.Body, dt: number): boolean
-	local wall = fight.Walls[fight.Leg]
-	if far(body.X, body.Z, wall.X, wall.Z) <= GiantsSim.StandOff(fight.Giant) then
+	local wall = fight.Wall
+	if far(body.X, body.Z, wall.X, wall.Z) <= GiantsSim.StandOff(fight) then
 		return true
 	end
-	local goal = fight.Way[1]
-	while #fight.Way > 1 and far(body.X, body.Z, goal[1], goal[2]) < fight.Giant.Scale do
-		table.remove(fight.Way, 1)
-		goal = fight.Way[1]
-	end
-	local off = turnTo(fight, towards(body.X, body.Z, goal[1], goal[2]), dt)
+	local off = turnTo(fight, towards(body.X, body.Z, wall.X, wall.Z), dt)
 	local pace = RULES.Speed * fight.Giant.Scale * math.max(0, math.cos(off))
 	if fight.War.Clock - body.HurtAt < RULES.SlowedFor then
 		pace *= RULES.SlowedShare
@@ -470,30 +451,16 @@ function GiantsSim.Step(fight: Fight, dt: number): { Note }
 		return notes
 	end
 
-	-- A kingdom whose walls gave way
-	for index, wall in fight.Walls do
-		local stones = war.Bodies[wall.Body]
-		if not wall.Fallen and (stones == nil or stones.Down) then
-			wall.Fallen = true
-			table.insert(notes, { Kind = "Falls", Realm = wall.Realm })
-			if index == fight.Leg then
-				if index == #fight.Walls then
-					enter(fight, "Gone")
-					body.Safe = true
-					fight.Act = nil
-					table.clear(fight.Spots)
-					return notes
-				end
-				fight.Leg = index + 1
-				wayTo(fight)
-				if fight.Phase == "Kneel" then
-					fight.Before = "March"
-				else
-					enter(fight, "March")
-				end
-				callUp(fight, notes)
-			end
-		end
+	-- The walls gave way: nothing holds him any more
+	local stones = war.Bodies[fight.Wall.Body]
+	if stones == nil or stones.Down then
+		fight.Wall.Fallen = true
+		table.insert(notes, { Kind = "Falls", Realm = fight.Wall.Realm })
+		enter(fight, "Gone")
+		body.Safe = true
+		fight.Act = nil
+		table.clear(fight.Spots)
+		return notes
 	end
 
 	if fight.Phase == "Wake" then
@@ -527,7 +494,7 @@ function GiantsSim.Step(fight: Fight, dt: number): { Note }
 		end
 	elseif not isBusy(fight) then
 		local near = targets(fight, body, RULES.NearUnits * fight.Giant.Scale)
-		local wall = fight.Walls[fight.Leg]
+		local wall = fight.Wall
 		if fight.Phase == "Siege" then
 			turnTo(fight, towards(body.X, body.Z, wall.X, wall.Z), dt)
 		end
@@ -553,13 +520,7 @@ function GiantsSim.CoinsFor(fight: Fight): number
 	if fight.Phase ~= "Sleep" then
 		return RULES.Coins.Lost
 	end
-	local coins = RULES.Coins.Won
-	for _, wall in fight.Walls do
-		if not wall.Fallen then
-			coins += RULES.Coins.PerWall
-		end
-	end
-	return coins
+	return RULES.Coins.Won + if fight.Wall.Fallen then 0 else RULES.Coins.PerWall
 end
 
 -- What clients get. Times are the war's clock
@@ -569,19 +530,15 @@ export type View = {
 	Phase: Phase,
 	Since: number,
 	Turn: number,
-	Leg: number,
 	Act: Act?,
 	Spots: { { number | string } }, -- x, z, radius, from, at, look
-	Walls: { { Realm: string, Body: number, Fallen: boolean } },
+	Wall: { Realm: string, Body: number, X: number, Z: number, Fallen: boolean },
 }
 
 function GiantsSim.View(fight: Fight): View
-	local spots, walls = {}, {}
+	local spots, wall = {}, fight.Wall
 	for index, one in fight.Spots do
 		spots[index] = { one.X, one.Z, one.Radius, one.From, one.At, one.Look } :: { number | string }
-	end
-	for index, wall in fight.Walls do
-		walls[index] = { Realm = wall.Realm, Body = wall.Body, Fallen = wall.Fallen }
 	end
 	return {
 		Giant = fight.Id,
@@ -589,10 +546,9 @@ function GiantsSim.View(fight: Fight): View
 		Phase = fight.Phase,
 		Since = fight.Since,
 		Turn = math.round(fight.Turn * 100) / 100,
-		Leg = fight.Leg,
 		Act = if fight.Act then table.clone(fight.Act) else nil,
 		Spots = spots,
-		Walls = walls,
+		Wall = { Realm = wall.Realm, Body = wall.Body, X = wall.X, Z = wall.Z, Fallen = wall.Fallen },
 	}
 end
 
