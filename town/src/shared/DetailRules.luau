@@ -36,6 +36,12 @@ function Rules.Dresses(distance: number, longest: number): boolean
 		and distance <= Rules.Reach(longest, Rules.FactorOf(DetailConfig.Degrees.Medium))
 end
 
+-- Whether a tree wears its simple mesh (DetailConfig.FarShapes); `far`: it wears it now
+function Rules.Simple(level: string, distance: number, longest: number, far: boolean): boolean
+	local from = longest * (DetailConfig.FarFrom[level] or DetailConfig.FarFrom.Medium)
+	return distance > (if far then from / DetailConfig.FarSlack else from)
+end
+
 -- The factor for a quality of Ui/Settings; phones are one step lower.
 function Rules.Factor(quality: string, touch: boolean): number
 	local level = if touch then DetailConfig.TouchStep[quality] or quality else quality
