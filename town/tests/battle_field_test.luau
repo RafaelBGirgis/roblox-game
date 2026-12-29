@@ -243,6 +243,32 @@ return function(h)
 		check(archers.Heart > before + 0.2 and guards.Heart == inside, "nobody takes heart")
 	end)
 
+	test(
+		"when the gate breaks, whoever waits behind it stands in the way; whoever was told something else does that",
+		function()
+			local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
+			local gate = Battle.ShutGate(war, 2)
+			WarSim.SetTroops(war, 2, { Spears = 2, Archers = 1 })
+			run(war, 2)
+			local spears = WarSim.Recruit(war, 2, "Spears")
+			run(war, 2)
+			local others = WarSim.Recruit(war, 2, "Spears")
+			run(war, 2)
+			local bows = WarSim.Recruit(war, 2, "Archers")
+			check(spears and others and bows, "nobody comes out")
+			WarSim.Order(war, 2, { others.Id }, { Do = "Defend", Body = golem(war, 2).Id })
+			run(war, 8)
+			WarSim.HurtBody(war, gate.Id, 1e6, 1)
+			run(war, 12)
+			check(
+				far(spears, gate.X, gate.Z) < 60 and field.InYard(spears.X, spears.Z),
+				"the gate is open for everybody"
+			)
+			check(far(bows, gate.X, gate.Z) < 80, "no bows behind them")
+			expect(others.Order.Body).toBe(golem(war, 2).Id)
+		end
+	)
+
 	test("soldiers of a golem at the shut gate come out before it", function()
 		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
 		local gate = Battle.ShutGate(war, 2)

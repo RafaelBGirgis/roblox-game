@@ -114,6 +114,7 @@ handlers.WarTap(ann, "Army1", 0, 0)
 handlers.WarTap(ann, "RealmHoarhold", 0, 0)
 pass(0.4)
 check(infoOf(ann).Armies["1"].Realm == "Hoarhold", "a tap on a kingdom")
+check(board(ann)["Army-2"].Beside == "RealmRustgate" and board(ann).Army1.Beside == nil, "who stands beside a kingdom")
 local odds = infoOf(ann).Armies["1"].Odds
 check(odds.RealmHoarhold == "Good" and odds.RealmRustgate and odds.RealmHarrowmead == nil, "no odds")
 

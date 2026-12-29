@@ -43,6 +43,7 @@ function CampaignRun.New(
 	local state: Campaign.State? = nil
 	local fight: Fight? = nil
 	local starting = false
+	local warned: { [number]: Campaign.Goal } = {} -- by army: the order that it was warned about
 
 	local function tellTeam(run: Run, now: Campaign.State, team: number?, text: string, tone: ModeService.Tone)
 		for player in run.Players do
@@ -71,16 +72,16 @@ function CampaignRun.New(
 		end
 		for _, army in now.Armies do
 			local isGoing = army.Way[1] ~= nil or now.Clock >= army.LookAt
-			local x, z = army.X, army.Z
-			for _, realm in now.Realms do
-				if math.abs(realm.X - x) + math.abs(realm.Z - z) < CampaignConfig.At and not isGoing then
-					x, z = realm.X + CampaignConfig.Beside.X, realm.Z + CampaignConfig.Beside.Z
-					break
+			local beside: string? = nil
+			for id, realm in now.Realms do
+				if math.abs(realm.X - army.X) + math.abs(realm.Z - army.Z) < CampaignConfig.At and not isGoing then
+					beside = `Realm{id}`
 				end
 			end
 			tokens[`Army{army.Id}`] = {
-				X = x,
-				Z = z,
+				X = army.X,
+				Z = army.Z,
+				Beside = beside,
 				Icon = "Golem",
 				Color = COLORS[army.Team],
 				Name = army.Name,
@@ -108,6 +109,27 @@ function CampaignRun.New(
 			end
 		end
 		return list
+	end
+
+	-- Where this army is going is too strong for it: says so once for each order, also when it only becomes so on the way
+	local function warn(run: Run, now: Campaign.State, army: Campaign.Army, player: Player)
+		local goal = army.Goal
+		if warned[army.Id] == goal or goal.Do == "Go" then
+			return
+		end
+		local foe = if goal.Do == "Army" then Campaign.Army(now, goal.Army) else nil
+		local realm = if goal.Realm then now.Realms[goal.Realm] else nil
+		if foe and Campaign.IsHome(now, foe) then
+			realm = Campaign.Nearest(now, foe.Team, foe.X, foe.Z)
+		end
+		if Campaign.Odds(now, army, realm, if realm then nil else foe) ~= "Slim" then
+			return
+		end
+		warned[army.Id] = goal
+		local many = Campaign.Count(army.Troops)
+		local squads = if many == 1 then "1 squad" else `{many} squads`
+		local name = if foe then foe.Name elseif realm then realm.Name else ""
+		run.Say(`{name} is too strong for {squads}. Gather more in a kingdom of yours first.`, "Bad", player)
 	end
 
 	-- What clients need besides the map and the war
@@ -419,6 +441,7 @@ function CampaignRun.New(
 	function mode.Start(run: Run)
 		local now = Campaign.New(rules)
 		state, fight, starting = now, nil, false
+		table.clear(warned)
 		show(run, now)
 	end
 
@@ -480,16 +503,7 @@ function CampaignRun.New(
 			if army.HeldUntil > now.Clock then
 				run.Say("Your golem has to rest first. Then it goes.", "Info", player)
 			end
-			local target = if realm then now.Realms[realm] else nil
-			local shelter = if other and Campaign.IsHome(now, other)
-				then Campaign.Nearest(now, other.Team, other.X, other.Z)
-				else nil
-			if Campaign.Odds(now, army, target or shelter, if shelter then nil else other) == "Slim" then
-				local many = Campaign.Count(army.Troops)
-				local name = if target then target.Name elseif other then other.Name else ""
-				local squads = if many == 1 then "1 squad" else `{many} squads`
-				run.Say(`{name} is too strong for {squads}. Gather more in a kingdom of yours first.`, "Bad", player)
-			end
+			warn(run, now, army, player)
 			show(run, now)
 			inform(run, now)
 		end
@@ -509,6 +523,14 @@ function CampaignRun.New(
 		show(run, now)
 		inform(run, now)
 		local last = events[#events]
+		if not now.Over and not (last and last.Kind == "Meet") then
+			for player in run.Players do
+				local army = Campaign.Army(now, player.UserId)
+				if army then
+					warn(run, now, army, player)
+				end
+			end
+		end
 		if last and last.Kind == "Meet" then
 			open(run, now, last)
 		end

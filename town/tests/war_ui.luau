@@ -613,7 +613,53 @@ do
 	army.Odds = { Harrowmead = "Good" }
 	View.Update(campaign)
 	check(noted() == "good odds" and not hinted(), `the odds: {noted()}`)
+	-- In a battle: soldiers wait inside, and nobody is outside
+	local said
+	local troops = { Spears = 12 }
+	local fighting = setmetatable({
+		Field = {},
+		Goal = function(text)
+			said = text
+		end,
+		War = { Bodies = {}, Squads = {}, Sides = { [1] = { Team = 1, Troops = troops } } },
+		Info = { Armies = { ["1"] = army }, Fight = { Attacker = 1, Men = { 12, 30 }, Left = 60 } },
+	}, { __index = campaign })
+	View.Update(fighting)
+	check(string.find(said, "Call"), `nobody says that they wait: {said}`)
+	troops.Spears = 0
+	View.Update(fighting)
+	check(not string.find(said, "Call"), "nobody is inside")
 	View.Stop(campaign)
+	-- A golem that stands in a kingdom is beside it, and covers neither its sign nor its name
+	listeners.WarBoard({
+		Mine = { X = 0, Z = -400, Icon = "Golem", Color = "Blue", Name = "Me", Men = 8, Beside = "Harrowmead" },
+		His = { X = 0, Z = -400, Icon = "Golem", Color = "Red", Name = "Lord", Men = 9, Beside = "Harrowmead" },
+		Harrowmead = { X = 0, Z = -400, Icon = "Castle", Color = "Red", Name = "Harrowmead", Realm = true, Share = 0 },
+	})
+	local things = {}
+	for _, item in Fake.shown(W, H) do
+		local text = item.Thing.Text
+		if item.Thing.Name == "Sign" or (item.Thing.Name == "Text" and (text == "8" or text == "9")) then
+			table.insert(things, item)
+		elseif text == "Harrowmead" then
+			things.Name = item
+		end
+	end
+	check(#things == 5 and things.Name, `{#things} things of three signs`)
+	for index, one in things do
+		for other, two in things do
+			local signs = one.Thing.Name == "Sign" and two.Thing.Name == "Sign"
+			if one ~= two and (signs or other == "Name") and one.Thing ~= two.Thing.Parent then
+				local across = math.min(one.X + one.W, two.X + two.W) - math.max(one.X, two.X)
+				local down = math.min(one.Y + one.H, two.Y + two.H) - math.max(one.Y, two.Y)
+				check(across <= 2 or down <= 1, `signs {index} and {other} lie over each other`)
+			end
+		end
+	end
+	listeners.WarBoard({
+		Mine = { X = -300, Z = 100, Icon = "Golem", Color = "Blue", Name = "Me", Men = 8, ToX = 0, ToZ = -400 },
+		Harrowmead = { X = 0, Z = -400, Icon = "Castle", Color = "Red", Name = "Harrowmead", Realm = true, Share = 0 },
+	})
 	local MapLayout = load(node("src/client/Ui/MapLayout"))
 	local land
 	for _, item in Fake.shown(W, H) do

@@ -221,6 +221,7 @@ return table.freeze({
 		-- Worn squads beside their golem: not hurt for so many seconds they join up, and so many men come down to them each step
 		JoinAfter = 4,
 		JoinMen = 1,
+		GateBack = 20, -- so far behind a broken gate those stand in line who defend it and were told nothing else
 		Harm = 0.42,
 		Wall = 0.5,
 		-- Soldiers decide a battle, not two golems that trade blows: harm of soldiers to a golem, and of a golem to another

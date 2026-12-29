@@ -12,7 +12,8 @@ local WarLayout = require(War.WarLayout)
 local WarScreen = require(War.WarScreen)
 
 -- X and Z in the world
-export type Dot = { Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
+export type Dot =
+	{ Key: string, X: number, Z: number, Color: Color3, Look: "Squad" | "Body" | "Mine", Chosen: boolean? }
 export type Sign = {
 	Key: string,
 	X: number,
@@ -22,6 +23,7 @@ export type Sign = {
 	Text: string?,
 	Share: number?,
 	Over: boolean?,
+	Shift: number?, -- pixels to the side, beside another sign; its words are above it then
 	Note: string?, -- a second line under it
 	NoteColor: Color3?,
 }
@@ -158,7 +160,8 @@ function WarMap.Face(map: TextButton)
 				signs[sign.Key], one = new, new
 			end
 			local now = one :: MadeSign
-			now.Root.Position = UDim2.fromScale(x, y)
+			now.Root.Position = UDim2.new(x, sign.Shift or 0, y, 0)
+			now.Text.Position = if sign.Shift then UDim2.new(0.5, 0, 0, -14) else UDim2.new(0.5, 0, 1, 0)
 			now.Back.BackgroundColor3 = sign.Color
 			now.Text.Text = if sign.Share and sign.Share > 0 then `{math.floor(sign.Share * 100)}%` else sign.Text or ""
 			now.Note.Visible = sign.Note ~= nil

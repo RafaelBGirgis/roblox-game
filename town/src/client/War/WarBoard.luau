@@ -26,11 +26,14 @@ export type Token = {
 	Share: number?,
 	ToX: number?,
 	ToZ: number?,
+	Beside: string?,
 }
 export type Note = { Text: string, Color: Color3 } -- a word under a sign, for this player only
 
 local HINT = table.freeze({ Wide = 340, High = 52, Low = 10 }) -- pixels: a hint at the foot of the map
 local THUMB = 30 -- pixels round a sign that are still about it
+
+local BESIDE = 33 -- pixels between a sign and the one it stands at
 
 local WarBoard = {}
 
@@ -38,6 +41,8 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 	local board = {}
 	local tokens: { [string]: Token } = {}
 	local notes: { [string]: Note } = {}
+	local shifts: { [string]: number } = {} -- pixels to the side, of those that stand at another sign
+	local wide, high = 1, 1
 	local sheet: TextButton = Kit.new("TextButton", {
 		Name = "Board",
 		Text = "",
@@ -84,7 +89,8 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 		for id, token in tokens do
 			local x, y = MapLayout.At(token.X, token.Z)
 			-- An army before the castle it stands at
-			local far = math.sqrt((x * size.X - at.X) ^ 2 + (y * size.Y - at.Y) ^ 2) + (if token.Realm then 6 else 0)
+			local far = math.sqrt((x * size.X + (shifts[id] or 0) - at.X) ^ 2 + (y * size.Y - at.Y) ^ 2)
+				+ (if token.Realm then 6 else 0)
 			if far < least then
 				best, least = id, far
 			end
@@ -93,7 +99,43 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 		onTap(best, x, z)
 	end)
 
+	-- On the side where it is further from every other kingdom, the second one at the same place on the other side
+	local function arrange()
+		table.clear(shifts)
+		local ids: { string } = {}
+		for id, token in tokens do
+			if token.Beside and tokens[token.Beside] then
+				table.insert(ids, id)
+			end
+		end
+		table.sort(ids)
+		local taken: { [string]: number } = {}
+		for _, id in ids do
+			local place = tokens[id].Beside :: string
+			local home = tokens[place]
+			local hx, hy = MapLayout.At(home.X, home.Z)
+			local best, most = 1, -1
+			for _, side in { 1, -1 } do
+				local least = math.huge
+				for otherId, other in tokens do
+					if other.Realm and otherId ~= place then
+						local x, y = MapLayout.At(other.X, other.Z)
+						least =
+							math.min(least, math.sqrt(((x - hx) * wide - side * BESIDE) ^ 2 + ((y - hy) * high) ^ 2))
+					end
+				end
+				if least > most + 0.5 then
+					best, most = side, least
+				end
+			end
+			local many = taken[place] or 0
+			taken[place] = many + 1
+			shifts[id] = best * (if many % 2 == 0 then 1 else -1) * BESIDE * (1 + math.floor(many / 2))
+		end
+	end
+
 	local function draw()
+		arrange()
 		local signs: { WarMap.Sign }, lines: { WarMap.Line } = {}, {}
 		for id, token in tokens do
 			local note = notes[id]
@@ -107,6 +149,7 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 				Text = if token.Realm or token.Men == nil then token.Name else tostring(token.Men),
 				Share = token.Share,
 				Over = not token.Realm,
+				Shift = shifts[id],
 				Note = if note then note.Text else nil,
 				NoteColor = if note then note.Color else nil,
 			})
@@ -148,9 +191,11 @@ function WarBoard.new(root: Frame, onTap: (id: string?, x: number, z: number) ->
 		local at = WarLayout.Board(w, h, touch, MapLayout.Ratio)
 		map.Position, map.Size = UDim2.fromOffset(at.X, at.Y), UDim2.fromOffset(at.W, at.H)
 		face.SetSize(at.W, at.H)
-		local wide = math.min(HINT.Wide, at.W - 16)
-		hint.Position = UDim2.fromOffset(at.X + (at.W - wide) / 2, at.Y + at.H - HINT.High - HINT.Low)
-		hint.Size = UDim2.fromOffset(wide, HINT.High)
+		wide, high = at.W, at.H
+		draw()
+		local across = math.min(HINT.Wide, at.W - 16)
+		hint.Position = UDim2.fromOffset(at.X + (at.W - across) / 2, at.Y + at.H - HINT.High - HINT.Low)
+		hint.Size = UDim2.fromOffset(across, HINT.High)
 	end
 	return board
 end

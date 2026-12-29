@@ -69,6 +69,7 @@ field.Castle                        -- nil, or { Id, X, Z, Radius (of the yard),
 - `run.AddPlayer(player, team, squads, { Troops = { ... } })`: the same for a player. Without it they get `WarConfig.Troops`.
 - Worn squads that stand in peace beside their golem (`Line.JoinAfter`) become whole ones by themselves: those of one kind join up (the smaller one is gone,
   without an event), then men of that kind who wait inside come down to them. Only for sides with troops.
+- When a castle's gate breaks, squads of the defenders that nobody has told anything since they came out (`Order.Unasked`) stand in line behind it.
 - While the golem is down nobody comes out. `WarSim.CountTroops(war, side)`.
 
 ### Ranks, new orders and heart
@@ -83,7 +84,7 @@ field.Castle                        -- nil, or { Id, X, Z, Radius (of the yard),
 
 Such a mode has no `Field`. It begins on the war map, which then fills the screen, and starts fights itself:
 
-- `run.Board = { Tokens = { [id]: { X, Z, Icon, Color, Name, Men: number?, ToX: number?, ToZ: number? } } }`, in studs of the overworld. The core sends it five times a second and
+- `run.Board = { Tokens = { [id]: { X, Z, Icon, Color, Name, Men: number?, ToX: number?, ToZ: number?, Beside: id? } } }`, in studs of the overworld. The core sends it five times a second and
   draws it: armies, wagons, kingdoms (`Realm = true` for a castle). Nobody and nothing stands in the world for it.
 - `Tap = function(run, player, id: string?, x, z)`: a player touched a token, or a spot of the land. The map travels by `WarRoute`, as squads did.
 - `run.Battle({ Field: Spec, Start: (run) -> (), Step: (run, dt, events) -> () })`: a fight begins. The map stands still, everybody in the run goes to the field, and `run.War` is a
@@ -264,7 +265,7 @@ Both are a campaign on the war map; every fight is on a battlefield. Nothing of 
   after him. A kingdom that falls sends two squads of its own people along, and puts others on its walls after a while.
 - Under every enemy and free kingdom, and enemy armies in the open, stands what a fight there would be like with the soldiers one has now: good odds,
   risky or too strong (`Campaign.Odds`, numbers in `CampaignConfig.Odds`, measured with simulated battles of a beginner). An order that is too strong is
-  carried out, with a warning.
+  carried out, with a warning, also when it only becomes so on the way.
 - A fight: at a castle (its guards on the walls, without a golem; armies near it take part) or in the open, on the land where they met. On the field team 1 are the
   attackers. The map waits. Sieges by the warlord that no player is near to are counted out in `SiegeSeconds`: time to come and help.
 - Files: `Sim/War/Campaign` (the rules, pure), `server/War/CampaignRun` (map, battles and pay), `client/War/CampaignView` (screen), `Config/CampaignConfig` (shared numbers),

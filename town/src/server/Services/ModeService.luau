@@ -53,6 +53,7 @@ export type Token = {
 	Share: number?, -- 0..1, how far something is with it
 	ToX: number?,
 	ToZ: number?,
+	Beside: string?, -- the sign it stands at: it is drawn next to that one, so that one sees both
 }
 export type Battle = {
 	Field: Battlefield.Spec,

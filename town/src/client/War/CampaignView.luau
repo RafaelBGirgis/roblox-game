@@ -113,6 +113,22 @@ local function panelOf(root: GuiObject)
 	return panel
 end
 
+-- Soldiers wait inside this player's golem, and none are on the field
+local function isIdle(kit: any): boolean
+	for _, squad in kit.War.Squads do
+		if squad.Side == kit.Me then
+			return false
+		end
+	end
+	local own = kit.War.Sides[kit.Me]
+	for _, men in if own and own.Troops then own.Troops else {} do
+		if men > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 local function battle(kit: any, info: any, me: any)
 	local fight: any = info.Fight
 	local isAttacking = fight.Attacker == me.Team
@@ -140,6 +156,8 @@ local function battle(kit: any, info: any, me: any)
 		end
 	elseif mine and mine.Down then
 		kit.Goal(`Your golem has fallen. Win with the soldiers you have! {count}.`)
+	elseif isIdle(kit) then
+		kit.Goal(`Nobody of yours is outside. Press Call! {count}.`)
 	elseif gate and not gate.Down then
 		if isAttacking then
 			kit.Goal(`Break the gate: send your squads, throw rocks. {count}.`, 1 - gate.Health / gate.Most)
@@ -197,7 +215,13 @@ function CampaignView.New(goal: (info: any, team: number) -> (string, number?)):
 			if event.Kind == "BodyDown" then
 				local body = kit.War.Bodies[event.Body]
 				if body and body.Kind == "Gate" then
-					kit.Say("The gate is broken!", "Info")
+					local own = kit.War.Sides[kit.Me]
+					local gate = kit.War.Sides[body.Side]
+					if own and gate and own.Team == gate.Team then
+						kit.Say("The gate is broken! Hold it, or press Charge to drive them out.", "Bad")
+					else
+						kit.Say("The gate is broken! Press Charge to go in.", "Good")
+					end
 				elseif body and body.Kind == "Golem" and body.Side < 0 then
 					kit.Say(`{body.Name or "Their golem"} has fallen! Nobody comes out of him any more.`, "Good")
 				end

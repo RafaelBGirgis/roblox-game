@@ -15,6 +15,7 @@ export type Order = {
 	Body: number?,
 	Place: string?,
 	Face: number?, -- a battlefield: the way they look once they are there
+	Unasked: boolean?, -- nobody has told them anything since they came out
 }
 export type Form = "Line" | "Wall" | "Loose"
 export type Side = {
@@ -457,6 +458,20 @@ function WarSim.HurtBody(war: War, id: number, damage: number, by: number?)
 					squad.Heart = math.min(1, squad.Heart + HEART.GateOpen)
 				end
 			end
+			-- And whoever was only waiting beside a golem behind it stands in the way
+			local castle = if war.Field then war.Field.Castle else nil
+			for side, own in war.Sides do
+				local list: { number } = {}
+				for squadId, squad in war.Squads do
+					if squad.Side == side and squad.Order.Unasked and not WarSim.Enemies(war, side, body.Side) then
+						table.insert(list, squadId)
+					end
+				end
+				if castle and own.Troops and #list > 0 then
+					local x, z = castle.GateX + LINE.GateBack, castle.GateZ
+					WarSim.Order(war, side, list, { Do = "Defend", X = x, Z = z, Face = math.pi / 2 })
+				end
+			end
 		end
 		tell(war, { Kind = "BodyDown", Body = id, Side = body.Side, By = by, X = body.X, Z = body.Z })
 	end
@@ -844,7 +859,7 @@ local function marchOut(war: War, own: Side, kind: string): (Squad?, string?)
 				troops[kind] -= men
 				own.NextOut = war.Clock + LINE.OutEvery
 				squad.Turn = math.atan2(-dx, -dz)
-				squad.Order = { Do = "Defend", Body = body.Id }
+				squad.Order = { Do = "Defend", Body = body.Id, Unasked = true }
 			end
 			return squad, if squad then nil else "There is no room for more squads."
 		end
