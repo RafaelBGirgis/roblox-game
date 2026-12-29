@@ -125,14 +125,26 @@ return function(h)
 	}
 	for _, town in TOWNS do
 		test(`the first night over a town of {town.Name}: easily won, and lost by doing nothing`, function()
-			local lost = town.Make()
-			local night, war, body = begin(lost, 1, 101, lost.Army)
-			play(night, war, body, false, false)
-			expect(night.Phase).toBe("Lost")
-			check(night.Clock > 100, `it was over after {night.Clock} seconds`)
+			-- As a real night begins: three squads are out, and the golem stands turned. All of these nights are lost as this is
+			-- written; one may be won, so that another machine's last digits do not decide
+			local lost, idle = 0, 6
+			for seed = 1, idle do
+				local state = town.Make()
+				local night, war, body = begin(state, 1, seed * 101, state.Army)
+				local golem = night.Golems[ME]
+				golem.Yaw, golem.Scale = math.rad(Hordes.Turn - 90), Hordes.Field.Golem
+				for _, kind in WarConfig.Start.Squads do
+					war.Sides[ME].NextOut = 0
+					check(WarSim.Recruit(war, ME, kind) ~= nil, "a squad stayed inside")
+				end
+				play(night, war, body, false, false)
+				lost += if night.Phase == "Lost" then 1 else 0
+				check(night.Clock > 100, `it was over after {night.Clock} seconds`)
+			end
+			check(lost >= idle - 1, `{lost} of {idle} nights were lost by doing nothing`)
 
 			local won = town.Make()
-			night, war, body = begin(won, 1, 101, won.Army)
+			local night, war, body = begin(won, 1, 101, won.Army)
 			local seen = play(night, war, body, true, true)
 			print(
 				string.format(
