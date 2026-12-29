@@ -23,6 +23,8 @@ local WarView = require(Shared.WarView)
 local LOOK = WarConfig.Look
 local MOVES = WarConfig.Golem.Moves
 local SET, MAN = "WorldTrade", "Guard"
+local ARMY = "WorldArmy" -- of a battle seen from above: a man, and his cloth
+local SHADE, LIT = Color3.fromRGB(30, 38, 24), Color3.fromRGB(255, 255, 255) -- the spot he stands on, and when he is chosen
 local SMOOTH = 7 -- how quickly what is drawn follows what the server says
 local JUMP = 70 -- studs: further than that it has been put somewhere else
 local BIG = LOOK.Tall / 4.6 -- the sizes below are for a man of 4.6 studs
@@ -41,12 +43,14 @@ local ROCK = Color3.fromRGB(128, 122, 112)
 type Figure = {
 	Part: BasePart,
 	Tool: BasePart?,
+	Spot: BasePart?, -- under his feet, seen from above
 	Look: string,
 	X: number,
 	Z: number,
 	Y: number,
 	YAt: number,
 	Phase: number,
+	Put: { number }?, -- seen from above: where he was drawn last, so that who stands still costs nothing
 }
 type Runner = { Figure: Figure, Way: number, Age: number }
 type Group = {
@@ -71,6 +75,7 @@ type Group = {
 	Moving: boolean,
 	Gap: number, -- times as far apart as in a line; glides after the form
 	Shoots: number, -- when its next arrow flies
+	Dust: number, -- and when it raises dust again
 	Gone: number?, -- seconds since it was beaten: its men run
 }
 type Ring = {
@@ -174,6 +179,11 @@ function WarField.new(
 	local arrows = 0
 	local pickIn, clock = 0, 0
 	local moved: { BasePart }, frames: { CFrame } = {}, {}
+	local above = battle ~= nil and battle.Spec.Above == true
+	local focus: Vector3? = nil -- what a player looks at who sees it from above
+	local staffHigh = if above then LOOK.Above.Banner else LOOK.Banner
+	local flag = if above then LOOK.Above.Cloth else FLAG
+	local ranks = if above then LOOK.Above.Gap else LOOK.Field.Gap
 
 	local data = Models.Data(SET, MAN)
 	local scale = LOOK.Tall / data.Size.Y
@@ -186,6 +196,9 @@ function WarField.new(
 	field.ColorOf = colorOf
 
 	local function eye(): Vector3
+		if focus then
+			return focus
+		end
 		local camera = workspace.CurrentCamera
 		return if camera then camera.CFrame.Position else Vector3.zero
 	end
@@ -196,9 +209,59 @@ function WarField.new(
 
 	-- Figures ------------------------------------------------------------------------------------------------------------
 
+	-- Seen from above: a man of bright, natural colours, his cloth in his side's, and a dark spot under him
+	local function newSoldier(look: string, color: Color3, x: number, z: number): Figure
+		local name = if look == "Archers"
+				or look == "Climbers"
+				or look == "Shield"
+				or look == "Hammer"
+			then look
+			else "Spears"
+		local size = LOOK.Above.Man
+		local spot = newPart("Spot", Vector3.new(0.3, 4.7, 4.7), SHADE, folder, Enum.PartType.Cylinder)
+		spot.Transparency = 0.6
+		return {
+			Part = Models.Place(folder, ARMY, name, HIDDEN, size),
+			Tool = Models.Place(folder, ARMY, name .. "Cloth", HIDDEN, size, { Tint = color }),
+			Spot = spot,
+			Look = look,
+			X = x,
+			Z = z,
+			Y = 0,
+			YAt = -1,
+			Phase = math.random() * 6,
+		}
+	end
+	local function soldierAt(look: string, cloth: boolean): CFrame
+		local name = if look == "Archers"
+				or look == "Climbers"
+				or look == "Shield"
+				or look == "Hammer"
+			then look
+			else "Spears"
+		return CFrame.new(Models.Data(ARMY, if cloth then name .. "Cloth" else name).At * LOOK.Above.Man)
+	end
+	local soldiers: { [string]: { CFrame } } = {}
+	local function atOf(look: string): (CFrame, CFrame)
+		local both = soldiers[look]
+		if both == nil then
+			both = { soldierAt(look, false), soldierAt(look, true) }
+			soldiers[look] = both
+		end
+		return both[1], both[2]
+	end
+
 	local function takeFigure(look: string, color: Color3, x: number, z: number): Figure
 		local pool = free[look]
 		local figure = if pool then table.remove(pool) else nil
+		if above then
+			local man = figure or newSoldier(look, color, x, z)
+			if man.Tool then
+				man.Tool.Color = color
+			end
+			man.X, man.Z, man.YAt = x, z, -1
+			return man
+		end
 		if figure == nil then
 			local tool = TOOLS[look]
 			local made: Figure = {
@@ -232,6 +295,10 @@ function WarField.new(
 
 	local function giveBack(figure: Figure)
 		figure.Part.CFrame = HIDDEN
+		figure.Put = nil
+		if figure.Spot then
+			figure.Spot.CFrame = HIDDEN
+		end
 		if figure.Tool then
 			figure.Tool.CFrame = HIDDEN
 		end
@@ -265,6 +332,42 @@ function WarField.new(
 		end
 	end
 
+	-- One man where he stands, seen from above. `roll`: from one foot to the other
+	local function putSoldier(figure: Figure, lift: number, turn: number, lean: number, roll: number, lit: boolean)
+		local was = figure.Put
+		local is = { figure.X, figure.Y + lift, figure.Z, turn, lean, roll, if lit then 1 else 0 }
+		if was then
+			local same = true
+			for index, value in is do
+				if math.abs(value - was[index]) > 0.015 then
+					same = false
+					break
+				end
+			end
+			if same then
+				return
+			end
+		end
+		figure.Put = is
+		local frame = CFrame.new(figure.X, figure.Y + lift, figure.Z)
+			* CFrame.Angles(0, turn, 0)
+			* CFrame.Angles(lean, 0, roll)
+		local man, cloth = atOf(figure.Look)
+		put(figure.Part, frame * man)
+		if figure.Tool then
+			put(figure.Tool, frame * cloth)
+		end
+		local spot = figure.Spot
+		if spot then
+			local color = if lit then LIT else SHADE
+			if spot.Color ~= color then
+				spot.Color = color
+				spot.Transparency = if lit then 0.4 else 0.6
+			end
+			put(spot, CFrame.new(figure.X, figure.Y + 0.25, figure.Z) * CFrame.Angles(0, 0, math.pi / 2))
+		end
+	end
+
 	local function drawGroup(group: Group, dt: number)
 		local gone = group.Gone
 		local cosine, sine = math.cos(group.Turn), math.sin(group.Turn)
@@ -274,7 +377,7 @@ function WarField.new(
 			table.clear(group.Men)
 			many = group.Room
 		end
-		local gap = if battle then LOOK.Field.Gap * group.Gap elseif isMode then MODE_GAP else GAP
+		local gap = if battle then ranks * group.Gap elseif isMode then MODE_GAP else GAP
 		local thrust = battle ~= nil and group.Fighting and group.Look ~= "Archers"
 		for index = 1, many do
 			local sx, sz = seat(index, many, gap)
@@ -284,7 +387,7 @@ function WarField.new(
 				continue
 			end
 			local figure = group.Figures[index]
-			local turn, lift, lean = group.Turn, 0, 0
+			local turn, lift, lean, roll = group.Turn, 0, 0, 0
 			if gone then
 				-- Every man for himself, hands up, away from the fight
 				local way = group.Turn + math.pi + math.sin(figure.Phase) * 0.7
@@ -303,13 +406,17 @@ function WarField.new(
 				figure.Z += (z - figure.Z) * follow
 				if group.Moving then
 					lift = math.abs(math.sin(clock * 9 + figure.Phase)) * 0.45 * BIG
-					lean = -0.1
+					lean, roll = -0.1, math.sin(clock * 9 + figure.Phase) * 0.12
 				elseif group.Fighting then
 					local beat = math.sin(clock * 6 + figure.Phase * 2)
 					lift, lean = math.max(0, beat) * 0.35 * BIG, -0.28 * math.max(0, beat)
 				end
 			end
 			ground(figure)
+			if above then
+				putSoldier(figure, lift, turn, lean * 1.4, roll, gone == nil and chosen[group.Id] == true)
+				continue
+			end
 			local frame = CFrame.new(figure.X, figure.Y + lift, figure.Z)
 				* CFrame.Angles(0, turn, 0)
 				* CFrame.Angles(lean, 0, 0)
@@ -326,9 +433,9 @@ function WarField.new(
 		local color = colorOf(squad.Side)
 		local kind = kinds[squad.Kind]
 		local look = if kind then kind.Look else "Spears"
-		local pole = newPart("Pole", Vector3.new(0.8, LOOK.Banner, 0.8), Theme.Wood, folder)
-		local cloth = newPart("Banner", Vector3.new(0.3, FLAG, FLAG * 1.5), color, folder)
-		local tag = newTag(pole, 40, 30, LOOK.Banner / 2 + 2.5, LOOK.Within)
+		local staff = newPart("Pole", Vector3.new(0.8, staffHigh, 0.8), Theme.Wood, folder)
+		local cloth = newPart("Banner", Vector3.new(0.3, flag, flag * 1.5), color, folder)
+		local tag = newTag(staff, 40, 30, staffHigh / 2 + 2.5, LOOK.Within)
 		local back: Frame = Kit.new("Frame", {
 			Name = "Back",
 			BackgroundColor3 = color:Lerp(Theme.Shade, 0.25),
@@ -361,7 +468,7 @@ function WarField.new(
 			Room = 0,
 			Seen = 0,
 			Men = {},
-			Pole = pole,
+			Pole = staff,
 			Cloth = cloth,
 			Tag = tag,
 			Bar = bar(tag, UDim2.new(0, 0, 1, -5), UDim2.new(1, 0, 0, 5)),
@@ -369,6 +476,7 @@ function WarField.new(
 			Far = 0,
 			Gap = 1,
 			Shoots = clock + math.random(),
+			Dust = clock + math.random(),
 			Fighting = false,
 			Moving = false,
 			Gone = nil,
@@ -446,6 +554,10 @@ function WarField.new(
 			figure.Z -= math.cos(one.Way) * FLEE_SPEED * dt
 			ground(figure)
 			local lift = math.abs(math.sin(clock * 13 + figure.Phase)) * 0.7 * BIG
+			if above then
+				putSoldier(figure, lift, one.Way, 0, 0, false)
+				continue
+			end
 			put(figure.Part, CFrame.new(figure.X, figure.Y + lift, figure.Z) * CFrame.Angles(0, one.Way, 0) * middle)
 			if figure.Tool then
 				put(figure.Tool, HIDDEN) -- he has dropped it
@@ -535,6 +647,14 @@ function WarField.new(
 					shoot(group)
 				end
 			end
+			if above and group.Fighting and clock >= group.Dust and #group.Figures > 0 then
+				group.Dust = clock + LOOK.Above.Fight * (0.7 + math.random() * 0.6)
+				local man = group.Figures[math.random(#group.Figures)]
+				local much = Settings.Particles()
+				if group.Look ~= "Archers" then
+					Puffs.Burst(CFrame.new(man.X, man.Y + 1, man.Z), 5, 4 * much, 3 * much)
+				end
+			end
 		end
 		if group.Far < LOOK.Within * 1.1 then
 			local y = groundAt(group.X, group.Z)
@@ -544,11 +664,11 @@ function WarField.new(
 				put(group.Cloth, HIDDEN)
 			else
 				local foot = CFrame.new(group.X, group.Y, group.Z) * CFrame.Angles(0, group.Turn, 0)
-				put(group.Pole, foot * CFrame.new(0, LOOK.Banner / 2, 0))
+				put(group.Pole, foot * CFrame.new(0, staffHigh / 2, 0))
 				put(
 					group.Cloth,
 					foot
-						* CFrame.new(0, LOOK.Banner - FLAG / 2 - 0.4, FLAG * 0.75 + 0.4)
+						* CFrame.new(0, staffHigh - flag / 2 - 0.4, flag * 0.75 + 0.4)
 						* CFrame.Angles(0, math.sin(clock * 2.3 + group.Id) * 0.12, 0)
 				)
 			end
@@ -828,11 +948,47 @@ function WarField.new(
 		end
 	end
 
+	-- What the player looks at who sees the field from above
+	function field.SetFocus(at: Vector3)
+		focus = at
+	end
+
+	-- Where the men of a squad are drawn, at their chests; its middle when it is too far away for men
+	function field.Stands(id: number): { Vector3 }
+		local group = groups[id]
+		local list: { Vector3 } = {}
+		if group and not group.Gone then
+			for _, man in group.Figures do
+				table.insert(list, Vector3.new(man.X, man.Y + LOOK.Tall / 2, man.Z))
+			end
+			if #list == 0 then
+				table.insert(list, Vector3.new(group.X, group.Y, group.Z))
+			end
+		end
+		return list
+	end
+
+	-- How far a spot is from the nearest man of a squad
+	function field.AwayFrom(id: number, x: number, z: number): number
+		local group = groups[id]
+		local least = math.huge
+		if group and not group.Gone then
+			least = math.sqrt((group.X - x) ^ 2 + (group.Z - z) ^ 2)
+			for _, man in group.Figures do
+				least = math.min(least, math.sqrt((man.X - x) ^ 2 + (man.Z - z) ^ 2))
+			end
+		end
+		return least
+	end
+
 	function field.SetChosen(new: { [number]: boolean })
 		chosen = new
 	end
 
 	local function drawCircles()
+		if above then
+			return -- every man has a spot of his own
+		end
 		local index = 0
 		for id in chosen do
 			local group = groups[id]
@@ -910,12 +1066,15 @@ function WarField.new(
 				if figure.Tool then
 					figure.Tool:Destroy()
 				end
+				if figure.Spot then
+					figure.Spot:Destroy()
+				end
 			end
 		end
 		table.clear(free)
 		pickIn = 0
 	end
-	Meshes.When(SET, function()
+	Meshes.When(if above then ARMY else SET, function()
 		if folder.Parent then
 			field.Rebuild()
 		end

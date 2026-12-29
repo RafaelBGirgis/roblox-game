@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FieldConfig = require(Shared.Config.FieldConfig)
 local Mood = require(Shared.World.Mood)
 local MoodConfig = require(Shared.Config.MoodConfig)
 
@@ -88,6 +89,14 @@ local function step(dt: number)
 				-- A battlefield has the air of the place it is about
 				local own = (MoodConfig.Moods :: any)[field] or MoodConfig.Neutral
 				goal = if FieldSky.IsNight() then Mood.Between(MoodConfig.NightAir, own, MoodConfig.Night) else own
+				if FieldSky.IsAbove() then
+					-- The camera is far away: nothing of the air between
+					local clear = table.clone(goal)
+					clear.Density, clear.Haze, clear.Glare, clear.Drizzle = 0, 0, 0, 0
+					clear.Saturation += FieldConfig.Above.Saturation
+					clear.Contrast += FieldConfig.Above.Contrast
+					goal = clear
+				end
 			else
 				goal = Mood.At(root.Position, workspace:GetAttribute("IsNight") == true)
 			end

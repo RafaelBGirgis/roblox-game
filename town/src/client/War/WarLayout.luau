@@ -18,6 +18,7 @@ export type War = {
 	Confirm: Rect,
 	Round: boolean, -- for thumbs
 	Small: boolean,
+	Map: Rect, -- the small map of a battle seen from above
 }
 export type Sheet = { Panel: Rect, List: Rect, Row: number }
 export type Map = { Panel: Rect, Map: Rect, Title: Rect, Close: Rect, Bar: Rect, Orders: Rect }
@@ -54,8 +55,9 @@ local function moves(right: number, bottom: number, size: number, low: boolean):
 	return list
 end
 
-function WarLayout.War(w: number, h: number, touch: boolean): War
-	local jump = Layout.Hud(w, h, touch).Jump
+-- `above`: a battle seen from above, where nobody walks or jumps by thumb, and a small map stands in the corner
+function WarLayout.War(w: number, h: number, touch: boolean, above: boolean?): War
+	local jump = if above then nil else Layout.Hud(w, h, touch).Jump
 	local small = math.min(w, h) <= 500
 	local short = h < 430 and w >= 540 -- a phone on its side
 	local narrow = w < 610 and not short
@@ -73,7 +75,25 @@ function WarLayout.War(w: number, h: number, touch: boolean): War
 
 	local chip = if small then { W = 50, H = 54 } else { W = 60, H = 62 }
 	local bar: Rect
-	if jump and short then
+	local map = rect(EDGE, h, 0, 0)
+	if above and short then
+		-- The map under the key for leaving, the golem's moves under it, and the squads between them and the mode's room
+		local wide = math.min(120, h - EDGE * 2 - TOP - GAP * 2 - 60)
+		map = rect(w - EDGE - wide, EDGE + TOP + GAP, wide, wide)
+		local start = EDGE + FREE_W + GAP
+		bar = rect(start, h - 4 - chip.H, w - EDGE - 130 - GAP - start, chip.H)
+	elseif above and narrow then
+		bar = rect(EDGE, h - EDGE - chip.H, w - EDGE * 2, chip.H)
+		local wide = math.min(136, bar.Y - TOP - GAP * 3 - (freeY + FREE_H))
+		map = rect(EDGE, bar.Y - TOP - GAP * 2 - wide, wide, wide)
+	elseif above then
+		local wide = math.clamp(h - EDGE - GAP - (freeY + FREE_H), 100, 220)
+		map = rect(EDGE, h - EDGE - wide, wide, wide)
+		local start = EDGE + wide + GAP * 2
+		local room = w - EDGE - start
+		local width = math.min(room, (chip.W + 4) * 11)
+		bar = rect(math.max(start, (w - width) / 2), h - 10 - chip.H, width, chip.H)
+	elseif jump and short then
 		-- Right of the mode's room, which reaches down to the thumb stick here
 		local from = EDGE + FREE_W + GAP
 		bar = rect(from, h - 4 - chip.H, jump.X - 8 - from, chip.H)
@@ -94,7 +114,9 @@ function WarLayout.War(w: number, h: number, touch: boolean): War
 	-- On the smallest phones held upright three rows of them have to fit
 	local size = if narrow and h < 560 then 44 elseif small then 60 else 72
 	local list: { Rect }
-	if jump and short then
+	if above and short then
+		list = moves(w - EDGE, h - 6, 60, true)
+	elseif jump and short then
 		-- Beside the orders, over the jump button
 		list = moves(w - EDGE, math.min(jump.Y - 10, orders[1].Y - 4), size, true)
 	else
@@ -113,7 +135,8 @@ function WarLayout.War(w: number, h: number, touch: boolean): War
 		message = rect(EDGE + FREE_W + GAP, goal.Y + goal.H + GAP, w - EDGE * 2 - FREE_W - GAP, 58)
 		if message.W < 180 then
 			y = math.max(y, freeY + free.H + GAP)
-			message = rect(EDGE, y, list[2].X - GAP - EDGE, math.min(58, orders[1].Y - GAP - y))
+			local foot = if above then map.Y else orders[1].Y
+			message = rect(EDGE, y, list[2].X - GAP - EDGE, math.min(58, foot - GAP - y))
 			if message.H < 36 then
 				message = table.clone(goal) -- for a moment, instead of what to do
 			end
@@ -132,8 +155,9 @@ function WarLayout.War(w: number, h: number, touch: boolean): War
 		Orders = orders,
 		Moves = list,
 		Confirm = rect(w - EDGE - 220, EDGE + TOP + GAP, 220, 104),
-		Round = jump ~= nil,
+		Round = jump ~= nil or (above == true and touch),
 		Small = small,
+		Map = map,
 	}
 end
 

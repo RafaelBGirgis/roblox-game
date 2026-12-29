@@ -40,6 +40,7 @@ type Spec = {
 	Flat: number?,      -- studs round the middle that are level and have nothing tall on them; 200 unless said, 420 at most
 	Castle: string?,    -- a kingdom of RealmConfig: its castle stands on the east side, its gate looks at the middle
 	Night: boolean?,    -- stars, and light enough to see dark figures
+	Above: boolean?,    -- seen and played from above, see "Seen from above"
 	Golem: number?,     -- size at which the golems of players are held; FieldConfig.Golem unless said. Their towns are on them as usual
 	Name: string?,      -- what the cover says on the way there ("The road to Hoarhold"); the name of the place unless said
 	Road: number?,      -- half the width of a strip from north to south through the middle that stays free of trees and rocks
@@ -61,6 +62,21 @@ field.Castle                        -- nil, or { Id, X, Z, Radius (of the yard),
   They can come in at any time and from anywhere: `WarSim.AddSquad(war, side, kind, x, z)`.
 - `Step` gets every event: `BodyDown`, `SquadLost`, and new `ManLost` (`Squad`, `Amount` men, `X`, `Z`).
 - Squads do 18 to 44 studs a second (`WarConfig.Kinds[..].Speed`), a player's golem about 30. A ring of 40 studs needs a warning of 1.5 seconds or more.
+
+### Seen from above (Rafael, 2026-12-29, 04:29 UTC)
+
+Rafael on the battlefields: "this looks not good make it a lot better", "not detailed just better and make it more of a 2d rts", "like age of empires". Harrowmead (`Storm`) is the first; the other modes follow once Rafael has seen it.
+
+A mode asks for it with `Above = true` in its Spec, and needs nothing else. The simulation, the server and the remotes are the same. What changes:
+
+- **Picture**: a fixed slant from high up (`FieldConfig.Above`: Yaw, Pitch, Lens), scrolled with WASD, arrows, the window's edge, the middle button, a finger or the small round map; wheel or two fingers for nearer and further. `client/War/AboveView`, `AboveMap`, the numbers in `Shared/AboveMath`.
+- **Choosing**: click or tap a squad, twice for all of its kind, Shift for more, a frame with the left button or a finger that rests. G or the health panel for the golem, a second time looks at it; Space looks at it too.
+- **Orders**: right click, or tap, on ground, enemy, gate or golem. R, Z, F, C and the number keys are as before. The golem is a piece like the others (`Shared/GolemLead`): it finds its way, goes for a shut gate first, and stomps and throws by itself at whoever is near. Q and E still work. Nobody walks it by hand, so Roblox's thumb stick is off.
+- **Field**: a road from the attackers to the gate, crops in farming country, woods beside the open strip, clear air and brighter ground. The starts, the castle and the ways are those of the same field without `Above`.
+- **Soldiers**: `WorldArmy` (`art/world/army.py`), a natural body and a cloth in the side's colour, sizes in `WarConfig.Look.Above`. A new kind of soldier needs a model there, `<Name>` and `<Name>Cloth`.
+- A mode's own keys (`kit.Keys`) and things in the world stay as they are. Its own cameras (`kit.Camera`) win over this one.
+
+Tests: `above_test`, and the pages "above" in `war_ui`.
 
 ### Troops: soldiers come out of the golem
 
@@ -287,3 +303,5 @@ Both are a campaign on the war map; every fight is on a battlefield. Nothing of 
 - `WarRecruit "All"` lets everybody out, one squad after the other. A computer's golem: `LordGolem.New(run, team, nil, numbers)` with `Captain` and `Troops` or `Men`.
 - The war map (`client/War/WarBoard`; played in Studio by the caravan war) opens when `run.Board` is sent and closes when a battle begins.
 - A battle on a player's screen: `kit.Field`, the sky and the air of the place (`client/War/FieldSky`), a cover while the ground is made (`WarCover`).
+- 2026-12-29, 04:50 UTC: Harrowmead is seen from above. Won in Studio on the Mac by the normal rules with the mouse: 60 fps at Medium, at most about 400,000
+  triangles and 440 draws, no errors. Touch and every phone size only in `war_ui`, not on a real phone; not with two players.

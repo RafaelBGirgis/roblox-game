@@ -285,6 +285,9 @@ return table.freeze({
 			Gap = 5,
 			Arrows = table.freeze({ High = 26, Medium = 14, Low = 0 }), -- in the air at once
 		}),
+		-- Seen from above: men of the set WorldArmy, whose size is Man times their model's, a small flag, and Fight: seconds between two
+		-- puffs of dust in a squad that fights
+		Above = table.freeze({ Man = 2.75, Gap = 5.6, Banner = 15, Cloth = 5, Fight = 0.55 }),
 		Within = 750, -- studs from the camera
 		Tall = 9, -- studs: a soldier; far bigger than townsfolk, or one doesn't see them beside golems and trees
 		Banner = 24,

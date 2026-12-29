@@ -44,6 +44,15 @@ end
 services.UserInputService.GetMouseLocation = function()
 	return Vector2.new(400, 300)
 end
+services.UserInputService.MouseEnabled, services.UserInputService.TouchEnabled = true, false
+local down = {}
+services.UserInputService.IsKeyDown = function(_, code)
+	return down[code] == true
+end
+services.UserInputService.GetFocusedTextBox = function() end
+services.Players.LocalPlayer.WaitForChild = function()
+	return nil
+end
 services.GuiService.GetGuiInset = function()
 	return Vector2.new(0, 0)
 end
@@ -113,6 +122,15 @@ Fake.replaced["src/client/War/WarField.luau"] = {
 			end,
 			Event = function() end,
 			Update = function() end,
+			SetFocus = function() end,
+			AwayFrom = function(id, x, z)
+				local squad = view.Squads[id]
+				return math.sqrt((squad.X - x) ^ 2 + (squad.Z - z) ^ 2)
+			end,
+			Stands = function(id)
+				local squad = view.Squads[id]
+				return { Vector3.new(squad.X, 0, squad.Z) }
+			end,
 			SetChosen = function(list)
 				field.Chosen = list
 			end,
@@ -138,6 +156,7 @@ Fake.replaced["src/client/Modes/Kingdoms.luau"] = {
 }
 
 local away, entered, fightView = false, false, nil
+local led, steered = false, nil
 local Controller = load(node("src/client/Controllers/ModeController"))
 Controller:Init({
 	TownStore = {
@@ -153,6 +172,14 @@ Controller:Init({
 		Shake = function() end,
 		SetFight = function(units)
 			fightView = units
+		end,
+	},
+	HeftController = {
+		Lead = function(on)
+			led = on
+		end,
+		Steer = function(way)
+			steered = way
 		end,
 	},
 	BattleController = {
@@ -180,7 +207,7 @@ local function last()
 	return calls[#calls]
 end
 local function key(code)
-	inputBegan:Fire({ KeyCode = code, UserInputType = Enum.UserInputType.Keyboard }, false)
+	inputBegan:Fire({ KeyCode = code, UserInputType = Enum.UserInputType.Keyboard, Position = Vector3.zero }, false)
 end
 local function click(x, z)
 	tapped:Fire(Vector2.new(400 + x, 300 + z), false)
@@ -363,6 +390,7 @@ end
 local HUD = { "Supplies", "Goal", "Leave", "Follow", "Hold", "Call", "Map", "Squads", "Stomp", "Volley", "Message" }
 local ON_FIELD =
 	{ "Supplies", "Goal", "Leave", "Charge", "Follow", "Form", "Call", "Squads", "Stomp", "Volley", "Message" }
+local fromAbove = false
 local function hud(where: string, touch: boolean, bare: boolean?)
 	local list, seen = {}, {}
 	for _, item in rects() do
@@ -385,13 +413,13 @@ local function hud(where: string, touch: boolean, bare: boolean?)
 		end
 	end
 	local Layouts = load(node("src/client/War/WarLayout"))
-	local War = Layouts.War(W, H, touch)
+	local War = Layouts.War(W, H, touch, fromAbove)
 	table.insert(
 		list,
 		{ Thing = { Name = "the mode's room" }, X = War.Free.X, Y = War.Free.Y, W = War.Free.W, H = War.Free.H }
 	)
 	local jump = load(node("src/client/Ui/Layout")).Hud(W, H, touch).Jump
-	if jump then
+	if jump and not fromAbove then
 		table.insert(list, { Thing = { Name = "the jump button" }, X = jump.X, Y = jump.Y, W = jump.W, H = jump.H })
 	end
 	for i, a in list do
@@ -517,9 +545,122 @@ do
 	end)
 	cameraAt(0, 0)
 
+	-- Seen from above: a box or a click chooses, the right button sends, a finger does both, and the golem is one of them
+	listeners.ModeState({
+		Id = "Kingdoms",
+		In = true,
+		Names = { "Me" },
+		Open = true,
+		Fight = 2,
+		Rise = false,
+		Field = { Land = "Harrowmead", Castle = "Harrowmead", Above = true },
+	})
+	step(0.1)
+	check(away and led and not services.GuiService.TouchControlsEnabled, "the golem still walks by hand")
+	local middle = modeKit.Field
+	cameraAt(middle.X, middle.Z)
+	local over = state(3)
+	over.Places = {}
+	over.Sides[1].Supplies, over.Sides[1].Troops = nil, { Spears = 24 }
+	for _, list in { over.Squads, over.Bodies } do
+		for _, one in list do
+			one.X, one.Z = one.X + middle.X, one.Z + middle.Z
+			one.Form, one.Heart = "Line", 1
+		end
+	end
+	listeners.WarState(over, 14, {})
+	step(0.1)
+	local input = services.UserInputService
+	local function mouse(name, x, z)
+		return {
+			UserInputType = Enum.UserInputType[name],
+			KeyCode = Enum.KeyCode.Unknown,
+			Position = Vector3.new(400 + x, 300 + z, 0),
+		}
+	end
+	local function press(name, x, z)
+		local one = mouse(name, x, z)
+		inputBegan:Fire(one, false)
+		input.InputEnded:Fire(one, false)
+	end
+	local function drag(x, z, toX, toZ)
+		inputBegan:Fire(mouse("MouseButton1", x, z), false)
+		input.InputChanged:Fire(mouse("MouseMovement", toX, toZ), false)
+		input.InputEnded:Fire(mouse("MouseButton1", toX, toZ), false)
+	end
+	local function many()
+		local sum = 0
+		for _ in field.Chosen do
+			sum += 1
+		end
+		return sum
+	end
+	check(many() == 3, "not everybody obeys at the start")
+	press("MouseButton1", -300, -200)
+	check(many() == 0, "a click on nobody lets go")
+	local before = #calls
+	press("MouseButton2", 0, 0)
+	check(#calls == before, "nobody was chosen, and somebody went")
+	drag(-150, 190, -120, 210)
+	check(many() == 2, `a box round two: {many()}`)
+	press("MouseButton2", 0, 0)
+	check(last()[1] == "WarOrder" and last()[2] == "Move" and #last()[3] == 2, "the right button sends them")
+	check(math.abs(last()[4] - middle.X) < 1 and math.abs(last()[5] - middle.Z) < 1, "to the wrong place")
+	press("MouseButton2", 150, 0)
+	check(last()[2] == "Attack" and last()[6] == "Squad" and last()[7] == 100, "at an enemy")
+	-- The golem: it goes, and fights by itself
+	key(Enum.KeyCode.G)
+	check(many() == 0, "the squads are chosen as well")
+	before = #calls
+	press("MouseButton2", -100, 100)
+	check(#calls == before, "the squads were sent along")
+	local host = {
+		HumanoidRootPart = {
+			IsA = function()
+				return true
+			end,
+			Position = Vector3.new(middle.X, 0, middle.Z + 220),
+		},
+		FindFirstChild = function(self, name)
+			return self[name]
+		end,
+	}
+	services.Players.LocalPlayer.Character = host
+	step(0.3)
+	check(steered and steered.X < 0 and steered.Z < 0, "the golem doesn't go")
+	host.HumanoidRootPart.Position = Vector3.new(middle.X + 150, 0, middle.Z + 20)
+	Fake.wait(20)
+	step(5)
+	check(last()[1] == "WarMove", "it stands beside an enemy and does nothing")
+	-- A finger
+	Fake.Input = "Touch"
+	press("Touch", -138, 200)
+	check(many() == 1, "a finger on a squad")
+	press("Touch", 20, 0)
+	check(last()[1] == "WarOrder" and last()[2] == "Move" and #last()[3] == 1, "a finger on the ground")
+	before = #calls
+	local finger = mouse("Touch", 0, 0)
+	inputBegan:Fire(finger, false)
+	finger.Position = Vector3.new(440, 300, 0)
+	input.InputChanged:Fire(finger, false)
+	finger.Position = Vector3.new(480, 300, 0)
+	input.InputChanged:Fire(finger, false)
+	input.InputEnded:Fire(finger, false)
+	check(#calls == before, "pushing the picture sent somebody")
+	HUD = table.clone(ON_FIELD)
+	table.insert(HUD, "SmallMap")
+	fromAbove = true
+	page("above", function(where)
+		listeners.WarSay("Drag round soldiers to choose them. Right click sends them.", "Info")
+		hud(where, Fake.Input == "Touch")
+	end)
+	fromAbove = false
+	services.Players.LocalPlayer.Character = nil
+	cameraAt(0, 0)
+
 	-- A mode with a war map: it fills the screen between two fights
 	listeners.ModeState({ Id = "Kingdoms", In = true, Names = { "Me" }, Open = true, Fight = 1 })
-	check(modeKit.Field == nil, "still on the field")
+	check(modeKit.Field == nil and not led, "still on the field")
 	listeners.WarState({ Clock = 0, Sides = {}, Squads = {}, Bodies = {}, Places = {} }, 15, {})
 	listeners.WarBoard({
 		Mine = { X = -300, Z = 100, Icon = "Golem", Color = "Blue", Name = "Me", Men = 8, ToX = 0, ToZ = -400 },

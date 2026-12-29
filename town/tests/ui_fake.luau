@@ -56,7 +56,7 @@ local DEFAULTS = {
 	ScaleType = roblox.Enum.ScaleType.Stretch,
 	ImageColor3 = roblox.Color3.new(1, 1, 1),
 }
-local EVENTS = { Activated = true, InputBegan = true, InputEnded = true }
+local EVENTS = { Activated = true, InputBegan = true, InputChanged = true, InputEnded = true }
 local GUI = { Frame = true, TextLabel = true, TextButton = true, ScrollingFrame = true }
 local Meta = {}
 local function detach(self)

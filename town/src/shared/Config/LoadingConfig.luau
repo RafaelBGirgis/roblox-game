@@ -28,6 +28,7 @@ return table.freeze({
 	Far = {
 		"WorldHomeFolk",
 		"WorldTrade",
+		"WorldArmy",
 		"WorldRealm",
 		"WorldRest",
 		"WorldFen",

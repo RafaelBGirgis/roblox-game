@@ -25,6 +25,7 @@ local drive: HeftRules.Drive? = nil
 local crouchedAt: number? = nil
 local jumpedAt = -math.huge
 local steered: Vector3? = nil
+local led = false -- the player's hand is on something else: only Steer moves the golem
 
 local function findControls(): any
 	if controls == nil then
@@ -116,15 +117,21 @@ local function step(dt: number)
 		return
 	end
 	local scale = Body.Scale(character)
+	if led then
+		humanoid.Jump = false
+	end
 	stepJump(character, humanoid, scale)
 
-	local way = wish(from)
+	local way = if led then Vector3.zero else wish(from)
 	if steered and way.Magnitude < 0.05 then
 		way = steered
 	end
 	local now = drive
 	if now == nil then
 		if way.Magnitude < 0.05 then
+			if led then
+				player:Move(Vector3.zero, false) -- not where Roblox's own controls send it
+			end
 			return
 		end
 		local look = root.CFrame.LookVector
@@ -152,6 +159,11 @@ end
 -- or by a hero.
 function HeftController.Steer(way: Vector3?)
 	steered = if way then Vector3.new(way.X, 0, way.Z) else nil
+end
+
+-- In a battle seen from above the keys push the picture, and the golem goes only where Steer says
+function HeftController.Lead(on: boolean)
+	led = on
 end
 
 -- Whether the player's own hand moves the golem now
