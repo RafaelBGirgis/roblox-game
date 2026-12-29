@@ -415,7 +415,12 @@ local function catch(run: Run, war: War, event: Caravans.Event)
 	local x, z = Caravans.PlaceOf(war.State, convoy)
 	war.Starting = true
 	run.Battle({
-		Field = { Land = { X = x, Z = z }, Flat = RAID.Flat },
+		Field = {
+			Land = { X = x, Z = z },
+			Flat = RAID.Flat,
+			Name = `The road to {RealmConfig.Realms[convoy.Realm].Name}`,
+			Road = CaravansConfig.Look.Road.Wide / 2,
+		},
 		Start = function(now: Run)
 			begin(now, war, event)
 		end,
