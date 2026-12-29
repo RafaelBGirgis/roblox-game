@@ -46,5 +46,44 @@ return table.freeze({
 			ColorShift_Top = Color3.fromRGB(0, 0, 0),
 		}),
 	}),
+	-- Seen from high up (WAR.md, "Seen from above"): a fixed slant, far away through a long lens, so that near and far are about as big
+	Above = table.freeze({
+		Yaw = 45, -- degrees: the way from the attackers to the castle goes up and to the right
+		Pitch = 48,
+		Lens = 24, -- degrees from the top of the picture to its foot
+		Least = 170, -- studs from the camera to the middle of the picture
+		Most = 640,
+		First = 360,
+		Room = 430, -- so far from the middle of the field it can look
+		Keys = 0.95, -- share of the picture's height a second, by keys or at the window's edge
+		Edge = 6, -- pixels
+		Wheel = 1.14, -- times nearer or further for each step
+		Glide = 14, -- how quickly the picture follows
+		Drag = 7, -- pixels until a press becomes a drag
+		Hold = 0.28, -- seconds until a resting finger draws a frame
+		-- Brighter land than one walks on, by material, and clear air
+		Ground = table.freeze({
+			Grass = Color3.fromRGB(134, 172, 78),
+			LeafyGrass = Color3.fromRGB(112, 150, 68),
+			Ground = Color3.fromRGB(190, 158, 108),
+		}),
+		-- What lies on a field that is seen from above: a road from where the attackers begin to the gate, woods beside the open land in
+		-- the middle, and in farming country crops: X and Z from the field's middle, how many beds wide and long, and what grows
+		Road = table.freeze({ Half = 8, Sway = 13 }),
+		Open = 105, -- studs to each side of the way from one army to the other without anything tall
+		Woods = table.freeze({ Tries = 1100, Most = 300, From = 100 }),
+		Farms = table.freeze({
+			{ X = -120, Z = -92, Wide = 3, Long = 2, Grows = "WheatField" },
+			{ X = 25, Z = -118, Wide = 2, Long = 2, Grows = "Crops" },
+			{ X = -45, Z = 96, Wide = 3, Long = 2, Grows = "Crops" },
+			{ X = 85, Z = 122, Wide = 3, Long = 2, Grows = "WheatField" },
+		}) :: { { X: number, Z: number, Wide: number, Long: number, Grows: string } },
+		-- Models that come white take their colour from here
+		CropTints = table.freeze({ Crops = Color3.fromRGB(122, 146, 66) }) :: { [string]: Color3 },
+		FarmRegions = table.freeze({ Home = true, Downs = true }) :: { [string]: boolean },
+		Saturation = 0.12,
+		Contrast = 0.06,
+		Twice = 0.35, -- seconds between two clicks that mean all of a kind
+	}),
 	SeaInner = 760, -- the far sheets of the sea begin so far from the middle
 })

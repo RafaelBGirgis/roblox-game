@@ -19,7 +19,7 @@ local lord: LordGolem.LordGolem? = nil
 local joined = 0
 
 function Mode.Field(_run: any, _player: Player): any
-	return { Land = Config.Realm, Castle = Config.Realm }
+	return { Land = Config.Realm, Castle = Config.Realm, Above = true }
 end
 
 function Mode.Start(run: any)

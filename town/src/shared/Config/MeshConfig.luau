@@ -85,6 +85,7 @@ local MeshConfig = {
 		-- Caravans and the little kingdoms (TRADE.md)
 		WorldTrade = { Order = 3 },
 		WorldRealm = { Order = 3 },
+		WorldArmy = { Order = 3 }, -- soldiers of a battle seen from above (WAR.md)
 		WorldRest = { Order = 3 },
 		WorldFen = { Order = 3 },
 		WorldFrostcrown = { Order = 3 },

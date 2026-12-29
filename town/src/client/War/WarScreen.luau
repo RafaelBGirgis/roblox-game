@@ -3,6 +3,7 @@
 -- It shows what it is told and reports presses; ModeController knows the war.
 local War = script.Parent
 local Client = War.Parent
+local AboveMap = require(War.AboveMap)
 local Kit = require(Client:WaitForChild("Ui").Kit)
 local MoveKey = require(Client:WaitForChild("Battle").MoveKey)
 local Theme = require(Client.Ui.Theme)
@@ -23,6 +24,8 @@ export type Actions = {
 	Form: () -> (),
 	Move: (move: string) -> (),
 	Leave: () -> (),
+	Golem: () -> (), -- a press on its health: choose it, and look there
+	Look: (x: number, z: number) -> (), -- on the small map
 }
 
 local TONES: { [string]: Color3 } = { Info = Theme.Text, Good = Theme.Good, Bad = Theme.Bad }
@@ -58,6 +61,12 @@ function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) 
 	local made: { [number]: Made } = {}
 	local all = Kit.Key({ Name = "All", Text = "All", TextSize = 16, Color = Theme.Stone, Parent = holder }, onAll)
 	local shown: { Chip } = {}
+	local calm = false
+
+	-- Seen from above, the field is what is colourful: who is chosen is blue, and nothing else
+	function bar.Calm(on: boolean)
+		calm = on
+	end
 
 	local function put(root: GuiObject, index: number)
 		local x, y = index * (size.W + 4), 0
@@ -136,7 +145,13 @@ function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) 
 			local now = one :: Made
 			now.Men.Text = tostring(chip.Men)
 			now.Bar.Set(chip.Share, if chip.Share < 0.35 then Theme.Berry else Theme.Leaf)
-			now.Key.SetColor(if chip.Fighting then Theme.Berry elseif chip.Chosen then Theme.Persimmon else Theme.Stone)
+			now.Key.SetColor(
+				if calm and chip.Chosen
+					then Theme.Sky
+					elseif chip.Fighting then Theme.Berry
+					elseif chip.Chosen then Theme.Persimmon
+					else Theme.Stone
+			)
 			now.Key.SetFocus(chip.Chosen)
 		end
 		for id, one in made do
@@ -146,7 +161,7 @@ function WarScreen.Bar(parent: Instance, onAll: () -> (), onSquad: (id: number) 
 			end
 		end
 		all.SetFocus(everyone)
-		all.SetColor(if everyone then Theme.Persimmon else Theme.Stone)
+		all.SetColor(if not everyone then Theme.Stone elseif calm then Theme.Sky else Theme.Persimmon)
 		shown = chips
 		arrange()
 	end
@@ -161,6 +176,8 @@ function WarScreen.new(root: Frame, actions: Actions)
 	local leads, calls = true, true -- has squads; can call some
 	local onBoard = false -- the war map is open: only what is about it
 	local onField = false -- a battlefield has other orders, and no map
+	local above = false -- seen from above: with a small map
+	local shape = { W = 1280, H = 720, Touch = false, Keys = false }
 	local hud = Kit.Box({ Name = "War", Size = UDim2.fromScale(1, 1), Visible = false, Parent = root })
 
 	-- What one has
@@ -201,6 +218,21 @@ function WarScreen.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -46, 0, 12),
 		Parent = supplies,
 	}, Theme.Leaf)
+
+	local pickGolem: TextButton = Kit.new("TextButton", {
+		Name = "PickGolem",
+		Text = "",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 4,
+		Visible = false,
+		Parent = supplies,
+	})
+	pickGolem.Activated:Connect(actions.Golem)
+	Kit.Corner(pickGolem)
+	local chosenEdge = Kit.Stroke(pickGolem, Theme.Honey, 3)
+	chosenEdge.Enabled = false
+	view.Map = AboveMap.new(hud, actions.Look)
 
 	-- What to do
 	local goal = Kit.Panel({ Name = "Goal", Piece = "Note", BackgroundColor3 = Theme.Paper, Parent = hud })
@@ -291,10 +323,10 @@ function WarScreen.new(root: Frame, actions: Actions)
 	end)
 
 	-- What squads are told
-	local orders: { [string]: { Key: Kit.Key, Hint: string, Chip: TextLabel } } = {}
+	local orders: { [string]: { Key: Kit.Key, Hint: string, Chip: TextLabel, Color: Color3, Picture: GuiObject } } = {}
 	local function order(name: string, text: string, picture: string, color: Color3, hint: string, press: () -> ())
 		local key = Kit.Key({ Name = name, Text = text, TextSize = 13, Color = color, Parent = hud }, press)
-		icon(picture, {
+		local drawn = icon(picture, {
 			Name = "Picture",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(0, 6, 0.5, 0),
@@ -302,10 +334,8 @@ function WarScreen.new(root: Frame, actions: Actions)
 			Parent = key.Face,
 		})
 		local label = key.Label :: TextLabel
-		label.Position = UDim2.fromOffset(28, 0)
-		label.Size = UDim2.new(1, -31, 1, 0)
 		label.LineHeight = 0.85
-		orders[name] = { Key = key, Hint = hint, Chip = Kit.Shortcut(key.Root, "") }
+		orders[name] = { Key = key, Hint = hint, Chip = Kit.Shortcut(key.Root, ""), Color = color, Picture = drawn }
 	end
 	order("Follow", "With me", "Follow", Theme.Leaf, "Z", actions.Follow)
 	order("Hold", "Hold", "Shield", Theme.Sky, "X", actions.Hold)
@@ -329,6 +359,12 @@ function WarScreen.new(root: Frame, actions: Actions)
 				and (name == "Map" or (if name == "Call" then calls else any))
 			if slot and slots then
 				place(one.Key.Root, slots[slot])
+				-- On the smallest phones there is room for the word or the picture
+				local both = slots[slot].W >= 72
+				local label = one.Key.Label :: TextLabel
+				one.Picture.Visible = both
+				label.Position = UDim2.fromOffset(if both then 28 else 2, 0)
+				label.Size = UDim2.new(1, if both then -31 else -4, 1, 0)
 			end
 			one.Chip.Text = if hints then one.Hint else ""
 		end
@@ -413,8 +449,10 @@ function WarScreen.new(root: Frame, actions: Actions)
 	end
 
 	function view.Apply(w: number, h: number, touch: boolean, keys: boolean)
-		local now = WarLayout.War(w, h, touch)
+		shape = { W = w, H = h, Touch = touch, Keys = keys }
+		local now = WarLayout.War(w, h, touch, above)
 		layout, hints = now, keys
+		view.Map.Apply(now.Map)
 		place(supplies, now.Supplies)
 		place(goal, now.Goal)
 		place(message, now.Message)
@@ -460,9 +498,23 @@ function WarScreen.new(root: Frame, actions: Actions)
 		end
 	end
 
-	function view.SetField(on: boolean)
+	function view.SetField(on: boolean, fromAbove: boolean?)
 		onField = on
+		if above ~= (fromAbove == true) then
+			above = fromAbove == true
+			pickGolem.Visible = above
+			bar.Calm(above)
+			for _, one in orders do
+				one.Key.SetColor(if above then Theme.Stone else one.Color)
+			end
+			view.Apply(shape.W, shape.H, shape.Touch, shape.Keys)
+		end
 		showOrders()
+	end
+
+	-- In a battle seen from above: whether the golem is chosen
+	function view.SetGolem(on: boolean)
+		chosenEdge.Enabled = on
 	end
 
 	-- What the key for ranks says

@@ -17,6 +17,7 @@ export type Spec = {
 	Night: boolean?,
 	Golem: number?,
 	Name: string?, -- what it is called on the way there; the place's own name unless said
+	Above: boolean?, -- seen from high up and commanded like a strategy game (FieldConfig.Above)
 	Road: number?, -- half as wide as the strip from north to south through the middle on which nothing grows
 }
 export type Start = { X: number, Z: number, LookX: number, LookZ: number }
@@ -150,9 +151,24 @@ function Battlefield.New(spec: Spec): Field
 		return height
 	end
 
+	-- The road of a field seen from above: from where the attackers begin to the gate, or to the other army
+	local roadTo = if spec.Castle then castleX - GATE * ZOOM + 30 else middleX + FieldConfig.Start
+	local function onRoad(x: number, z: number): boolean
+		if spec.Above ~= true or x > roadTo then
+			return false
+		end
+		local road = FieldConfig.Above.Road
+		local straight = smooth(0, 90, roadTo - x)
+		local off = z - middleZ - math.sin(x / 62) * road.Sway * straight
+		return math.abs(off) < road.Half + math.noise(x / 14, 5.5, z / 14) * 5
+	end
+
 	local function groundAt(x: number, z: number, height: number, slope: number): (any, Land.Cover)
 		if height < LEVEL + 1 then
 			return "Sand", if height < LEVEL - 16 then "Bed" else "Sand"
+		end
+		if onRoad(x, z) then
+			return "Road", "Road"
 		end
 		local sx, sz = sourceOf(x, z)
 		-- As if it lay as high as the place itself: the shore of the field is no shore of the overworld

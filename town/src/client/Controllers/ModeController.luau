@@ -9,8 +9,10 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AboveMath = require(Shared.AboveMath)
 local Battlefield = require(Shared.World.Battlefield)
 local FieldConfig = require(Shared.Config.FieldConfig)
+local GolemLead = require(Shared.GolemLead)
 local Land = require(Shared.World.Land)
 local ModeConfig = require(Shared.Config.ModeConfig)
 local Remotes = require(Shared.Remotes)
@@ -23,6 +25,7 @@ local Feel = require(Client:WaitForChild("Ui").Feel)
 local Screen = require(Client.Ui.Screen)
 local Settings = require(Client.Ui.Settings)
 local Theme = require(Client.Ui.Theme)
+local AboveView = require(Client:WaitForChild("War").AboveView)
 local WarBoard = require(Client:WaitForChild("War").WarBoard)
 local WarCover = require(Client.War.WarCover)
 local WarField = require(Client:WaitForChild("War").WarField)
@@ -67,6 +70,8 @@ type Run = {
 	Ready: { [string]: number },
 	Camera: ((dt: number) -> CFrame?)?,
 	Broken: boolean,
+	Above: any, -- the picture and the hand of a battle seen from above (War/AboveView), or nil
+	Lead: any, -- and the golem as a piece (War/GolemLead)
 }
 -- What a tap is about
 type Target = { Kind: "Ground" | "Squad" | "Body" | "Place", X: number, Z: number, Id: (number | string)? }
@@ -101,6 +106,8 @@ local run: Run? = nil
 local now: any = { In = false, Names = {}, Open = false } -- ModeService.Now
 local chosen: { [number]: boolean } = {}
 local known: { [number]: boolean } = {} -- squads we have seen
+local golemChosen = false -- only in a battle seen from above
+local clicked: { Id: number, At: number }? = nil -- the last click on a squad there
 local mapOpen = false
 local boardOpen = false -- the war map of a mode that has one
 local slowIn = 0
@@ -206,6 +213,7 @@ local function showSquads()
 	if current.Battle then
 		screen.SetForm(FORMS[formNow()].Name)
 	end
+	screen.SetGolem(golemChosen)
 	map.SetSquads(chips)
 	current.Field.SetChosen(chosen)
 end
@@ -256,7 +264,9 @@ local function send(order: string, x: number?, z: number?, kind: string?, id: (n
 	if current == nil then
 		return
 	elseif #list == 0 then
-		say("Choose a squad first.", "Bad")
+		if not golemChosen then
+			say("Choose a squad first.", "Bad")
+		end
 		return
 	end
 	Remotes.FireServer("WarOrder", order, list, x, z, kind, id)
@@ -453,8 +463,292 @@ local function screenTarget(at: Vector2): Target?
 	return groundTarget(spot.X, spot.Z, 0, false)
 end
 
+-- A battle seen from above (WAR.md) ----------------------------------------------------------------------------------------
+
+local HAND, POINTER = 30, 12 -- pixels round somebody that still mean them, for a finger and for the mouse
+
+local function studsOf(pixels: number): number
+	local current = run
+	local camera = workspace.CurrentCamera :: Camera?
+	return if current
+			and current.Above
+			and camera
+		then pixels * AboveMath.PerPixel(current.Above.Aim().Far, camera.ViewportSize.Y)
+		else pixels
+end
+
+-- Who stands under a point of the picture; ours before others when `oursFirst`
+local function whoAt(at: Vector2, finger: number, oursFirst: boolean): Target?
+	local current = run
+	if current == nil or current.Above == nil then
+		return nil
+	end
+	-- A man is touched at his chest, a golem anywhere up to its head
+	local x, z = current.Above.GroundAt(at)
+	local reach = studsOf(finger) + 5
+	local best: Target?, least = nil, math.huge
+	for id, squad in current.View.Squads do
+		local away = current.Field.AwayFrom(id, x, z)
+		local cost = away - (if oursFirst and squad.Side == player.UserId then reach else 0)
+		if away < reach and cost < least then
+			best, least = { Kind = "Squad", X = squad.X, Z = squad.Z, Id = id }, cost
+		end
+	end
+	if best then
+		return best
+	end
+	local camera = workspace.CurrentCamera :: Camera
+	for id, body in current.View.Bodies do
+		local place = current.Field.BodyAt(id)
+		if place and not body.Safe then
+			local foot = camera:WorldToViewportPoint(place.Position)
+			local head = camera:WorldToViewportPoint(place.Position + Vector3.new(0, body.Radius * 2.2, 0))
+			local wide = body.Radius / studsOf(1) + finger
+			local dx = math.abs(foot.X - at.X)
+			local dy = math.max(0, at.Y - foot.Y - wide * 0.4, head.Y - at.Y)
+			if dx < wide and dy < finger and dx < least then
+				best, least = { Kind = "Body", X = body.X, Z = body.Z, Id = id }, dx
+			end
+		end
+	end
+	return best
+end
+
+local function isMine(target: Target?): boolean
+	local current = run
+	if current == nil or target == nil then
+		return false
+	end
+	local list: any = if target.Kind == "Squad" then current.View.Squads else current.View.Bodies
+	local one = list[target.Id :: any]
+	return one ~= nil and one.Side == player.UserId and (target.Kind == "Squad" or one.Kind == "Golem")
+end
+
+local function chooseTarget(target: Target?, more: boolean)
+	local current = run
+	if current == nil then
+		return
+	end
+	if not more then
+		table.clear(chosen)
+		golemChosen = false
+	end
+	if target and target.Kind == "Body" then
+		golemChosen = not (more and golemChosen)
+		play("Pick")
+	elseif target then
+		local id = target.Id :: number
+		local last = clicked
+		if last and last.Id == id and os.clock() - last.At < FieldConfig.Above.Twice then
+			-- Twice: all of that kind
+			local kind = current.View.Squads[id].Kind
+			for _, squad in mine() do
+				if squad.Kind == kind then
+					chosen[squad.Id] = true
+				end
+			end
+		else
+			chosen[id] = (if more and chosen[id] then nil else true) :: any
+		end
+		clicked = { Id = id, At = os.clock() }
+		play("Pick")
+	end
+	showSquads()
+end
+
+-- Squads and golem go there, or for whoever is there
+local function orderAt(at: Vector2, finger: number)
+	local current = run
+	if current == nil or current.Above == nil then
+		return
+	elseif next(chosen) == nil and not golemChosen then
+		say("Choose soldiers first.", "Bad")
+		return
+	end
+	local target = whoAt(at, finger, false)
+	local x, z = current.Above.GroundAt(at)
+	local ours = isMine(target)
+	if target == nil or (ours and target.Kind == "Squad") then
+		target = { Kind = "Ground", X = x, Z = z }
+	end
+	local goal = target :: Target
+	command(goal)
+	if golemChosen and not ours then
+		local side: number? = nil
+		if goal.Kind == "Squad" then
+			side = current.View.Squads[goal.Id :: number].Side
+		elseif goal.Kind == "Body" then
+			side = current.View.Bodies[goal.Id :: number].Side
+		end
+		if side and WarView.Enemies(current.View, player.UserId, side) then
+			current.Lead.Attack(goal.Kind, goal.Id, goal.X, goal.Z)
+			current.Field.Mark(goal.X, goal.Z, Theme.Berry)
+		else
+			current.Lead.Go(goal.X, goal.Z)
+			current.Field.Mark(goal.X, goal.Z, Theme.Leaf)
+		end
+		play("Pick")
+	end
+end
+
+local function chooseBox(from: Vector2, to: Vector2, more: boolean)
+	local current, camera = run, workspace.CurrentCamera :: Camera?
+	if current == nil or camera == nil then
+		return
+	end
+	if not more then
+		table.clear(chosen)
+		golemChosen = false
+	end
+	local left, right = math.min(from.X, to.X), math.max(from.X, to.X)
+	local top, foot = math.min(from.Y, to.Y), math.max(from.Y, to.Y)
+	local function inside(place: Vector3): boolean
+		local at = camera:WorldToViewportPoint(place)
+		return at.X >= left and at.X <= right and at.Y >= top and at.Y <= foot
+	end
+	local any = false
+	for _, squad in mine() do
+		for _, place in current.Field.Stands(squad.Id) do
+			if inside(place) then
+				chosen[squad.Id], any = true, true
+				break
+			end
+		end
+	end
+	local body = golemOf(player.UserId)
+	local place = if body then current.Field.BodyAt(body.Id) else nil
+	-- Soldiers before the golem, when both are in it: it has other work
+	if place and inside(place.Position + Vector3.new(0, 10, 0)) and (not any or more) then
+		golemChosen, any = true, true
+	end
+	if any then
+		play("Pick")
+	end
+	showSquads()
+end
+
+local function pickGolem()
+	local current, body = run, golemOf(player.UserId)
+	if current and current.Above and body then
+		if golemChosen and next(chosen) == nil then
+			current.Above.LookAt(body.X, body.Z) -- the second time
+		end
+		table.clear(chosen)
+		golemChosen = true
+		play("Pick")
+		showSquads()
+	end
+end
+
+local function lookHome()
+	local current, body = run, golemOf(player.UserId)
+	if current and current.Above and body then
+		current.Above.LookAt(body.X, body.Z)
+	end
+end
+
+local function drawAbove()
+	local current, camera = run, workspace.CurrentCamera :: Camera?
+	if current == nil or current.Above == nil or camera == nil then
+		return
+	end
+	local dots: { any } = {}
+	for id, squad in current.View.Squads do
+		table.insert(
+			dots,
+			{ X = squad.X, Z = squad.Z, Size = 7, Color = current.Field.ColorOf(squad.Side), Ring = chosen[id] }
+		)
+	end
+	for _, body in current.View.Bodies do
+		if not body.Down then
+			table.insert(dots, {
+				X = body.X,
+				Z = body.Z,
+				Size = if body.Kind == "Golem" then 14 else 9,
+				Color = current.Field.ColorOf(body.Side),
+				Ring = golemChosen and body.Side == player.UserId,
+			})
+		end
+	end
+	screen.Map.Set(dots)
+	screen.Map.SetAim(current.Above.Aim(), camera.ViewportSize)
+end
+
+local function setAbove(battle: Battlefield.Field?)
+	local current = run
+	if current == nil then
+		return
+	end
+	local on = battle ~= nil and battle.Spec.Above == true
+	if current.Above then
+		current.Above.Destroy()
+		current.Lead.Stop()
+		current.Above, current.Lead = nil, nil
+		controllers.HeftController.Lead(false)
+		controllers.CameraController.SetAway(false)
+		GuiService.TouchControlsEnabled = true
+	end
+	screen.Map.SetField(if on then battle else nil)
+	golemChosen, clicked = false, nil
+	if battle == nil or not on then
+		return
+	end
+	local start = battle.Starts[1]
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") and Battlefield.IsThere(root.Position.X, root.Position.Z) then
+		start = { X = root.Position.X, Z = root.Position.Z, LookX = 0, LookZ = 0 }
+	end
+	controllers.CameraController.SetAway(true)
+	controllers.HeftController.Lead(true)
+	GuiService.TouchControlsEnabled = false
+	current.Above = AboveView.new(battle, { X = start.X + 45, Z = start.Z }, {
+		Pick = function(at: Vector2, more: boolean)
+			local target = whoAt(at, POINTER, true)
+			chooseTarget(if isMine(target) then target else nil, more)
+		end,
+		Order = function(at: Vector2)
+			orderAt(at, POINTER)
+		end,
+		Tap = function(at: Vector2)
+			local target = whoAt(at, HAND, true)
+			if isMine(target) then
+				chooseTarget(target, false)
+			else
+				orderAt(at, HAND)
+			end
+		end,
+		Box = chooseBox,
+		Free = function(): boolean
+			return sheets.Open() == nil and not cover.IsShown() and current.Camera == nil
+		end,
+	})
+	current.Lead = GolemLead.new(battle, current.View, {
+		Me = player.UserId,
+		Body = function(): WarView.Body?
+			return golemOf(player.UserId)
+		end,
+		At = function(): (number?, number?)
+			local host = player.Character
+			local part = if host then host:FindFirstChild("HumanoidRootPart") else nil
+			if part and part:IsA("BasePart") then
+				return part.Position.X, part.Position.Z
+			end
+			return nil, nil
+		end,
+		Steer = controllers.HeftController.Steer,
+		Ready = function(name: string): boolean
+			return os.clock() >= (current.Ready[name] or 0)
+		end,
+		Move = function(name: string, x: number, z: number)
+			current.Ready[name] = os.clock() + MOVES[name].Cooldown
+			Remotes.FireServer("WarMove", name, x, z)
+		end,
+	})
+end
+
 local function tapWorld(at: Vector2)
-	if run and not mapOpen and not boardOpen and sheets.Open() == nil and not run.Camera then
+	if run and run.Above == nil and not mapOpen and not boardOpen and sheets.Open() == nil and not run.Camera then
 		local target = screenTarget(at)
 		if target then
 			command(target)
@@ -471,12 +765,28 @@ local function throwAt(body: WarView.Body): (number?, number?)
 		return nil, nil
 	end
 	local look = camera.CFrame.LookVector
+	local above = current.Above
+	if above then
+		-- At whoever is nearest to the pointer, or to the golem when there is only a finger
+		look = Vector3.new(0, -1, 0)
+	end
+	local toX: number, toZ: number = body.X, body.Z
+	if above and Screen.Input() == "Keys" then
+		toX, toZ = above.GroundAt(UserInputService:GetMouseLocation())
+	end
 	local level = math.max(0.01, math.sqrt(look.X * look.X + look.Z * look.Z))
 	local bx: number?, bz: number?, least = nil, nil, math.huge
 	local function try(side: number, x: number, z: number, radius: number)
 		local dx, dz = x - body.X, z - body.Z
 		local far = math.sqrt(dx * dx + dz * dz)
 		if far - radius <= MOVES.Throw.Range and WarView.Enemies(current.View, player.UserId, side) then
+			if above then
+				local away = math.sqrt((x - toX) ^ 2 + (z - toZ) ^ 2)
+				if away < least then
+					bx, bz, least = x, z, away
+				end
+				return
+			end
 			local ahead = if far > 1 then (dx * look.X + dz * look.Z) / far / level else 1
 			local cost = far + (1 - ahead) * 160
 			if cost < least then
@@ -820,6 +1130,7 @@ local function stop()
 	end
 	call("Stop")
 	setCamera(nil)
+	setAbove(nil)
 	controllers.CameraController.SetFight(nil)
 	run = nil
 	current.Kit.Folder:Destroy()
@@ -863,9 +1174,22 @@ local function raise(current: Run, spec: Battlefield.Spec?, fight: number)
 	current.Kit.Field = battle
 	table.clear(chosen)
 	table.clear(known)
-	screen.SetField(battle ~= nil)
+	local above = battle ~= nil and battle.Spec.Above == true
+	screen.SetField(battle ~= nil, above)
 	setBoard(false)
-	controllers.CameraController.SetFight(if battle then FieldConfig.Camera else nil, battle ~= nil)
+	controllers.CameraController.SetFight(
+		if battle and not above then FieldConfig.Camera else nil,
+		battle ~= nil and not above
+	)
+	setAbove(battle)
+	if above then
+		say(
+			if Screen.Input() == "Touch"
+				then "Tap a squad, then tap where to go. Hold and drag to choose many."
+				else "Drag round soldiers to choose them. Right click sends them.",
+			"Info"
+		)
+	end
 	setMap(false)
 end
 
@@ -1117,6 +1441,10 @@ local function step(dt: number)
 	if current == nil then
 		return
 	end
+	if current.Above then
+		current.Field.SetFocus(current.Above.Focus())
+		current.Lead.Step(dt)
+	end
 	current.Field.Step(dt)
 	showMoves()
 	local over = current.ClockEnd
@@ -1126,6 +1454,7 @@ local function step(dt: number)
 		if over then
 			screen.SetClock(over - os.clock())
 		end
+		drawAbove()
 		drawMap()
 	end
 	call("Step", dt)
@@ -1173,6 +1502,8 @@ local KEYS: { [string]: () -> () } = {
 		setMap(not mapOpen)
 	end,
 	Zero = chooseAll,
+	G = pickGolem,
+	Space = lookHome,
 	ButtonL1 = chooseAll,
 	ButtonR2 = function()
 		local camera: Camera? = workspace.CurrentCamera
@@ -1232,6 +1563,12 @@ function ModeController:Init(loaded: { [string]: any })
 		Charge = charge,
 		Form = changeForm,
 		Move = move,
+		Golem = pickGolem,
+		Look = function(x: number, z: number)
+			if run and run.Above then
+				run.Above.LookAt(x, z)
+			end
+		end,
 		Leave = function()
 			Remotes.FireServer("ModeLeave")
 		end,

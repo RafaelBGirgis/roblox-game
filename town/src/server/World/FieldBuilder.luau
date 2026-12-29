@@ -25,7 +25,8 @@ local CHUNK: number = IslandConfig.Chunk
 local REACH: number = FieldConfig.Reach
 local NATURE = "WorldNature"
 local WHITE = Color3.new(1, 1, 1)
-local ATTRIBUTES = { "BattleRegion", "BattleNight" }
+local FARM = 34 -- studs: the long side of a bed of crops
+local ATTRIBUTES = { "BattleRegion", "BattleNight", "BattleAbove" }
 
 -- What grows there: the model, how often, and its size times FieldConfig.Scenery.Size
 type Plant = { string | number }
@@ -91,6 +92,46 @@ local function slopeAt(field: Battlefield.Field, x: number, z: number): number
 	return math.sqrt(dx * dx + dz * dz) / 10
 end
 
+-- The crops of a field that is seen from above
+local function farm(folder: Instance, field: Battlefield.Field)
+	local above = FieldConfig.Above
+	if field.Spec.Above ~= true or not above.FarmRegions[field.Region] then
+		return
+	end
+	local dice = Kit.Dice(31)
+	for _, plot in above.Farms do
+		local data = Models.Data("WorldHome", plot.Grows)
+		local size = FARM / math.max(data.Size.X, data.Size.Z)
+		local wide, long = data.Size.X * size + 3, data.Size.Z * size + 3
+		for column = 1, plot.Wide do
+			for row = 1, plot.Long do
+				local x = field.X + plot.X + (column - (plot.Wide + 1) / 2) * wide
+				local z = field.Z + plot.Z + (row - (plot.Long + 1) / 2) * long
+				Models.Place(
+					folder,
+					"WorldHome",
+					plot.Grows,
+					CFrame.new(x, field.HeightAt(x, z), z)
+						* CFrame.Angles(0, if dice.Range(0, 1) < 0.5 then 0 else math.pi, 0),
+					size,
+					{ Tint = above.CropTints[plot.Grows] }
+				)
+			end
+		end
+	end
+end
+
+local function inFarm(field: Battlefield.Field, x: number, z: number): boolean
+	if field.Spec.Above == true and FieldConfig.Above.FarmRegions[field.Region] then
+		for _, plot in FieldConfig.Above.Farms do
+			if math.abs(x - field.X - plot.X) < 62 and math.abs(z - field.Z - plot.Z) < 48 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function plant(folder: Instance, field: Battlefield.Field)
 	local sourceX = field.SourceOf(field.X, field.Z)
 	local dice = Kit.Dice(math.floor(math.abs(sourceX)) + 11)
@@ -101,6 +142,8 @@ local function plant(folder: Instance, field: Battlefield.Field)
 	end
 	local flat = field.Spec.Flat or FieldConfig.Flat
 	local castle = field.Castle
+	local above = field.Spec.Above == true
+	local woods = FieldConfig.Above.Woods
 	local count = 0
 	local function free(x: number, z: number, room: number): boolean
 		for _, start in field.Starts do
@@ -116,17 +159,21 @@ local function plant(folder: Instance, field: Battlefield.Field)
 				return false
 			end
 		end
+		if room > 20 and above and (math.abs(z - field.Z) < FieldConfig.Above.Open or inFarm(field, x, z)) then
+			return false
+		end
 		local road = field.Spec.Road
 		if road and math.abs(x - field.X) < road + room then
 			return false
 		end
 		return castle == nil or (x - castle.X) ^ 2 + (z - castle.Z) ^ 2 > (castle.Radius + room) ^ 2
 	end
-	for _ = 1, FieldConfig.Scenery.Tries do
-		if count >= FieldConfig.Scenery.Most then
+	local from = if above then woods.From else flat + 20
+	for _ = 1, if above then woods.Tries else FieldConfig.Scenery.Tries do
+		if count >= (if above then woods.Most else FieldConfig.Scenery.Most) then
 			break
 		end
-		local turn, out = dice.Range(0, math.pi * 2), math.sqrt(dice.Range(((flat + 20) / 640) ^ 2, 1)) * 640
+		local turn, out = dice.Range(0, math.pi * 2), math.sqrt(dice.Range((from / 640) ^ 2, 1)) * 640
 		local x, z = field.X + math.cos(turn) * out, field.Z + math.sin(turn) * out
 		-- In groves, with open land between them
 		local grove = math.noise(x / 95, 1.7, z / 95) + dice.Range(-0.25, 0.25)
@@ -150,7 +197,7 @@ local function plant(folder: Instance, field: Battlefield.Field)
 			row[1] :: string,
 			CFrame.new(x, height - 0.4, z) * CFrame.Angles(0, dice.Range(0, math.pi * 2), 0),
 			size,
-			{ Shadow = count % 3 == 0 }
+			{ Shadow = above or count % 3 == 0 }
 		)
 		count += 1
 	end
@@ -248,11 +295,13 @@ function FieldBuilder.Build(field: Battlefield.Field): Built
 	folder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	closeIn(Kit.Folder(folder, "Edges"), field)
 	plant(Kit.Folder(folder, "Wild"), field)
+	farm(Kit.Folder(folder, "Farm"), field)
 	local castle, gate = raise(folder, field)
 	folder.Parent = workspace
 	writeGround(field)
 	workspace:SetAttribute("BattleRegion", field.Region)
 	workspace:SetAttribute("BattleNight", field.Spec.Night == true)
+	workspace:SetAttribute("BattleAbove", field.Spec.Above == true)
 
 	return {
 		Folder = folder,

@@ -19,6 +19,7 @@ local inside = false
 local day = 1 -- 0 at night
 local wrote: { [string]: any } = {} -- as Lighting gave it back: it keeps fewer digits
 local before: { [string]: any } = {}
+local ground: { [Enum.Material]: Color3 } = {} -- as the overworld has it, while a battle seen from above has brighter land
 
 -- Whose air it is, while this player is on a battlefield
 function FieldSky.Region(): string?
@@ -31,9 +32,31 @@ function FieldSky.Region(): string?
 	return nil
 end
 
+-- Whether it is one that is seen from above
+function FieldSky.IsAbove(): boolean
+	return workspace:GetAttribute("BattleAbove") == true and FieldSky.Region() ~= nil
+end
+
 -- Whether it is night where this player is
 function FieldSky.IsNight(): boolean
 	return workspace:GetAttribute(if FieldSky.Region() then "BattleNight" else "IsNight") == true
+end
+
+-- Every player's own terrain has colours of its own
+local function paint(on: boolean)
+	local terrain = workspace.Terrain
+	if on and next(ground) == nil then
+		for name, color in FieldConfig.Above.Ground :: { [string]: Color3 } do
+			local material = (Enum.Material :: any)[name]
+			ground[material] = terrain:GetMaterialColor(material)
+			terrain:SetMaterialColor(material, color)
+		end
+	elseif not on and next(ground) ~= nil then
+		for material, color in ground do
+			terrain:SetMaterialColor(material, color)
+		end
+		table.clear(ground)
+	end
 end
 
 local function leave()
@@ -46,6 +69,7 @@ end
 
 function FieldSky.Step(dt: number)
 	local there = FieldSky.Region() ~= nil
+	paint(FieldSky.IsAbove())
 	if not there then
 		if inside then
 			inside = false
