@@ -69,7 +69,8 @@ return table.freeze({
 	Wall = 1.25,
 
 	Fight = 8 * 60, -- seconds; then the attackers go home
-	First = 4, -- squads that march out by themselves
+	First = 10, -- squads that march out by themselves: everybody there is room for
+	Beside = table.freeze({ X = 0, Z = -210 }), -- on the war map a golem stands so far beside the castle it is in, so that one sees both
 	-- Those on the walls, without a golem
 	Guard = table.freeze({
 		ThinkEvery = 2.5,

@@ -71,9 +71,16 @@ function CampaignRun.New(
 		end
 		for _, army in now.Armies do
 			local isGoing = army.Way[1] ~= nil or now.Clock >= army.LookAt
+			local x, z = army.X, army.Z
+			for _, realm in now.Realms do
+				if math.abs(realm.X - x) + math.abs(realm.Z - z) < CampaignConfig.At and not isGoing then
+					x, z = realm.X + CampaignConfig.Beside.X, realm.Z + CampaignConfig.Beside.Z
+					break
+				end
+			end
 			tokens[`Army{army.Id}`] = {
-				X = army.X,
-				Z = army.Z,
+				X = x,
+				Z = z,
 				Icon = "Golem",
 				Color = COLORS[army.Team],
 				Name = army.Name,
