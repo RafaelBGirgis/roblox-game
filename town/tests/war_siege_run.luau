@@ -314,6 +314,42 @@ held.Owner = 1
 pass(0.4)
 check(told(ann).State.Ropes >= 1, "a held rope counts")
 
+-- A charge: they wait out of reach while all ropes are held, and run for one that is torn out
+do
+	local ids = {}
+	for id, squad in run.War.Squads do
+		if squad.Side == 1 then
+			table.insert(ids, id)
+		end
+	end
+	local function hold()
+		for _, place in run.War.Places do
+			place.Owner = 1
+		end
+	end
+	check(#ids > 0 and WarSim.Order(run.War, 1, ids, { Do = "Charge" }) == #ids, "nobody charges")
+	for _ = 1, 40 do
+		hold()
+		pass(0.4)
+	end
+	local giant = told(ann).State.Giant
+	for _, id in ids do
+		local squad = run.War.Squads[id]
+		if squad then
+			local far = math.sqrt((squad.X - giant.X) ^ 2 + (squad.Z - giant.Z) ^ 2)
+			check(far > CONFIG.SquadsWait - 25, `a squad waits {far} studs from it`)
+			check(squad.Order.Do == "Charge", "they forget to charge")
+		end
+	end
+	held.Owner = 0
+	pass(0.4)
+	local gone = 0
+	for _, id in ids do
+		gone += if run.War.Squads[id] and run.War.Squads[id].Toward == held.Id then 1 else 0
+	end
+	check(gone > 0 or held.Owner == 1, "nobody runs for a rope that was torn out")
+end
+
 -- As the colossus
 handlers.ModeAsk(ann, "Be", "King")
 pass(0.4)

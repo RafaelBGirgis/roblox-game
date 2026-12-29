@@ -267,17 +267,50 @@ local function orderAllies(run: any, field: Field)
 	end
 end
 
+-- Out of the colossus's reach, on the side of their golem: in rows of five across the way between the two
+local function waitingAt(giant: any, squad: WarSim.Squad, body: { X: number, Z: number }): (number, number, number)
+	local near = CONFIG.SquadsWait
+	local dx, dz = body.X - giant.X, body.Z - giant.Z
+	local away = math.sqrt(dx * dx + dz * dz)
+	local turn = (if away > 1 then math.atan2(dx, dz) else giant.Turn) + (squad.Seat % 5 - 2) * 0.2
+	-- To another side they go round it step by step, never between its feet
+	local now = math.atan2(squad.X - giant.X, squad.Z - giant.Z)
+	local round = (turn - now + math.pi) % (math.pi * 2) - math.pi
+	if math.abs(round) > CONFIG.SquadsRound then
+		turn = now + CONFIG.SquadsRound * math.sign(round)
+	end
+	local out = near + math.floor(squad.Seat / 5) * 26
+	return giant.X + math.sin(turn) * out, giant.Z + math.cos(turn) * out, turn
+end
+
+local function golemOf(war: WarSim.War, side: number): WarSim.Body?
+	for _, body in war.Bodies do
+		if body.Side == side and body.Kind == "Golem" then
+			return body
+		end
+	end
+	return nil
+end
+
 -- Soldiers whom nobody has sent anywhere keep with their golem, but not under the feet of the colossus: while the golem is near it
--- or climbs, they wait out of reach behind. Where a player sends them, they go
+-- or climbs, they wait out of reach behind. Where a player sends them, they go.
+-- Those who charge wait there too, until there is a rope to take
 local function holdBack(run: any, field: Field)
 	local war: WarSim.War = run.War
 	local giant = field.Siege.Giant
 	local near = CONFIG.SquadsWait
 	for id, squad in war.Squads do
 		local order = squad.Order
+		if order.Do == "Charge" then
+			local own = golemOf(war, squad.Side)
+			if own then
+				local x, z = waitingAt(giant, squad, own)
+				squad.RestAt = { X = x, Z = z }
+			end
+		end
 		local waits = field.Waits[id]
 		if waits and waits.Order ~= order then
-			field.Waits[id], waits = nil, nil -- the player has sent them
+			field.Waits[id], waits = nil, nil :: any -- the player has sent them
 		end
 		local body = war.Bodies[if waits then waits.Body else order.Body or 0]
 		if body == nil or order.Do ~= "Defend" then
@@ -292,16 +325,7 @@ local function holdBack(run: any, field: Field)
 			end
 			continue
 		end
-		-- In rows of five across the way from the colossus to their golem, and beyond
-		local turn = (if away > 1 then math.atan2(dx, dz) else giant.Turn) + (squad.Seat % 5 - 2) * 0.2
-		-- To another side they go round it step by step, never between its feet
-		local now = math.atan2(squad.X - giant.X, squad.Z - giant.Z)
-		local round = (turn - now + math.pi) % (math.pi * 2) - math.pi
-		if math.abs(round) > CONFIG.SquadsRound then
-			turn = now + CONFIG.SquadsRound * math.sign(round)
-		end
-		local out = near + math.floor(squad.Seat / 5) * 26
-		local x, z = giant.X + math.sin(turn) * out, giant.Z + math.cos(turn) * out
+		local x, z, turn = waitingAt(giant, squad, body)
 		if waits and (waits.X - x) ^ 2 + (waits.Z - z) ^ 2 < 24 ^ 2 then
 			continue
 		end

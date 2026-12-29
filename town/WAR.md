@@ -100,7 +100,7 @@ Tests: `above_test`, and the pages "above" in `war_ui`.
 - `Squad.Form`: `"Line"` (usual), `"Wall"` (close together: half the harm from arrows, slow), `"Loose"` (half the harm from stomps and rocks, weaker by hand).
   `WarSim.Form(war, side, squads, form)`.
 - Squads sent to one spot stand in a line. All places are on the same side of the castle's wall as the spot: the line slides along, or its ends come in.
-- `{ Do = "Charge" }`: they go for whoever is nearest, anywhere on the field, until told otherwise. Without an enemy they go for the places to take (`AddPlace`), such as the ropes of the siege.
+- `{ Do = "Charge" }`: they go for whoever is nearest, anywhere on the field, until told otherwise. Without an enemy they go for the places to take (`AddPlace`), such as the ropes of the siege, at most `WarConfig.ChargeMost` for each; whoever has none waits at `Squad.RestAt`, which a mode may set.
 - `Squad.Heart`, 0 to 1: it sinks with every man lost and when their golem falls, and rises in peace. At 0 they run home into the golem: `SquadFled`; those men
   are not lost, they are troops again. Kinds with `Heart = false` (creatures, stone) never run.
 

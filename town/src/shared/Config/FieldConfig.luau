@@ -54,7 +54,7 @@ return table.freeze({
 		Least = 170, -- studs from the camera to the middle of the picture
 		Most = 720,
 		First = 360,
-		FirstAt = table.freeze({ X = 55, Z = 10 }), -- studs from the golem to the middle of the first picture: it and its army around it
+		FirstAt = table.freeze({ X = 50, Z = 5 }), -- studs from the golem to the middle of the first picture: it and its army around it
 		FirstWide = 140, -- and at least so many studs from side to side, on an upright phone
 		Room = 430, -- so far from the middle of the field it can look
 		Keys = 0.95, -- share of the picture's height a second, by keys or at the window's edge

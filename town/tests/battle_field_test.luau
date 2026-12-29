@@ -488,7 +488,7 @@ return function(h)
 			local right = AboveMath.OnMap(one.X - x, one.Z - z, 1)
 			check(math.abs(right) + room <= half - 5, `{what}: {right} of {half}`)
 		end
-		fits("golem", at, at.Radius)
+		fits("golem", at, 25) -- its shoulders reach further than its Radius
 		for id, squad in war.Squads do
 			fits(`squad {id}`, squad, 13) -- half of what a squad is wide in the picture
 		end

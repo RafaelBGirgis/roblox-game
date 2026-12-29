@@ -51,6 +51,7 @@ export type Squad = {
 	Form: Form,
 	Heart: number, -- 0..1; at 0 they run home. Only on a battlefield
 	Toward: string?, -- the place it goes for, when it charges and there is no enemy
+	RestAt: { X: number, Z: number }?, -- a mode's: where it waits when it charges and there is nothing to do
 }
 export type Body = {
 	Id: number,
@@ -1119,22 +1120,23 @@ local function settle(squad: Squad, x: number, z: number)
 	squad.Order = { Do = "Defend", X = x, Z = z, Face = squad.Order.Face }
 end
 
--- A charge with no enemy on the field goes for the nearest place to take: the ropes of a siege. Not all for the same one
+-- A charge with no enemy on the field goes for the nearest place to take: the ropes of a siege. Not all for the same one,
+-- and no more than are of use there
 local function chargePlace(war: War, squad: Squad): Place?
 	local best: Place?, least = nil, math.huge
 	for id, place in war.Places do
 		local owner = war.Sides[place.Owner]
 		if mayTake(war, squad.Side, place) and not (owner and owner.Team == war.Sides[squad.Side].Team) then
-			local cost = apart(squad.X, squad.Z, place.X, place.Z)
+			local cost, friends = apart(squad.X, squad.Z, place.X, place.Z), 0
 			for _, other in war.Squads do
-				if
-					other ~= squad
-					and other.Side == squad.Side
-					and other.Order.Do == "Charge"
-					and other.Toward == id
-				then
+				local isFriend = other ~= squad and other.Side == squad.Side
+				if isFriend and other.Order.Do == "Charge" and other.Toward == id then
 					cost += WarConfig.ChargeApart
+					friends += 1
 				end
+			end
+			if friends >= WarConfig.ChargeMost then
+				continue
 			end
 			if cost < least or (cost == least and best and id < best.Id) then
 				best, least = place, cost
@@ -1159,6 +1161,8 @@ local function stepSquad(war: War, squad: Squad, dt: number, blows: { Blow })
 		squad.Toward = if place then place.Id else nil
 		if place then
 			march(war, squad, place.X, place.Z, place.Radius * 0.6, dt)
+		elseif not squad.Moving and not squad.Fighting and squad.RestAt then
+			march(war, squad, squad.RestAt.X, squad.RestAt.Z, WarConfig.Arrived, dt)
 		end
 		return
 	elseif order.Do == "Move" then
