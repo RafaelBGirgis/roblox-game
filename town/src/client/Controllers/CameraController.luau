@@ -16,6 +16,7 @@ local ArrivalView = require(Shared.ArrivalView)
 local Body = require(Shared.Body)
 local BodyConfig = require(Shared.Config.BodyConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
+local FieldConfig = require(Shared.Config.FieldConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
@@ -93,6 +94,7 @@ local fitted = {
 -- While walking, in body units
 local walkUnits = UiConfig.WalkDistance -- the player's own zoom
 local fightUnits: number? = nil -- instead of it during a fight
+local onField = false -- that fight is on a battlefield
 local nearSince: number? = nil -- since when the camera has been nearer than that: a wall, or the player zoomed in
 local bodyScale: number? = nil -- as last seen
 local walkScale = 1 -- glides after it, because a body grows in steps
@@ -507,7 +509,13 @@ local function stepArrival(camera: Camera)
 	local distance = walkStuds(fightUnits or walkUnits, scale)
 	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)
 	local place = if bound then bound - head else nil
-	local direction = ArrivalView.Direction(flatFacing(root).LookVector, place, distance, walkFactor)
+	local direction = ArrivalView.Direction(
+		flatFacing(root).LookVector,
+		if onField then nil else place,
+		distance,
+		walkFactor,
+		if onField then FieldConfig.Slope else nil
+	)
 	camera.CFrame = CFrame.lookAt(head - direction * distance, head)
 end
 
@@ -515,6 +523,23 @@ end
 local function stepClear(camera: Camera, dt: number)
 	local id = district
 	local character = player.Character
+	local body = character and hostRoot(character)
+	if onField and id == nil and character and body then
+		-- On a battlefield nothing hides the golem and the soldiers round it: no gatehouse, no tree
+		local look = camera.CFrame.LookVector
+		local ahead = Vector3.new(look.X, 0, look.Z)
+		ahead = if ahead.Magnitude > 0.05 then ahead.Unit * FieldConfig.Sight else Vector3.zero
+		local feet = body.Position.Y - UiConfig.WalkRoot * Body.Scale(character)
+		ClearView.Step(
+			dt,
+			camera.CFrame.Position,
+			body.Position + ahead,
+			FieldConfig.Sight,
+			feet + 3,
+			workspace:FindFirstChild("Battlefield")
+		)
+		return
+	end
 	local host = townStore and townStore.MyHost() or character
 	local grid = if id then GridConfig.Grids[id] else nil
 	local deck: CFrame? = nil
@@ -615,7 +640,11 @@ function CameraController.SetAway(now: boolean)
 end
 
 -- A wider view during a fight, `units` body units away; nil gives the player's own zoom back.
-function CameraController.SetFight(units: number?)
+function CameraController.SetFight(units: number?, field: boolean?)
+	if field and not onField then
+		cameOut = true -- behind the golem, and looking down on the field
+	end
+	onField = field == true
 	if units ~= fightUnits then
 		fightUnits = if units then math.clamp(units, UiConfig.WalkDistanceMin, UiConfig.WalkDistanceMax) else nil
 		heldUntil = os.clock() + UiConfig.WalkHoldSeconds

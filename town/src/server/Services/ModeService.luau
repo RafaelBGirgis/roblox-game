@@ -121,6 +121,7 @@ local members: { [Player]: Member } = {}
 local blows: { Blow } = {}
 local events: { WarSim.Event } = {} -- for the clients
 local ending: Finish? = nil
+local endAt = 0 -- of the run's clock: until then everybody still sees the field
 local ended = false -- while the run that is there is being taken down
 local stateAt, movesAt, waited, boardAt = 0, 0, 0, 0
 local stop: (finish: Finish?) -> ()
@@ -394,7 +395,15 @@ local function newRun(id: string, mode: Mode): Run
 		end
 	end
 	run.Finish = function(finish: Finish)
-		ending = ending or finish
+		if ending == nil then
+			ending = finish
+			-- On a battlefield one sees how it ends before one is home again
+			endAt = if run.Field then run.Clock + FieldConfig.Aftermath else 0
+			if run.Field then
+				run.Info.Over = finish.Title
+				tellNow()
+			end
+		end
 	end
 	run.Night = function(on: boolean)
 		run.IsNight = on
@@ -406,7 +415,16 @@ local function newRun(id: string, mode: Mode): Run
 		end
 		run.Fighting, run.Busy = battle, nameOf(battle.Field)
 		task.spawn(function()
-			if not makeField(run, battle.Field) then
+			local fine, made: any = pcall(makeField, run, battle.Field)
+			if not fine then
+				warn(`[ModeService] {id}, its field: {made}`)
+				if current == run then
+					run.Busy = nil
+					ending =
+						{ Won = {}, Title = "The war is over", Text = "Something went wrong. Everybody goes home." }
+				end
+				return
+			elseif not made then
 				return
 			end
 			call("Battle.Start", battle.Start, run)
@@ -613,7 +631,7 @@ local function start(player: Player, id: string, free: boolean): (boolean, strin
 		warn(`[ModeService] {id} does not start: {run}`)
 		return false, "Something went wrong."
 	end
-	current, ending, ended = run, nil, false
+	current, ending, ended, endAt = run, nil, false, 0
 	stateAt, movesAt, waited = 0, 0, 0
 	run.Folder.Parent = workspace
 	local pick = (mode :: Mode).Field
@@ -849,19 +867,21 @@ function ModeService:Beat(dt: number)
 		return -- the ground is still being made
 	end
 	waited = math.min(waited + dt, WarConfig.StepSeconds * MOST_CATCH_UP)
-	while waited >= WarConfig.StepSeconds and ending == nil and not run.Busy do
+	while waited >= WarConfig.StepSeconds and (ending == nil or run.Clock < endAt) and not run.Busy do
 		waited -= WarConfig.StepSeconds
 		local ok: boolean, problem: any = (pcall :: any)(step, run, WarConfig.StepSeconds)
 		if not ok then
 			warn(`[ModeService] {run.Id}: {problem}`)
-			ending = { Won = {}, Title = "The war is over", Text = "Something went wrong. Everybody goes home." }
+			ending = ending
+				or { Won = {}, Title = "The war is over", Text = "Something went wrong. Everybody goes home." }
+			endAt = 0
 		elseif current == run then
 			send(run)
 		else
 			return
 		end
 	end
-	if ending then
+	if ending and run.Clock >= endAt then
 		stop(ending)
 	end
 end

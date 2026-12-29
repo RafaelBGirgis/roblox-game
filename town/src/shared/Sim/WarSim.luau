@@ -1002,9 +1002,17 @@ local function fight(war: War, squad: Squad, dt: number, blows: { Blow }, onMarc
 	else
 		return false
 	end
-	if apart(squad.X, squad.Z, x, z) > kind.Reach + room then
+	local field, gate = war.Field, if war.Gate then war.Bodies[war.Gate] else nil
+	local walled = field ~= nil and gate ~= nil and field.InYard(squad.X, squad.Z) ~= field.InYard(x, z)
+	-- Once the gate is broken, those who storm go in: from outside archers would only see the wall
+	local into = walled
+		and gate ~= nil
+		and gate.Down
+		and squad.Order.Do ~= "Defend"
+		and WarSim.Enemies(war, squad.Side, gate.Side)
+	if into or apart(squad.X, squad.Z, x, z) > kind.Reach + room then
 		if not onMarch then
-			march(war, squad, x, z, (kind.Reach + room) * 0.85, dt)
+			march(war, squad, x, z, if into then LINE.Reach + room else (kind.Reach + room) * 0.85, dt)
 		end
 		return not onMarch
 	end
@@ -1014,8 +1022,7 @@ local function fight(war: War, squad: Squad, dt: number, blows: { Blow }, onMarc
 	if onMarch then
 		damage *= WarConfig.MarchDamage
 	end
-	local field, gate = war.Field, if war.Gate then war.Bodies[war.Gate] else nil
-	if field and foe and gate and not gate.Down and field.InYard(squad.X, squad.Z) ~= field.InYard(x, z) then
+	if walled and foe and gate and not gate.Down then
 		damage *= LINE.Wall -- they shoot over it
 	end
 	table.insert(blows, {

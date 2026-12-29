@@ -66,6 +66,7 @@ local UiConfig = {
 		Reach = 320, -- scenery further than this from the body is never in the way
 		Keep = { "Ground", "BattleIsle" }, -- parts of the island that always stay
 		LookSeconds = 0.15,
+		ListSeconds = 4, -- a battlefield is listed again so often
 		FadeSeconds = 0.25,
 		Steps = 12, -- places looked at between the camera and the body
 		EyeShare = 0.25, -- of the radius at the body, how wide it is right at the camera

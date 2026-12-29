@@ -12,7 +12,8 @@ local VIEW = UiConfig.ClearView
 local things: { Thing }? = nil -- the scenery stands still, so it is listed once each time building starts
 local hidden: { [BasePart]: number } = {} -- 0..1, how far gone
 local blocking: { [BasePart]: boolean } = {}
-local looked = 0
+local looked, listed = 0, 0
+local listedOf: Instance? = nil
 
 -- DetailController leaves tiny far scenery out through the same property. It says here what a part shall be when
 -- nothing is in the way (0 drawn, 1 left out), and asks Holds before it writes: so the two never undo each other.
@@ -21,6 +22,21 @@ ClearView.Rest = nil :: ((part: BasePart) -> number)?
 local function rest(part: BasePart): number
 	local ask = ClearView.Rest
 	return if ask then ask(part) else 0
+end
+
+-- A battlefield: all of it, because the golem walks about there
+local function listAll(root: Instance): { Thing }
+	local found: { Thing } = {}
+	for _, part in root:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 1 then
+			local turn, half = part.CFrame, part.Size / 2
+			local up = math.abs(turn.XVector.Y) * half.X
+				+ math.abs(turn.YVector.Y) * half.Y
+				+ math.abs(turn.ZVector.Y) * half.Z
+			table.insert(found, { Part = part, At = part.Position, Reach = half.Magnitude, Top = part.Position.Y + up })
+		end
+	end
+	return found
 end
 
 -- Only what is near: the overworld has more than ten thousand parts, and a body that builds sits still
@@ -73,8 +89,12 @@ local function inTheWay(thing: Thing, eye: Vector3, target: Vector3, radius: num
 	return false
 end
 
--- Every frame. Without a target everything comes back. `floor` is the height below which nothing is in the way.
-function ClearView.Step(dt: number, eye: Vector3, target: Vector3?, radius: number, floor: number)
+-- Every frame. Without a target everything comes back. `floor` is the height below which nothing is in the way. `field`: the
+-- battlefield, instead of the island.
+function ClearView.Step(dt: number, eye: Vector3, target: Vector3?, radius: number, floor: number, field: Instance?)
+	if field ~= listedOf or (field and os.clock() - listed > VIEW.ListSeconds) then
+		things, listedOf = nil, field -- the ground of a battle comes in bit by bit, and a gate breaks
+	end
 	if target == nil then
 		things = nil
 		table.clear(blocking)
@@ -83,7 +103,10 @@ function ClearView.Step(dt: number, eye: Vector3, target: Vector3?, radius: numb
 		end
 	elseif os.clock() - looked > VIEW.LookSeconds then
 		looked = os.clock()
-		local all = things or list(target)
+		if things == nil then
+			listed = os.clock()
+		end
+		local all = things or (if field then listAll(field) else list(target))
 		things = all
 		table.clear(blocking)
 		for _, thing in all do

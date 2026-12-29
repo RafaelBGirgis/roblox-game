@@ -13,6 +13,7 @@ export type Numbers = {
 	Speed: number, -- studs a second of its golem
 	Aim: number, -- studs a thrown rock may miss by
 	Pause: number, -- seconds between two blows
+	Golems: number?, -- the smaller, the rather it throws at golems than at soldiers; 0.8 unless said
 	Forms: boolean, -- knows walls and loose lines
 }
 export type Captain = {
@@ -32,6 +33,8 @@ local NEAR_GOLEM = 80 -- studs: loose lines beside an enemy golem
 local CLOSE = 130 -- enemies this near end the waiting
 local GATE_BACK = 46 -- how far behind the gate the defenders stand
 local MOST_OUT = 60 -- defenders don't follow further out of the gate
+-- A golem against a golem in the yard: he goes round the other one, so far away, and comes close when he can stomp
+local DUEL = table.freeze({ Round = 64, Near = 30, Turn = 0.95, Yard = 52, Early = 1.5 })
 
 local Captain = {}
 
@@ -89,7 +92,26 @@ local function same(a: WarSim.Order, b: WarSim.Order): boolean
 		and (a.X == nil or b.X == nil or apart(a.X, a.Z or 0, b.X, b.Z or 0) < 30)
 end
 
-local function plan(war: WarSim.War, captain: Captain, body: WarSim.Body)
+-- Where he goes when an enemy golem has come into his yard. Whoever stands still there is hit by every rock
+local function duel(
+	war: WarSim.War,
+	captain: Captain,
+	body: WarSim.Body,
+	foe: WarSim.Body,
+	castle: { X: number, Z: number },
+	ready: { [string]: number }
+)
+	local soon = war.Clock + DUEL.Early
+	local near = soon >= captain.BlowAt and soon >= (ready.Stomp or 0)
+	local turn = math.atan2(body.Z - foe.Z, body.X - foe.X) + (if near then 0 else DUEL.Turn)
+	local out = if near then DUEL.Near else DUEL.Round
+	local x, z = foe.X + math.cos(turn) * out - castle.X, foe.Z + math.sin(turn) * out - castle.Z
+	local far = math.sqrt(x * x + z * z)
+	local share = if far > DUEL.Yard then DUEL.Yard / far else 1 -- not into the houses
+	captain.GoX, captain.GoZ = castle.X + x * share, castle.Z + z * share
+end
+
+local function plan(war: WarSim.War, captain: Captain, body: WarSim.Body, ready: { [string]: number })
 	local side, numbers = captain.Side, captain.Numbers
 	local field = war.Field
 	call(war, captain)
@@ -173,7 +195,11 @@ local function plan(war: WarSim.War, captain: Captain, body: WarSim.Body)
 				end
 			end
 		end
-		captain.GoX, captain.GoZ = castle.GateX + 74, castle.GateZ
+		if not shut and foe and field.InYard(foe.X, foe.Z) then
+			duel(war, captain, body, foe, castle, ready)
+		else
+			captain.GoX, captain.GoZ = castle.GateX + 74, castle.GateZ
+		end
 	elseif castle and gate and shut then
 		-- It storms one: bows before the wall, the others at the gate
 		mood("Attack")
@@ -234,7 +260,7 @@ function Captain.Step(war: WarSim.War, captain: Captain, ready: { [string]: numb
 	end
 	if war.Clock >= captain.ThinkAt then
 		captain.ThinkAt = war.Clock + captain.Numbers.ThinkEvery
-		plan(war, captain, body)
+		plan(war, captain, body, ready)
 	end
 	return if body.Down then nil else Warlord.Blow(war, captain :: any, body, ready)
 end
