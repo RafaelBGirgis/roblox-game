@@ -263,7 +263,9 @@ local function stepTown(player: Player, state: KingdomState, dt: number)
 	local tier = state.Tier
 	local events = KingdomSim.Step(state, sensors, dt)
 	if workspace:GetAttribute(FINISHED) == true then
+		local coins = state.Coins
 		KingdomMaker.Provide(state)
+		state.Coins = math.max(state.Coins, coins) -- what it wins and earns stays
 	end
 	if state.Tier ~= tier then
 		services.BodyService:SetTier(player, state.Tier)
