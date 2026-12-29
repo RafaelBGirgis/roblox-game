@@ -36,6 +36,18 @@ function Behind.new(parent: Instance, colorOf: (side: number) -> Color3)
 				if size.Y > SHINE.High and math.max(size.X, size.Z) > SHINE.Wide then
 					-- Models don't fill the corners of their boxes
 					local half = size / 2 * Vector3.new(SHINE.Fill, 1, SHINE.Fill)
+					local pieces = AboveMath.Boxes(part.Name)
+					if pieces then
+						for _, piece in pieces do
+							local frame = part.CFrame * CFrame.new(size * Vector3.new(piece[1], piece[2], piece[3]))
+							local own = size * Vector3.new(piece[4], piece[5], piece[6])
+							table.insert(
+								list,
+								{ At = frame.Position, Reach = own.Magnitude, Frame = frame, Half = own, Part = part }
+							)
+						end
+						continue
+					end
 					table.insert(
 						list,
 						{ At = part.Position, Reach = half.Magnitude, Frame = part.CFrame, Half = half, Part = part }
@@ -88,7 +100,7 @@ function Behind.new(parent: Instance, colorOf: (side: number) -> Color3)
 			light.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 			light.FillColor = color
 			light.FillTransparency = SHINE.Clear
-			light.OutlineColor = color:Lerp(Color3.new(1, 1, 1), 0.6)
+			light.OutlineColor = color:Lerp(Color3.new(1, 1, 1), 0.85)
 			light.OutlineTransparency = 0.1
 			light.Adornee = made
 			light.Parent = made

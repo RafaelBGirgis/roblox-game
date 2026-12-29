@@ -61,9 +61,7 @@ local function menOf(war: WarSim.War, team: number): number
 	local sum = 0
 	for id, side in war.Sides do
 		if side.Team == team then
-			for _, men in WarSim.MenOf(war, id) do
-				sum += men
-			end
+			sum += WarSim.CanFight(war, id)
 		end
 	end
 	return sum

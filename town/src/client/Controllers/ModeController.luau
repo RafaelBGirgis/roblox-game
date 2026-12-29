@@ -107,6 +107,7 @@ local now: any = { In = false, Names = {}, Open = false } -- ModeService.Now
 local chosen: { [number]: boolean } = {}
 local known: { [number]: boolean } = {} -- squads we have seen
 local golemChosen = false -- only in a battle seen from above
+local aimIn = 0
 local callRow = false -- there too: who waits inside stands where the squads were
 local callable: { string } = {} -- and these are the kinds
 local clicked: { Id: number, At: number }? = nil -- the last click on a squad there
@@ -676,6 +677,8 @@ local function drawAbove()
 	screen.Map.SetAim(current.Above.Aim(), camera.ViewportSize)
 end
 
+local throwAt: (body: WarView.Body) -> (number?, number?)
+
 local function setAbove(battle: Battlefield.Field?)
 	local current = run
 	if current == nil then
@@ -745,6 +748,12 @@ local function setAbove(battle: Battlefield.Field?)
 			return os.clock() >= (current.Ready[name] or 0)
 		end,
 		Move = function(name: string, x: number, z: number)
+			local body = golemOf(player.UserId)
+			if name == "Throw" and body then
+				-- Where the ground shows it
+				local toX, toZ = throwAt(body)
+				x, z = toX or x, toZ or z
+			end
 			current.Ready[name] = os.clock() + MOVES[name].Cooldown
 			Remotes.FireServer("WarMove", name, x, z)
 		end,
@@ -763,7 +772,7 @@ end
 -- The golem --------------------------------------------------------------------------------------------------------------
 
 -- A rock flies at the enemy nearest to where the player looks
-local function throwAt(body: WarView.Body): (number?, number?)
+function throwAt(body: WarView.Body): (number?, number?)
 	local current, camera = run, workspace.CurrentCamera :: Camera?
 	if current == nil or camera == nil then
 		return nil, nil
@@ -771,7 +780,7 @@ local function throwAt(body: WarView.Body): (number?, number?)
 	local look = camera.CFrame.LookVector
 	local above = current.Above
 	if above then
-		-- At whoever is nearest to the pointer, or to the golem when there is only a finger
+		-- At whom the pointer is near, or at whoever is nearest to the golem
 		look = Vector3.new(0, -1, 0)
 	end
 	local toX: number, toZ: number = body.X, body.Z
@@ -786,8 +795,10 @@ local function throwAt(body: WarView.Body): (number?, number?)
 		if far - radius <= MOVES.Throw.Range and WarView.Enemies(current.View, player.UserId, side) then
 			if above then
 				local away = math.sqrt((x - toX) ^ 2 + (z - toZ) ^ 2)
-				if away < least then
-					bx, bz, least = x, z, away
+				-- Whom one points at comes first, then whom the golem goes for, then whoever is nearest to it
+				local cost = if away - radius < FieldConfig.Above.Point then away - 1000 else far
+				if cost < least then
+					bx, bz, least = x, z, cost
 				end
 				return
 			end
@@ -804,6 +815,12 @@ local function throwAt(body: WarView.Body): (number?, number?)
 	for _, other in current.View.Bodies do
 		if not other.Down and not other.Safe then
 			try(other.Side, other.X, other.Z, other.Radius)
+		end
+	end
+	if above and current.Lead and least >= 0 then
+		local x, z = current.Lead.Aim()
+		if x and z then
+			return x, z
 		end
 	end
 	return bx, bz
@@ -830,6 +847,24 @@ local function move(name: string)
 	current.Ready[name] = os.clock() + MOVES[name].Cooldown
 	Remotes.FireServer("WarMove", name, x, z)
 	Feel.Buzz("Tap")
+end
+
+-- Before it is thrown one sees where the rock would land
+local function showAim()
+	local current, body = run, golemOf(player.UserId)
+	if current == nil then
+		return
+	end
+	local x: number?, z: number? = nil, nil
+	if
+		body
+		and not body.Down
+		and not body.Safe
+		and os.clock() >= (current.Ready.Throw or 0) - FieldConfig.Above.AimEarly
+	then
+		x, z = throwAt(body)
+	end
+	current.Field.SetAim(x, z)
 end
 
 local function showMoves()
@@ -972,7 +1007,9 @@ local function showCallRow()
 	local side = if current then current.View.Sides[player.UserId] else nil
 	local troops = if side then side.Troops else nil
 	callable = {}
-	if current == nil or troops == nil or not callRow then
+	local own = golemOf(player.UserId)
+	local fallen = own ~= nil and own.Down and now.Rise == false
+	if current == nil or troops == nil or fallen or not callRow then
 		callRow = false
 		screen.SetCalls(nil)
 		return
@@ -988,7 +1025,7 @@ local function showCallRow()
 		return current.Kinds[a].Order < current.Kinds[b].Order
 	end)
 	for _, id in callable do
-		local kind, men = current.Kinds[id], troops[id]
+		local kind, men = current.Kinds[id], troops[id] or 0
 		table.insert(chips, {
 			Id = kind.Order,
 			Look = kind.Look,
@@ -1404,7 +1441,8 @@ local function onState(packed: any, _: number, info: any)
 		for _, men in side.Troops do
 			sum += men
 		end
-		waiting = sum
+		-- Nobody comes out of a golem that has fallen for good
+		waiting = if body and body.Down and now.Rise == false then 0 else sum
 	end
 	screen.SetHave(
 		if side then side.Supplies else nil,
@@ -1513,6 +1551,11 @@ local function step(dt: number)
 		return
 	end
 	if current.Above then
+		aimIn -= dt
+		if aimIn <= 0 then
+			aimIn = 0.1
+			showAim()
+		end
 		current.Field.SetFocus(current.Above.Focus())
 		current.Lead.Step(dt)
 	end

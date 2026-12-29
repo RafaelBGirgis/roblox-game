@@ -75,7 +75,11 @@ A mode asks for it with `Above = true` in its Spec, and needs nothing else. The 
 - **Field**: a road from the attackers to the gate, crops in farming country, woods beside the open strip, clear air and brighter ground. The starts, the castle and the ways are those of the same field without `Above`.
 - **Soldiers**: `WorldArmy` (`art/world/army.py`), a natural body and a cloth in the side's colour, sizes in `WarConfig.Look.Above`. A new kind of soldier needs a model there, `<Name>` and `<Name>Cloth`.
 - **Covered men**: whom a tower, a roof, a tree or a golem covers shines through it in his side's colour (`client/War/Behind`, `FieldConfig.Above.Shine`).
+  What has a way through it, or is only light, says so in `AboveMath.Boxes`.
 - **Call** (C) puts those who wait inside where the squads' keys were; no sheet lies over the field.
+- **Rocks**: a red spot on the ground shows where the next one lands, from `FieldConfig.Above.AimEarly` seconds before it is ready. It goes for whom the
+  pointer is near, then for whom the golem was sent at, then for whoever is nearest. The golem's own throws go there too.
+- **Counting**: `WarSim.CanFight(war, side)` leaves out those inside a golem that has fallen.
 - A mode's own keys (`kit.Keys`) and things in the world stay as they are. Its own cameras (`kit.Camera`) win over this one.
 
 Tests: `above_test`, and the pages "above" in `war_ui`.
@@ -94,6 +98,7 @@ Tests: `above_test`, and the pages "above" in `war_ui`.
 
 - `Squad.Form`: `"Line"` (usual), `"Wall"` (close together: half the harm from arrows, slow), `"Loose"` (half the harm from stomps and rocks, weaker by hand).
   `WarSim.Form(war, side, squads, form)`.
+- Squads sent to one spot stand in a line. All places are on the same side of the castle's wall as the spot: the line slides along, or its ends come in.
 - `{ Do = "Charge" }`: they go for whoever is nearest, anywhere on the field, until told otherwise.
 - `Squad.Heart`, 0 to 1: it sinks with every man lost and when their golem falls, and rises in peace. At 0 they run home into the golem: `SquadFled`; those men
   are not lost, they are troops again. Kinds with `Heart = false` (creatures, stone) never run.

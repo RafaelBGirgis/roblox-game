@@ -416,4 +416,38 @@ return function(h)
 		end
 		check(won[1] >= 5, `{won[1]} to {won[2]}`)
 	end)
+
+	test("who waits inside a golem that has fallen counts no more", function()
+		local war = new({ Land = "Harrowmead", Castle = "Harrowmead" })
+		WarSim.SetTroops(war, 1, { Spears = 2 })
+		local _, inside = WarSim.CountTroops(war, 1)
+		check(inside > 0, "nobody waits inside")
+		expect(WarSim.CanFight(war, 1)).toBe(inside)
+		golem(war, 1).Down = true
+		expect(WarSim.CanFight(war, 1)).toBe(0)
+	end)
+
+	test("squads sent into the yard through a broken gate all go in, and none waits behind the wall", function()
+		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
+		golem(war, 2).Safe = true
+		Battle.ShutGate(war, 2).Down = true
+		local castle, ids = field.Castle, {}
+		-- Close to the wall, inside
+		local x, z = castle.X, castle.Z
+		while field.InYard(x, z + 14) do
+			z += 2
+		end
+		for index = 1, 6 do
+			local squad = WarSim.AddSquad(war, 1, "Spears", castle.GateX - 60, castle.GateZ - 30 + index * 10)
+			table.insert(ids, squad.Id)
+			check(not field.InYard(squad.X, squad.Z), "one starts inside")
+		end
+		check(WarSim.Order(war, 1, ids, { Do = "Move", X = x, Z = z }) == 6, "they don't go")
+		run(war, 90)
+		for _, id in ids do
+			local squad = war.Squads[id]
+			check(squad.Order.Do == "Defend", `one never arrives: {squad.X - castle.X}, {squad.Z - castle.Z}`)
+			check(field.InYard(squad.X, squad.Z), `one stands outside at {squad.X - castle.X}, {squad.Z - castle.Z}`)
+		end
+	end)
 end

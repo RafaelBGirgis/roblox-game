@@ -581,15 +581,44 @@ local function lineUp(squads: { Squad }, war: War, order: Order): { [Squad]: Ord
 		rows = { rows[2] }
 	end
 	local given: { [Squad]: Order } = {}
+	local field = war.Field
+	local yard = field ~= nil and field.InYard(x, z)
 	for index, row in rows do
 		table.sort(row, function(a: Squad, b: Squad): boolean
 			local one, two = -a.X * az + a.Z * ax, -b.X * az + b.Z * ax
 			return if one == two then a.Id < b.Id else one < two
 		end)
+		local back = (index - 1) * LINE.Deep
+		local function placeOf(column: number, slide: number): (number, number)
+			local side = (column - (#row + 1) / 2) * LINE.Wide + slide
+			return x - az * side - ax * back, z + ax * side - az * back
+		end
+		local slide = 0
+		if field then
+			-- The whole line slides along until as many as can stand on the same side of the castle's wall as the spot itself, or
+			-- some would wait behind the wall
+			local best = -1
+			for step = 0, 2 * #row do
+				local try = (if step % 2 == 0 then 1 else -1) * math.ceil(step / 2) * LINE.Wide / 2
+				local many = 0
+				for column in row do
+					many += if field.InYard(placeOf(column, try)) == yard then 1 else 0
+				end
+				if many > best then
+					best, slide = many, try
+				end
+			end
+		end
 		for column, squad in row do
-			local side = (column - (#row + 1) / 2) * LINE.Wide
-			local back = (index - 1) * LINE.Deep
-			given[squad] = { Do = order.Do, X = x - az * side - ax * back, Z = z + ax * side - az * back, Face = face }
+			local px, pz = placeOf(column, slide)
+			-- Too long a line: its ends come in
+			for _ = 1, 8 do
+				if field == nil or field.InYard(px, pz) == yard then
+					break
+				end
+				px, pz = x + (px - x) * 0.75, z + (pz - z) * 0.75
+			end
+			given[squad] = { Do = order.Do, X = px, Z = pz, Face = face }
 		end
 	end
 	return given
@@ -685,6 +714,21 @@ function WarSim.MenOf(war: War, side: number): { [string]: number }
 		end
 	end
 	return men
+end
+
+-- Men who can still fight, where a golem that falls has fallen: nobody comes out of it any more
+function WarSim.CanFight(war: War, side: number): number
+	local sum = 0
+	for _, men in WarSim.MenOf(war, side) do
+		sum += men
+	end
+	for _, body in war.Bodies do
+		if body.Side == side and body.Kind == "Golem" and body.Down then
+			local _, inside = WarSim.CountTroops(war, side)
+			return sum - inside
+		end
+	end
+	return sum
 end
 
 -- They run home into the golem, and are troops again
@@ -902,7 +946,8 @@ end
 
 local function march(war: War, squad: Squad, x: number, z: number, near: number, dt: number): boolean
 	local far = apart(squad.X, squad.Z, x, z)
-	if far <= near then
+	-- A step ends right at `near`; without the little more, rounding would let it walk on the spot for ever
+	if far <= near + 0.05 then
 		squad.Way, squad.WayTo = nil, nil
 		return true
 	end
@@ -1326,11 +1371,11 @@ local function joinUp(war: War)
 end
 
 -- Friends who stand on each other's feet move apart
--- Nobody is pushed through a wall, as long as the gate is shut
+-- Nobody is pushed through a wall
 local function nudge(war: War, squad: Squad, dx: number, dz: number)
 	local x, z = squad.X + dx, squad.Z + dz
-	local field, gate = war.Field, if war.Gate then war.Bodies[war.Gate] else nil
-	if field and gate and not gate.Down and field.InYard(x, z) ~= field.InYard(squad.X, squad.Z) then
+	local field = war.Field
+	if field and field.InYard(x, z) ~= field.InYard(squad.X, squad.Z) then
 		return
 	end
 	squad.X, squad.Z = x, z

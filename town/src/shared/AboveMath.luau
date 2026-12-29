@@ -108,4 +108,19 @@ function AboveMath.BehindGolem(
 	return share > 0 and x * x + z * z < wide * wide and y < golem.Radius * 2.2
 end
 
+-- A model that one can walk through is no box: its parts, as shares of the model's box from its middle (X, Y, Z, then half sizes)
+local OPEN: { [string]: { { number } } } = {
+	-- Two towers, and what lies over the way between them
+	Gatehouse = {
+		{ -0.353, 0, -0.144, 0.12, 0.5, 0.28 },
+		{ 0.353, 0, -0.144, 0.12, 0.5, 0.28 },
+		{ 0, 0.36, -0.144, 0.24, 0.14, 0.2 },
+	},
+	-- The light of the torches beside the gate hides nobody
+	Glow = {},
+}
+function AboveMath.Boxes(name: string): { { number } }?
+	return OPEN[name]
+end
+
 return table.freeze(AboveMath)

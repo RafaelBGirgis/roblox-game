@@ -163,10 +163,8 @@ function CampaignRun.New(
 		end
 		local men = { 0, 0 }
 		for id, side in run.War.Sides do
-			for _, many in WarSim.MenOf(run.War, id) do
-				if men[side.Team] then
-					men[side.Team] += many
-				end
+			if men[side.Team] then
+				men[side.Team] += WarSim.CanFight(run.War, id)
 			end
 		end
 		run.Info.Fight = {

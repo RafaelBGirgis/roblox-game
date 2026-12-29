@@ -150,6 +150,33 @@ return function(h)
 		check(near(AboveMath.PerPixel(far, 844) * 390, ABOVE.FirstWide, 1), `{AboveMath.PerPixel(far, 844) * 390}`)
 	end)
 
+	test("above: the light of the torches at a gate hides nobody", function()
+		check(#AboveMath.Boxes("Glow") == 0, "it hides somebody")
+		check(AboveMath.Boxes("Tower") == nil, "a tower is a box like any other")
+	end)
+	test("above: one sees through a gatehouse's way, and not through its towers", function()
+		local size = { 90, 70, 38 }
+		local function hidden(x)
+			for _, piece in AboveMath.Boxes("Gatehouse") do
+				local half = { X = piece[4] * size[1], Y = piece[5] * size[2], Z = piece[6] * size[3] }
+				local mx, my, mz = piece[1] * size[1], piece[2] * size[2], piece[3] * size[3]
+				-- Low down, from just behind the way to a point far before it
+				if
+					AboveMath.Crosses(
+						{ X = x - mx, Y = -31 - my, Z = 8 - mz },
+						{ X = x - mx, Y = -21 - my, Z = -300 - mz },
+						half
+					)
+				then
+					return true
+				end
+			end
+			return false
+		end
+		check(not hidden(0), "the way is shut")
+		check(hidden(32) and hidden(-32), "the towers are glass")
+	end)
+
 	test("above: who stands behind a tower or a golem is covered, who stands before it is not", function()
 		local function at(x, y, z)
 			return { X = x, Y = y, Z = z }

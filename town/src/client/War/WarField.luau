@@ -186,6 +186,7 @@ function WarField.new(
 	local behindOf: number? = nil -- the squad whose men were looked at last
 	local golemRing: BasePart? = nil
 	local ringOn = false
+	local aimDisc: BasePart? = nil -- where the next rock would land
 	local focus: Vector3? = nil -- what a player looks at who sees it from above
 	local staffHigh = if above then LOOK.Above.Banner else LOOK.Banner
 	local flag = if above then LOOK.Above.Cloth else FLAG
@@ -549,6 +550,7 @@ function WarField.new(
 			end
 			while #group.Figures > room do
 				local figure = table.remove(group.Figures) :: Figure
+				setBehind(figure, nil)
 				if battle and squad and squad.Men < group.Seen and #runners < 40 then
 					local way = group.Turn + math.pi + (math.random() - 0.5)
 					table.insert(runners, { Figure = figure, Way = way, Age = 0 })
@@ -931,6 +933,9 @@ function WarField.new(
 			local group = groups[event.Squad]
 			if group and group.Gone == nil then
 				group.Gone = 0
+				for _, figure in group.Figures do
+					setBehind(figure, nil)
+				end
 				group.Tag.Enabled = false
 			end
 		end
@@ -1030,6 +1035,22 @@ function WarField.new(
 			end
 		end
 		return least
+	end
+
+	-- Where the golem's rock would land if it were thrown now; nil: nowhere
+	function field.SetAim(x: number?, z: number?)
+		local spot = aimDisc
+		if x and z then
+			if spot == nil then
+				local wide = MOVES.Throw.Radius * 2
+				local made = newPart("Aim", Vector3.new(0.4, wide, wide), Theme.Berry, folder, Enum.PartType.Cylinder)
+				made.Transparency = 0.6
+				aimDisc, spot = made, made
+			end
+			(spot :: BasePart).CFrame = CFrame.new(x, groundAt(x, z) + 0.45, z) * CFrame.Angles(0, 0, math.pi / 2)
+		elseif spot then
+			spot.CFrame = HIDDEN
+		end
 	end
 
 	function field.SetChosen(new: { [number]: boolean }, golem: boolean?)

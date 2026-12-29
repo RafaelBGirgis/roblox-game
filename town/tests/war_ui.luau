@@ -123,6 +123,7 @@ Fake.replaced["src/client/War/WarField.luau"] = {
 			Event = function() end,
 			Update = function() end,
 			SetFocus = function() end,
+			SetAim = function() end,
 			AwayFrom = function(id, x, z)
 				local squad = view.Squads[id]
 				return math.sqrt((squad.X - x) ^ 2 + (squad.Z - z) ^ 2)

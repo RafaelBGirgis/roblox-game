@@ -29,6 +29,7 @@ function GolemLead.new(field: Battlefield.Field, view: WarView.View, hands: Hand
 	local goal: Goal? = nil
 	local way: { { number } } = {}
 	local lookIn, wayIn = 0, 0
+	local aim: { number }? = nil
 
 	function lead.Go(x: number, z: number)
 		goal, wayIn = { X = x, Z = z }, 0
@@ -42,6 +43,13 @@ function GolemLead.new(field: Battlefield.Field, view: WarView.View, hands: Hand
 	end
 	function lead.Goal(): Goal?
 		return goal
+	end
+	-- Where it would throw a rock by itself
+	function lead.Aim(): (number?, number?)
+		if aim then
+			return aim[1], aim[2]
+		end
+		return nil, nil
 	end
 
 	local function targetOf(now: Goal): (any, number)
@@ -88,6 +96,7 @@ function GolemLead.new(field: Battlefield.Field, view: WarView.View, hands: Hand
 		if wanted and math.sqrt((wanted.X - x) ^ 2 + (wanted.Z - z) ^ 2) - wantedRadius < MOVES.Throw.Range * 0.9 then
 			throw = { wanted.X, wanted.Z }
 		end
+		aim = throw
 		if stomp and hands.Ready("Stomp") then
 			hands.Move("Stomp", x, z)
 		elseif throw and hands.Ready("Throw") then
@@ -99,6 +108,7 @@ function GolemLead.new(field: Battlefield.Field, view: WarView.View, hands: Hand
 		local body = hands.Body()
 		local x, z = hands.At()
 		if body == nil or body.Down or body.Safe or x == nil or z == nil then
+			aim = nil
 			hands.Steer(nil)
 			return
 		end
