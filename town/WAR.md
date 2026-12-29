@@ -11,7 +11,7 @@ decide what i like". So there are six modes, and Rafael picks later. Every mode 
 | The giants wake | `Giants` | "Build the waking stone giants" |
 | Night hordes | `Hordes` | "Build the night hordes" |
 
-The rival warlord is a computer player inside `Kingdoms` (`Shared/Sim/War/Warlord`), and any mode may use him.
+The rival warlord is a computer player inside `Kingdoms`, and any mode may use him (`server/War/LordGolem`, `Sim/War/Captain`).
 
 ## Battlefields (Rafael, 2026-12-28, 22:46 UTC)
 
@@ -249,20 +249,25 @@ the Town test" joins branches. A mode with nothing but its own files and its ent
 
 ## The two wars over the kingdoms
 
-- **War of the Seven Kingdoms** (`Kingdoms`): two teams. Four kingdoms held for a minute win, or the gemstone of a golem that is down; after 20 minutes whoever holds
-  more. Players are shared out between the teams. `Warlord Grimstone` stands with the team that has fewer players, and hands all he has to a player who joins there.
-- **Rival warlord** (`Warlord`): everybody together against him. He holds three kingdoms from the start and gets more supplies every minute. His gemstone wins; six
-  kingdoms in his hand, or a gemstone of ours, lose.
-- Shared: `Sim/War/Realms` (field, gemstones), `Sim/War/Warlord` (his mind, pure), `server/War/LordGolem` (his body and kingdom), `client/War/RealmsGoal`. The
-  numbers of the field are in `Config/Modes/Kingdoms`; `Config/Modes/Warlord` has only its own. To remove one mode delete its files and its entry; `Warlord` needs
-  `Config/Modes/Kingdoms`.
-- Another mode can have him too: `LordGolem.New(run, team, start, numbers)`, then `Step(dt)` five times a second and `Destroy()`.
+Both are a campaign on the war map; every fight is on a battlefield. Nothing of them is in the overworld.
+
+- **War of the Seven Kingdoms** (`Kingdoms`): two teams with a kingdom each, five free ones. Four held for a minute win; after 15 minutes of the map whoever holds
+  more. Players are shared out between the teams. `Warlord Grimstone` leads the team nobody plays, and hands all he has to a player who joins there.
+- **Rival warlord** (`Warlord`): everybody together against him. He holds three kingdoms and gathers soldiers faster every minute. Six in his hand lose.
+- In both, an army that is beaten flees to the nearest kingdom of its team. A team that holds none then has lost.
+- A golem with its soldiers is one army. A tap on a kingdom marches there: to storm it, or to stand in it, where squads come twice as fast. A tap on an enemy goes
+  after him. A kingdom that falls sends two squads of its own people along, and puts others on its walls after a while.
+- A fight: at a castle (its guards on the walls, without a golem; armies near it take part) or in the open, on the land where they met. On the field team 1 are the
+  attackers. The map waits. Sieges by the warlord that no player is near to are counted out in `SiegeSeconds`: time to come and help.
+- Files: `Sim/War/Campaign` (the rules, pure), `server/War/CampaignRun` (map, battles and pay), `client/War/CampaignView` (screen), `Config/CampaignConfig` (shared numbers),
+  and for each mode its three small files with `Rules`. To remove one mode delete its files and its entry.
+- Another mode can have the warlord too, on a battlefield: `LordGolem.New(run, team, start?, numbers)`, then `Step(dt)` five times a second and `Destroy()`.
 
 ## State of the battlefields
 
 - 2026-12-28, 23:45 UTC: all of it is built, and one mode uses it: `Storm`, the Battle for Harrowmead (`On`, everybody against Warlord Grimstone in his castle).
   A whole battle was played in Studio on the Mac: 60 fps at Medium, no errors. Not tried: two players, a phone, the war map, nights and the other lands in Studio.
-- `Giants` fights on a battlefield. `Kingdoms`, `Warlord` and `Siege` still fight in the overworld until they move onto battlefields.
+- 2026-12-29: every mode fights on battlefields. The core still can have squads in the overworld (supplies, places, the map with orders), but no mode does.
 - Golems are 6.5 on a field (`FieldConfig.Golem`), and a castle's yard has a radius of about 120, its middle 300 east.
 - `run.Rise = false` in `Start`: a golem that falls has fallen, and golems don't heal. `Battle.Winner(war)`: a team is beaten when it has neither a golem on its
   feet nor soldiers on the field. `Battle.ShutGate(war, side)`; arrows over the wall do half harm (`Line.Wall`) while the gate stands.

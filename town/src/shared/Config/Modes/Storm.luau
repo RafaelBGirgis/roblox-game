@@ -11,12 +11,7 @@ return table.freeze({
 		Name = "Warlord Grimstone",
 		Stone = "Ember",
 		Buildings = 60,
-		Scale = 8,
-		Squads = table.freeze({}) :: { string },
 		Health = 850,
-		Supplies = 0,
-		Extra = 0,
-		Mind = table.freeze({ ThinkEvery = 8, Dare = 1.6, Speed = 20, Rest = 0.35, Aim = 20, Pause = 10 }),
 		Captain = table.freeze({
 			ThinkEvery = 2.5,
 			Out = 6,

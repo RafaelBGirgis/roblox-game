@@ -1,27 +1,44 @@
 --!strict
--- The numbers of Rival warlord (WAR.md). What the kingdoms bring, and gemstones, are those of War of the Seven Kingdoms.
-local Warlord = require(script.Parent.Parent.Parent.Sim.War.Warlord)
+-- The numbers of Rival warlord (WAR.md): everybody together against one who holds three kingdoms and grows.
+local CampaignConfig = require(script.Parent.Parent.CampaignConfig)
 
-return table.freeze({
-	Holds = table.freeze({ "Rustgate", "Larkmoor", "Saltmere" }), -- his from the start
-	Loses = 6, -- so many kingdoms in his hand and the war is lost
-	LosesHold = 45,
-	Lord = table.freeze({
+local Rules: CampaignConfig.Rules = {
+	Owners = { Harrowmead = 1, Rustgate = 2, Larkmoor = 2, Saltmere = 2 },
+	Homes = { "Harrowmead", "Rustgate" },
+	Win = { 0, 6 }, -- he has to be beaten; six kingdoms in his hand, and nobody can stop him
+	WinHold = 45,
+	Seconds = nil,
+	Lord = {
 		Name = "Warlord Grimstone",
 		Stone = "Ember",
 		Buildings = 140,
-		Scale = 15,
-		Squads = table.freeze({ "Spears", "Archers", "Climbers", "Hammers", "Shieldwall" }),
-		Health = 1900,
-		Supplies = 60,
-		Extra = -20, -- supplies a minute on top of what everybody gets: he starts slowly
-		Mind = table.freeze({ ThinkEvery = 3, Dare = 1.3, Speed = 26, Rest = 0.3, Aim = 24, Pause = 5.5 }) :: Warlord.Numbers,
-	}),
-	-- and grows for as long as he is left alone
-	Growth = 7, -- supplies a minute, more every minute
-	GrowthMost = 90,
-	PerPlayer = 22, -- for each player after the first
-	HealthPerPlayer = 0.35, -- share of his courage, likewise
-	Coins = table.freeze({ Won = 400, Lost = 60, PerMinute = 10 }), -- PerMinute: for holding out, up to PerMinuteMost
-	PerMinuteMost = 200,
+		Health = 850,
+		HealthPerRealm = 90,
+		HealthPerPlayer = 0.6,
+		Troops = { Spears = 3, Archers = 3, Climbers = 2, Hammers = 1 },
+		Most = 9,
+		Muster = 1.1,
+		MusterPerMinute = 0.06,
+		MusterMost = 1.8,
+		ThinkEvery = 3,
+		From = 25,
+		Dare = 1.2,
+		Least = 5,
+		Captain = {
+			ThinkEvery = 2.5,
+			Out = 7,
+			Wait = 16,
+			Dare = 0.4,
+			Speed = 21,
+			Aim = 11,
+			Pause = 6,
+			Duel = 0.4,
+			Forms = true,
+		},
+	},
+}
+
+return table.freeze({
+	Rules = Rules,
+	Coins = table.freeze({ Won = 400, Lost = 60, PerKingdom = 40 }),
 })
