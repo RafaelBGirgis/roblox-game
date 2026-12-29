@@ -140,7 +140,7 @@ local function gemLine(side: BoardingSim.SideView): BoardingView.Line?
 			return { Text = text, Share = grip.Share, Color = Theme.Bad }
 		elseif side.Boarders > 0 then
 			local who = if side.Boarders == 1 then "1 enemy" else `{side.Boarders} enemies`
-			return { Text = `{who} aboard! Stomp to shake them off.`, Share = nil, Color = Theme.Bad }
+			return { Text = `{who} aboard! Stomp to hurt and stun them.`, Share = nil, Color = Theme.Bad }
 		end
 	elseif grip and grip.Owner == player.UserId then
 		local text = if side.Contested

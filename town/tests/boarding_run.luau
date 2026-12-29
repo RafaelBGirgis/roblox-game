@@ -459,7 +459,10 @@ for _, screen in SCREENS do
 	view.SetKind("Climbers", 0, true)
 	view.SetBoard(true, 0, true)
 	view.SetAway(5)
-	view.SetLine(1, { Text = "3 enemies aboard! Stomp to shake them off.", Color = roblox.Color3.fromRGB(200, 62, 66) })
+	view.SetLine(
+		1,
+		{ Text = "3 enemies aboard! Stomp to hurt and stun them.", Color = roblox.Color3.fromRGB(200, 62, 66) }
+	)
 	view.SetLine(2, { Text = "Taking Boulder Bo's gem!", Share = 0.6, Color = roblox.Color3.fromRGB(94, 153, 62) })
 	if out then
 		local frame = ""
