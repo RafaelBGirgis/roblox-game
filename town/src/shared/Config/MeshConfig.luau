@@ -51,6 +51,7 @@ local MeshConfig = {
 		CliffEmberLight = { Order = 3, Lazy = true },
 		CliffCrystalLight = { Order = 3, Lazy = true },
 		-- The city (art/city). A set whose shapes are not written yet is left out by SculptService.
+		CityRound = { Order = 2 }, -- one ball of few triangles, for small far models (Ctx.Ball)
 		CityHomes = { Order = 4 },
 		CityProps = { Order = 4 },
 		CityWalls = { Order = 3, Lazy = true },
