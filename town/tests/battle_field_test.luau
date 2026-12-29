@@ -215,6 +215,28 @@ return function(h)
 		check(gate.Health < gate.Most, "nobody knocks")
 	end)
 
+	test("those who storm a broken gate reach bows that stand close behind it", function()
+		for _, kind in { "Spears", "Archers", "Climbers" } do
+			local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
+			local gate = Battle.ShutGate(war, 2)
+			local castle = field.Castle
+			WarSim.HurtBody(war, gate.Id, 1e6, 1)
+			WarSim.MoveBody(war, golem(war, 2).Id, castle.X + 60, castle.Z)
+			local bows = WarSim.AddSquad(war, 2, "Archers", castle.GateX + 27, castle.GateZ).Id
+			local squad = WarSim.AddSquad(war, 1, kind, castle.GateX - 7, castle.GateZ)
+			WarSim.Order(war, 1, { squad.Id }, { Do = "Charge" })
+			run(war, 10)
+			check(
+				war.Squads[bows] == nil or war.Squads[squad.Id] == nil or field.InYard(squad.X, squad.Z),
+				`{kind} stand outside the broken gate`
+			)
+			check(
+				war.Squads[bows] == nil or WarSim.Men(war.Squads[bows]) < war.Kinds.Archers.Men,
+				`{kind} never strike`
+			)
+		end
+	end)
+
 	test("a crowd at the shut gate pushes nobody through it", function()
 		local war, field = new({ Land = "Harrowmead", Castle = "Harrowmead" })
 		Battle.ShutGate(war, 2)

@@ -1031,7 +1031,8 @@ local function fight(war: War, squad: Squad, dt: number, blows: { Blow }, onMarc
 		and WarSim.Enemies(war, squad.Side, gate.Side)
 	if into or apart(squad.X, squad.Z, x, z) > kind.Reach + room then
 		if not onMarch then
-			march(war, squad, x, z, if into then LINE.Reach + room else (kind.Reach + room) * 0.85, dt)
+			-- Right up to them, so that nobody counts as arrived while still outside the gate
+			march(war, squad, x, z, if into then 1 else (kind.Reach + room) * 0.85, dt)
 		end
 		return not onMarch
 	end
