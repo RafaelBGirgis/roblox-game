@@ -7,3 +7,4 @@ sourcemap.json
 .DS_Store
 roblox.yml
 sync-manifest.json
+__pycache__/

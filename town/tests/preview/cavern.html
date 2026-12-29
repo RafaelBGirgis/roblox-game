@@ -1,0 +1,151 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>body { margin: 0; overflow: hidden; background: #000 }</style>
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<script type="module">
+// Draws a scene of cavern.luau: a cavern inside the golem, from above or as the hero sees it. Only what Roblox can do, with the
+// numbers of InsideConfig.Light: one Ambient colour from all sides, Exposure, fog, and point lights that end at their Range (60
+// studs at most) and cast no shadows. A light is as strong as its Brightness beside it and falls off smoothly to nothing; how
+// exactly Roblox does that is not written down, so this is close and no more.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(
+	/float getDistanceAttenuation\([^{]*\{[\s\S]*?\n\}/,
+	`float getDistanceAttenuation( const in float lightDistance, const in float cutoffDistance, const in float decayExponent ) {
+		float share = saturate( 1.0 - pow2( lightDistance / cutoffDistance ) );
+		return share * share;
+	}`,
+);
+if (!THREE.ShaderChunk.lights_pars_begin.includes("float share =")) throw new Error("three has changed its lights");
+
+const colour = (c) => new THREE.Color().setRGB(...c, THREE.SRGBColorSpace);
+const scenes = await (await fetch("/out/scenes.json")).json();
+const LOOK = await (await fetch("/out/light.json")).json();
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// three's curve shows what is as bright as white a good deal darker; Roblox's Exposure counts in stops
+renderer.toneMappingExposure = 1.35 * 2 ** LOOK.Exposure;
+document.body.append(renderer.domElement);
+
+const wedge = new THREE.BufferGeometry();
+{
+	// High edge at +Z, slope towards -Z, like a WedgePart
+	const a = [-0.5, -0.5, -0.5], b = [0.5, -0.5, -0.5], c = [0.5, -0.5, 0.5], d = [-0.5, -0.5, 0.5], e = [-0.5, 0.5, 0.5], f = [0.5, 0.5, 0.5];
+	const faces = [[a, b, c], [a, c, d], [d, c, f], [d, f, e], [a, e, f], [a, f, b], [a, d, e], [b, f, c]];
+	wedge.setAttribute("position", new THREE.BufferAttribute(new Float32Array(faces.flat(2)), 3));
+	wedge.computeVertexNormals();
+}
+const shapes = {
+	Block: new THREE.BoxGeometry(1, 1, 1),
+	Wedge: wedge,
+	Cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateZ(Math.PI / 2),
+	Ball: new THREE.SphereGeometry(0.5, 24, 16),
+	Ellipsoid: new THREE.SphereGeometry(0.5, 24, 16),
+};
+
+const rocks = await fetch("/rocks.json");
+for (const [name, faces] of Object.entries(await rocks.json())) {
+	shapes[name] = new THREE.BufferGeometry();
+	shapes[name].setAttribute("position", new THREE.BufferAttribute(new Float32Array(faces.flat(2)), 3));
+	shapes[name].computeVertexNormals();
+}
+
+// The meshes modelled in Blender (server/Sculpture), as boxes of size 1 like the parts. As in Roblox their faces have one side
+// only, and their colours are multiplied by the part's.
+const modelled = new Set();
+for (const [name, { points, normals, colors, faces }] of Object.entries(await (await fetch("/out/meshes.json")).json())) {
+	const shape = (shapes[name] = new THREE.BufferGeometry());
+	shape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(points.flat()), 3));
+	shape.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals.flat()), 3));
+	const color = new THREE.Color();
+	shape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colors.flatMap((c) => color.setRGB(...c, THREE.SRGBColorSpace).toArray())), 3));
+	shape.setIndex(faces.flat().map((corner) => corner - 1));
+	modelled.add(name);
+}
+
+function sky(top, bottom) {
+	const canvas = Object.assign(document.createElement("canvas"), { width: 4, height: 256 });
+	const pen = canvas.getContext("2d");
+	const fade = pen.createLinearGradient(0, 0, 0, 256);
+	fade.addColorStop(0, top);
+	fade.addColorStop(1, bottom);
+	pen.fillStyle = fade;
+	pen.fillRect(0, 0, 4, 256);
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.colorSpace = THREE.SRGBColorSpace;
+	return texture;
+}
+
+window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra = [], foot = false, ceilings = false, hero, clear = [], holes = false }) => {
+	const data = scenes[name];
+	const scene = new THREE.Scene();
+	scene.background = holes ? new THREE.Color(1, 0, 1) : colour(LOOK.Dark);
+	scene.add(new THREE.AmbientLight(colour(LOOK.Ambient), Math.PI));
+	const fog = foot ? LOOK.Foot : LOOK.Above;
+	scene.fog = new THREE.Fog(colour(LOOK.Dark), fog.Start, fog.End);
+	const lamp = (at, color, range, brightness) => {
+		const point = new THREE.PointLight(colour(color), brightness * Math.PI, range);
+		point.position.set(...at);
+		scene.add(point);
+	};
+	for (const light of data.lights) if (foot || !light.roof) lamp(light.at, light.color, light.range, light.brightness);
+	if (LOOK.Lantern && foot) lamp([hero[0], hero[1] + LOOK.Lantern.High, hero[2]], LOOK.Lantern.Color, LOOK.Lantern.Range, LOOK.Lantern.Brightness);
+	const through = new Set(Object.values(clear).map((index) => data.parts[index]));
+	for (const part of [...data.parts, ...data.people, ...extra, ...(ceilings ? data.tint : [])]) {
+		if (part.roof && !foot) continue;
+		const neon = part.material === "Neon";
+		const color = colour(part.color);
+		const material = neon
+			? new THREE.MeshBasicMaterial({ color: color.multiplyScalar(1.8) })
+			: new THREE.MeshLambertMaterial({ color, flatShading: part.shape.startsWith("Rock") });
+		if (part.transparency > 0) Object.assign(material, { transparent: true, opacity: (1 - part.transparency) * (neon ? 0.6 : 1), depthWrite: false });
+		if (neon && part.transparency > 0) material.color.multiplyScalar(0.5);
+		// client/Inside/NearWall: rock between the camera and what it looks at
+		if (through.has(part)) Object.assign(material, { transparent: true, opacity: 1 - (foot ? LOOK.Clear : LOOK.ClearAbove), depthWrite: false });
+		material.fog = !neon;
+		material.vertexColors = modelled.has(part.shape);
+		// The joints of Roblox's WoodPlanks, about as far apart: a stand-in for that material
+		if (part.material === "WoodPlanks") {
+			material.onBeforeCompile = (shader) => {
+				shader.vertexShader = shader.vertexShader
+					.replace("#include <common>", "#include <common>\nvarying vec3 vPlank;")
+					.replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlank = (modelMatrix * vec4(position, 1.0)).xyz;");
+				shader.fragmentShader = shader.fragmentShader
+					.replace("#include <common>", "#include <common>\nvarying vec3 vPlank;")
+					.replace(
+						"#include <color_fragment>",
+						`#include <color_fragment>
+						float line = vPlank.z / 1.6;
+						float flat_ = step(0.5, abs(normalize(cross(dFdx(vPlank), dFdy(vPlank))).y));
+						float joint = flat_ * smoothstep(0.05 + fwidth(line), 0.05, abs(fract(line) - 0.5) * 2.0);
+						float shade = fract(sin(floor(line + 0.5) * 91.7) * 43758.5);
+						diffuseColor.rgb *= mix(1.0, 0.86 + 0.2 * shade, 0.7 * flat_) * (1.0 - 0.45 * joint);`,
+					);
+			};
+		}
+		const mesh = new THREE.Mesh(shapes[part.shape] ?? shapes.Block, material);
+		const [x, y, z, a, b, c, d, e, f, g, h, i] = part.cf;
+		mesh.matrixAutoUpdate = false;
+		mesh.matrix.set(a, b, c, x, d, e, f, y, g, h, i, z, 0, 0, 0, 1).scale(new THREE.Vector3(...part.size));
+		scene.add(mesh);
+	}
+	renderer.setPixelRatio(1);
+	renderer.setSize(width, height);
+	const camera = new THREE.PerspectiveCamera(fov, width / height, 0.5, 4000);
+	camera.position.set(...eye);
+	camera.lookAt(...look);
+	const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { samples: 4, type: THREE.HalfFloatType }));
+	composer.setSize(width, height);
+	composer.addPass(new RenderPass(scene, camera));
+	composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), foot ? 0.2 : 0.25, 0.5, 0.9));
+	composer.addPass(new OutputPass());
+	composer.render();
+};
+window.ready = true;
+</script>

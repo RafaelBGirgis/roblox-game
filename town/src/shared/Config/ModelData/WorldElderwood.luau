@@ -1,0 +1,87 @@
+--!strict
+-- Written by art/kit/export.py from art/world/elderwood.py; Shared/Models reads it.
+local v, c = Vector3.new, Color3.fromRGB
+
+return table.freeze({
+	Caps = { Size = v(5.648, 3.235, 4.454), At = v(0.039, 1.382, 0.07), Tris = 228, Color = c(213, 206, 195) },
+	Cone = { Size = v(3.944, 5.3, 3.944), At = v(0, 0.15, 0), Tris = 60, Color = c(148, 106, 64) },
+	CrownTall = {
+		Size = v(89.725, 131.291, 89.158),
+		At = v(-1.877, 130.772, 3.461),
+		Tris = 715,
+		Color = c(81, 116, 54),
+	},
+	CrownWide = { Size = v(116.7, 111.363, 106.504), At = v(2.477, 147.54, 10.546), Tris = 707, Color = c(82, 116, 54) },
+	FirstTree = { Size = v(102.94, 54.397, 88.134), At = v(1.011, 23.164, 3.908), Tris = 460, Color = c(89, 78, 53) },
+	Kiln = { Size = v(13.621, 6.65, 13.621), At = v(-0, 2.725, -0), Tris = 128, Color = c(93, 70, 49) },
+	Kiln_glow = { Size = v(1.61, 1.4, 1.021), At = v(0, 0.9, -6), Tris = 20, Color = c(255, 138, 60), Neon = true },
+	LogPile = { Size = v(14.606, 9.241, 18.4), At = v(0, 3.808, 0), Tris = 240, Color = c(160, 129, 89) },
+	Planks = { Size = v(9.489, 4.5, 9.489), At = v(0, 2.4, 0), Tris = 108, Color = c(189, 157, 109) },
+	Root = { Size = v(14.605, 17.12, 44.529), At = v(3.319, 3.186, 0.368), Tris = 104, Color = c(102, 84, 59) },
+	RootedBody = {
+		Size = v(204.597, 132.581, 184.356),
+		At = v(-3.936, 44.983, -57.662),
+		Tris = 2248,
+		Color = c(138, 127, 99),
+		Stone = true,
+	},
+	RootedHand = {
+		Size = v(66.626, 51.02, 75.746),
+		At = v(-107.391, 24.631, -75.442),
+		Tris = 739,
+		Color = c(153, 142, 113),
+		Stone = true,
+	},
+	RootedHead = {
+		Size = v(63.022, 86.192, 66.335),
+		At = v(0.567, 113.626, -16.943),
+		Tris = 1045,
+		Color = c(116, 113, 84),
+		Stone = true,
+	},
+	RootedRoots = {
+		Size = v(190.254, 135.562, 108.455),
+		At = v(-8.692, 90.006, -49.737),
+		Tris = 500,
+		Color = c(113, 90, 66),
+	},
+	RuneBrow_glow = {
+		Size = v(6.057, 10.409, 2.568),
+		At = v(-0.739, 139.515, -40.731),
+		Tris = 42,
+		Color = c(255, 255, 255),
+		Neon = true,
+	},
+	RuneGrow_glow = {
+		Size = v(135.206, 16.586, 90.258),
+		At = v(-8.793, 65.593, -54.022),
+		Tris = 106,
+		Color = c(255, 255, 255),
+		Neon = true,
+	},
+	RuneShin_glow = {
+		Size = v(9.311, 10.656, 11.07),
+		At = v(-50, 23.328, -99.874),
+		Tris = 33,
+		Color = c(255, 255, 255),
+		Neon = true,
+	},
+	RuneSleep_glow = {
+		Size = v(24.739, 24.739, 5.404),
+		At = v(-2, 68, -23.165),
+		Tris = 119,
+		Color = c(255, 255, 255),
+		Neon = true,
+	},
+	SawLog = { Size = v(3, 3, 18), At = v(0, 5.8, 0), Tris = 28, Color = c(175, 142, 98) },
+	SawPit = { Size = v(12.007, 9.651, 16), At = v(2.322, 4.25, 0), Tris = 171, Color = c(145, 121, 91) },
+	Shaft = { Size = v(0.97, 0.985, 1), At = v(0.015, 0, -0.5), Tris = 36, Color = c(247, 226, 171), Sheet = true },
+	Shelves = {
+		Size = v(6.432, 9.51, 2.268),
+		At = v(0.092, 4.791, -0.534),
+		Tris = 60,
+		Color = c(206, 147, 84),
+		Sheet = true,
+	},
+	Trunk = { Size = v(42.57, 190, 43.657), At = v(1.001, 90, 0.078), Tris = 336, Color = c(94, 84, 56) },
+})

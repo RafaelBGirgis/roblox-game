@@ -1,0 +1,63 @@
+{
+  "name": "YouAreTheTown-finished",
+  "tree": {
+    "$className": "DataModel",
+    "Lighting": {
+      "$properties": {
+        "Technology": "ShadowMap"
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared",
+        "Remotes": {
+          "$path": "../src/shared/Remotes.luau"
+        },
+        "Util": {
+          "$path": "../src/shared/Util"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMaxZoomDistance": 140,
+        "CameraMinZoomDistance": 4
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "StarterGui": {
+      "$properties": {
+        "ScreenOrientation": "Sensor"
+      }
+    },
+    "Workspace": {
+      "$attributes": {
+        "OpenAllPlaces": true,
+        "FinishedKingdom": true
+      },
+      "$properties": {
+        "FilteringEnabled": true,
+        "StreamingEnabled": true,
+        "StreamOutBehavior": "Opportunistic",
+        "StreamingMinRadius": 512,
+        "StreamingTargetRadius": 1024,
+        "PlayerCharacterDestroyBehavior": "Enabled"
+      },
+      "Terrain": {
+        "$className": "Terrain",
+        "$properties": {
+          "Decoration": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,173 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>body { margin: 0; overflow: hidden }</style>
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<script type="module">
+// Draws a scene from dump.luau roughly the way Roblox lights SmoothPlastic: sun, sky fill, soft shadows, neon bloom.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const scenes = await (await fetch("/out/scenes.json")).json();
+const live = await fetch("/out/live.json");
+if (live.ok) Object.assign(scenes, await live.json());
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.append(renderer.domElement);
+
+const wedge = new THREE.BufferGeometry();
+{
+	// High edge at +Z, slope towards -Z, like a WedgePart
+	const a = [-0.5, -0.5, -0.5], b = [0.5, -0.5, -0.5], c = [0.5, -0.5, 0.5], d = [-0.5, -0.5, 0.5], e = [-0.5, 0.5, 0.5], f = [0.5, 0.5, 0.5];
+	const faces = [[a, b, c], [a, c, d], [d, c, f], [d, f, e], [a, e, f], [a, f, b], [a, d, e], [b, f, c]];
+	wedge.setAttribute("position", new THREE.BufferAttribute(new Float32Array(faces.flat(2)), 3));
+	wedge.computeVertexNormals();
+}
+const shapes = {
+	Block: new THREE.BoxGeometry(1, 1, 1),
+	Wedge: wedge,
+	Cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateZ(Math.PI / 2),
+	Ball: new THREE.SphereGeometry(0.5, 24, 16),
+	Ellipsoid: new THREE.SphereGeometry(0.5, 24, 16),
+};
+
+const rocks = await fetch("/rocks.json");
+if (rocks.ok)
+	for (const [name, faces] of Object.entries(await rocks.json())) {
+		shapes[name] = new THREE.BufferGeometry();
+		shapes[name].setAttribute("position", new THREE.BufferAttribute(new Float32Array(faces.flat(2)), 3));
+		shapes[name].computeVertexNormals();
+	}
+
+// Meshes from Blender, by mesh_stage.luau: "Mesh:<set>/<name>", with colours at their corners
+const packed = await fetch("/out/meshes.json");
+if (packed.ok)
+	for (const [name, { V, N, C, T }] of Object.entries(await packed.json())) {
+		const shape = (shapes["Mesh:" + name] = new THREE.BufferGeometry());
+		const colour = new THREE.Color();
+		shape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(V.flat()), 3));
+		shape.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N.flat()), 3));
+		shape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C.flatMap((c) => colour.setRGB(...c, THREE.SRGBColorSpace).toArray())), 3));
+		shape.setIndex(T.flat());
+	}
+
+window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900, lamps = 6, near = 0, extra = [], hide = [] }) => {
+	const scene = new THREE.Scene();
+	// Kingdoms (land.luau) under the sky, on the meadow and in the strong colours of the game itself
+	const bright = scenes[name].bright && !night;
+	scene.background = new THREE.Color(night ? 0x101833 : 0xa8dcf4);
+	if (bright) {
+		const sky = Object.assign(document.createElement("canvas"), { width: 4, height: 256 }), pen = sky.getContext("2d");
+		const blue = pen.createLinearGradient(0, 0, 0, 256);
+		for (const [at, color] of [[0, "#4fb4dc"], [0.55, "#8fd0e8"], [1, "#d2eef4"]]) blue.addColorStop(at, color);
+		Object.assign(pen, { fillStyle: blue }).fillRect(0, 0, 4, 256);
+		scene.background = Object.assign(new THREE.CanvasTexture(sky), { colorSpace: THREE.SRGBColorSpace });
+	}
+	scene.add(new THREE.HemisphereLight(night ? 0x4c5fa8 : 0xe8f4ff, night ? 0x20203a : bright ? 0xb4c090 : 0xb0a890, night ? 0.9 : bright ? 1.9 : 1.7));
+	const sun = new THREE.DirectionalLight(night ? 0x8fa8ff : 0xfff0d4, night ? 0.45 : bright ? 2.7 : 2.4);
+	sun.position.set(-30, 45, -28).multiplyScalar(1);
+	if (eye[2] > 5) sun.position.z *= -1;
+	sun.castShadow = true;
+	sun.shadow.mapSize.set(4096, 4096);
+	Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 120 });
+	sun.shadow.bias = -0.0006;
+	sun.shadow.normalBias = 0.02;
+	if (near) {
+		// A city seen from near: sky down to the sea, and all of the shadow map for what is in view
+		const sky = document.createElement("canvas").getContext("2d");
+		const fade = sky.createLinearGradient(0, 0, 0, 150);
+		for (const [at, color] of [[0, "#6db8ee"], [0.55, "#b5def5"], [1, "#e8f5fa"]]) fade.addColorStop(at, color);
+		Object.assign(sky, { fillStyle: fade }).fillRect(0, 0, 300, 150);
+		const map = new THREE.CanvasTexture(sky.canvas);
+		map.colorSpace = THREE.SRGBColorSpace;
+		const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false }));
+		dome.position.y = -16;
+		scene.add(dome);
+		const middle = new THREE.Vector3(...look).sub(new THREE.Vector3(...eye)).normalize().multiplyScalar(near).add(new THREE.Vector3(...eye));
+		sun.position.add(middle);
+		sun.target.position.copy(middle);
+		scene.add(sun.target);
+		const wide = Math.min(16, near * 1.1);
+		Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide });
+	}
+	scene.add(sun);
+	const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: near ? 0x4db4e6 : bright ? 0x86bc38 : 0x8fca6c }));
+	ground.position.y = /^(kinds|wonders|indoor)/.test(name) ? -0.06 : -15.3;
+	ground.receiveShadow = true;
+	if (near) {
+		// Small waves, and haze towards the horizon
+		const pen = Object.assign(document.createElement("canvas"), { width: 512, height: 512 }).getContext("2d");
+		Object.assign(pen, { fillStyle: "#ffffff" }).fillRect(0, 0, 512, 512);
+		for (let i = 0; i < 90; i++) {
+			const [x, y, w] = [(i * 197) % 480, (i * 331) % 506, 10 + (i * 53) % 26];
+			Object.assign(pen, { fillStyle: i % 3 ? "#eef6fa" : "#e2eff6" }).fillRect(x, y, w, 2 + (i % 2));
+		}
+		const waves = new THREE.CanvasTexture(pen.canvas);
+		waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
+		waves.repeat.set(45, 45);
+		waves.anisotropy = 16;
+		waves.colorSpace = THREE.SRGBColorSpace;
+		ground.material.map = waves;
+		scene.fog = new THREE.Fog(0xd5edf8, 60, 330);
+	}
+	scene.add(ground);
+	let lights = 0;
+	if (inside) {
+		// The renderer's own light in the chest, and what the heart gives
+		for (const [x, y, z, power] of [[0, 1.4, -1.6, 14], [0, -1.6, -1.4, 7]]) {
+			const lamp = new THREE.PointLight(0xffb860, power, 9);
+			lamp.position.set(x, y, z);
+			scene.add(lamp);
+		}
+	}
+	for (const part of [...scenes[name].parts, ...extra]) {
+		if (part.on && hide.includes(part.on)) continue;
+		const neon = part.material === "Neon";
+		const color = new THREE.Color().setRGB(...part.color, THREE.SRGBColorSpace);
+		const material = neon
+			? new THREE.MeshBasicMaterial({ color: color.multiplyScalar(1.5) })
+			: new THREE.MeshLambertMaterial({ color, vertexColors: part.shape.startsWith("Mesh:") });
+		if (part.transparency > 0) Object.assign(material, { transparent: true, opacity: 1 - part.transparency });
+		const mesh = new THREE.Mesh(shapes[part.shape], material);
+		const [x, y, z, a, b, c, d, e, f, g, h, i] = part.cf;
+		mesh.matrixAutoUpdate = false;
+		mesh.matrix.set(a, b, c, x, d, e, f, y, g, h, i, z, 0, 0, 0, 1).scale(new THREE.Vector3(...part.size));
+		mesh.castShadow = part.shadow;
+		mesh.receiveShadow = !neon;
+		scene.add(mesh);
+		if (neon && part.shape !== "Block" && night && lights < lamps && part.color[0] > 0.9) {
+			const lamp = new THREE.PointLight(0xffb860, 9, 7);
+			lamp.position.set(x, y + 0.3, z);
+			scene.add(lamp);
+			lights++;
+		}
+	}
+	for (const label of Object.values(scenes[name].labels ?? {})) {
+		const canvas = Object.assign(document.createElement("canvas"), { width: 512, height: 96 });
+		const pen = canvas.getContext("2d");
+		Object.assign(pen, { font: "bold 64px sans-serif", textAlign: "center", lineWidth: 14, strokeStyle: "#3a2c30", fillStyle: `rgb(${label.color.map((c) => c * 255)})` });
+		pen.strokeText(label.text, 256, 68);
+		pen.fillText(label.text, 256, 68);
+		const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: true }));
+		sprite.position.set(...label.at);
+		sprite.scale.set(2.2, 0.41, 1);
+		scene.add(sprite);
+	}
+	renderer.setPixelRatio(devicePixelRatio);
+	renderer.setSize(width, height);
+	const camera = new THREE.PerspectiveCamera(fov, width / height, 0.1, 500);
+	camera.position.set(...eye);
+	camera.lookAt(...look);
+	const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width * devicePixelRatio, height * devicePixelRatio, { samples: 4, type: THREE.HalfFloatType }));
+	composer.setPixelRatio(devicePixelRatio);
+	composer.setSize(width, height);
+	composer.addPass(new RenderPass(scene, camera));
+	composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), night ? 0.45 : 0, 0.5, 0.85));
+	composer.addPass(new OutputPass());
+	composer.render();
+};
+window.ready = true;
+</script>
