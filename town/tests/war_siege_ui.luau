@@ -197,7 +197,14 @@ local function has(...)
 	end
 	check(seen == #want, `{seen} keys instead of {#want}`)
 end
-listeners.ModeState({ Id = "Siege", In = true, Names = { "Me" }, Open = true })
+listeners.ModeState({
+	Id = "Siege",
+	In = true,
+	Names = { "Me" },
+	Open = true,
+	Field = { Land = CONFIG.Land, Flat = CONFIG.Flat, Golem = CONFIG.SiegerScale },
+	Fight = 1,
+})
 check(Controller.IsOn(), "not on")
 listeners.WarState({
 	Clock = 0,

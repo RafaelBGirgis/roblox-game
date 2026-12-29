@@ -33,6 +33,16 @@ local Modes: { [string]: Mode } = {
 		Open = true,
 		Most = 4,
 	},
+	Hordes = {
+		On = true,
+		Name = "Night hordes",
+		Text = "Creatures climb out of the mine and up your golem. Keep your gemstone until dawn.",
+		Icon = "Deep",
+		Order = 5,
+		People = 36,
+		Open = true,
+		Most = 3,
+	},
 	Warlord = {
 		On = true,
 		Name = "Rival warlord",
@@ -56,12 +66,22 @@ local Modes: { [string]: Mode } = {
 	Giants = {
 		On = true,
 		Name = "The giants wake",
-		Text = "A stone giant walks in his sleep, straight at the little kingdoms. Tire him out before their walls fall.",
+		Text = "A stone giant walks in his sleep, straight at a castle. Tire him out before its walls fall.",
 		Icon = "Golem",
 		Order = 4,
 		People = 36,
 		Open = true,
 		Most = 8,
+	},
+	Caravans = {
+		On = true,
+		Name = "Caravan war",
+		Text = "Send wagons for gold and guard them on the road. Rob the others, and be first to a thousand.",
+		Icon = "Caravan",
+		Order = 6,
+		People = 36,
+		Open = true,
+		Most = 4,
 	},
 }
 

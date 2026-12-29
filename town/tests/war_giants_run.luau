@@ -93,8 +93,9 @@ environment.Random = {
 }
 
 local serverTime, attributes = 5000, {}
+local everyFrame = {}
 local world = new("Workspace", "Workspace")
-world.CurrentCamera = { CFrame = CFrame.new(0, 100, 0) }
+world.CurrentCamera = { CFrame = CFrame.new(0, 100, 0), CameraType = environment.Enum.CameraType.Custom }
 function BASE:GetServerTimeNow()
 	return serverTime
 end
@@ -122,6 +123,12 @@ environment.game = setmetatable({
 			return {
 				IsStudio = function()
 					return true
+				end,
+				BindToRenderStep = function(_, name, _, action)
+					everyFrame[name] = action
+				end,
+				UnbindFromRenderStep = function(_, name)
+					everyFrame[name] = nil
 				end,
 			}
 		elseif name == "CollectionService" then
@@ -214,33 +221,19 @@ local WarView = Loader.Require("src/shared/WarView.luau")
 local Server = Loader.Require("src/server/Modes/Giants.luau")
 local Client = Loader.Require("src/client/Modes/Giants/init.luau")
 
+local RealmConfig = Loader.Require("src/shared/Config/RealmConfig.luau")
+local RegionConfig = Loader.Require("src/shared/Config/RegionConfig.luau")
+local Battlefield = Loader.Require("src/shared/World/Battlefield.luau")
+local FIELD = nil
+
 local function play(id, fights)
-	local giant = GiantsConfig.Giants[id]
 	attributes.TryGiant = id
 	world.Children = {}
-	local island = new("Folder", "Island", world)
-	local region = new("Folder", giant.Region, island)
-	local landmark = new("Model", giant.Landmark, region)
-	for _, name in giant.Only or { "Body" } do
-		for away = 0, 400, 400 do
-			local part = new("Part", name, landmark)
-			part.Size, part.CanCollide = Vector3.one, true
-			part.Position = Vector3.new(giant.Wake[1] + away, 0, giant.Wake[2])
-		end
+	local castle = new("Folder", "Castle", new("Folder", "Battlefield", world))
+	local tower, tent = new("Part", "Tower", castle), new("Part", "Tent", castle)
+	for _, part in { tower, tent } do
+		part.Size, part.CFrame = Vector3.new(10, 30, 10), CFrame.new(9330, 15, 0)
 	end
-	local solid = new("Part", "Solid", if giant.Only then region else landmark)
-	solid.Size, solid.CanCollide, solid.Position = Vector3.one, true, Vector3.new(giant.Wake[1], 5, giant.Wake[2])
-	-- A crown between the camera and him, and one far away
-	local crowns, woods = {}, new("Folder", "Woods", region)
-	for index, share in { 0.9, -9 } do
-		local crown = new("Part", "CrownWide", woods)
-		crown.Size = Vector3.new(60, 40, 60)
-		crown.Position = Vector3.new(giant.Wake[1] * share, 40, giant.Wake[2] * share)
-		crowns[index] = crown
-	end
-	local realm = new("Folder", giant.Path[1].Realm, new("Folder", "Realms", island))
-	local tower = new("Part", "Tower", realm)
-	tower.Size, tower.CFrame = Vector3.new(10, 30, 10), CFrame.new(10, 15, 10)
 
 	local seed, player, at = 7, { UserId = 1, Name = "Ann" }, nil
 	function player:RequestStreamAroundAsync() end
@@ -261,14 +254,13 @@ local function play(id, fights)
 		},
 	}
 	run.AddPlayer = function(_, team, squads)
-		check(at, "the player is brought there first")
 		WarSim.AddSide(war, 1, { Name = "Ann", Team = team, Color = "Blue", Supplies = 0 })
 		golem = WarSim.AddBody(
 			war,
-			{ Side = 1, Kind = "Golem", Name = "Ann", X = at.X, Z = at.Z, Radius = 12, Health = 1100 }
+			{ Side = 1, Kind = "Golem", Name = "Ann", X = FIELD.X, Z = FIELD.Z, Radius = 12, Health = 1100 }
 		)
 		for _, kind in squads do
-			WarSim.AddSquad(war, 1, kind, at.X, at.Z)
+			WarSim.AddSquad(war, 1, kind, FIELD.X, FIELD.Z)
 		end
 	end
 	run.Say = function(text)
@@ -283,13 +275,18 @@ local function play(id, fights)
 		ended = finish
 	end
 
+	local spec = Server.Field(run, player)
+	check(RealmConfig.Realms[spec.Castle] and RegionConfig.Regions[spec.Land], `{id}: his land and the castle`)
+	FIELD = Battlefield.New(spec)
+	run.Field = FIELD
 	Server.Start(run)
 	Server.Join(run, player)
-	check(not solid.CanCollide, "his bed is open")
+	check(at and math.abs(golem.X - at.X) < 1 and math.abs(golem.Z - at.Z) < 1, `{id}: the golem's body is elsewhere`)
 	kit = {
 		War = WarView.New(),
 		Info = run.Info,
 		Folder = new("Folder"),
+		Field = FIELD,
 		Me = 1,
 		Goal = function(text)
 			check(#text > 5 and #text < 80, text)
@@ -303,7 +300,7 @@ local function play(id, fights)
 	}
 	WarView.Read(kit.War, WarView.Pack(war))
 	Client.Start(kit)
-	local seconds, wasGone, clearest = 0, false, 0
+	local seconds, behind = 0, 0
 	while not ended and seconds < 900 do
 		local dt = WarConfig.StepSeconds
 		serverTime += dt
@@ -317,21 +314,31 @@ local function play(id, fights)
 		kit.Info = run.Info
 		Client.Update(kit)
 		Client.Step(kit, dt)
-		clearest = math.max(clearest, crowns[1].LocalTransparencyModifier or 0)
-		check((crowns[2].LocalTransparencyModifier or 0) == 0, `{id}: a tree out of the way fades`)
-		wasGone = wasGone or landmark.Parent == nil or #landmark.Children < (if giant.Only then 2 * #giant.Only else 0)
+		for _, action in everyFrame do
+			action(dt)
+		end
+		-- The golem stands still and he walks past it: the camera turns with him
+		local him = kit.War.Bodies[run.Info.Body]
+		if
+			him
+			and math.abs(him.X - golem.X) > 60
+			and seconds > 20
+			and (run.Info.Phase == "March" or run.Info.Phase == "Siege")
+		then
+			local look, way =
+				world.CurrentCamera.CFrame.LookVector, Vector3.new(him.X - golem.X, 0, him.Z - golem.Z).Unit
+			behind = if look:Dot(way) > 0.5 then 0 else behind + dt
+			check(behind < 4, `{id}: he is out of view`)
+		end
 	end
 	check(ended, `{id}: it never ends`)
 	check(ended.Won[player] == fights, `{id}: won {ended.Won[player]}, wanted {fights}`)
 	check(ended.Coins[player] > 0, "coins")
-	check(wasGone, `{id}: he got up and still lay there`)
-	check(fights or tower.CFrame.Y < 10, `{id}: the walls stand`)
+	check((tower.CFrame.Y < 10) == not fights and tent.CFrame.Y == 15, `{id}: the walls`)
 	Client.Stop(kit)
+	check(next(everyFrame) == nil, `{id}: the camera is still turned`)
 	Server.Stop(run)
-	check(landmark.Parent == region and #landmark.Children >= 2, `{id}: he is not back in his bed`)
-	check(solid.CanCollide and tower.CFrame.Y == 15, `{id}: the land is not as it was`)
-	check((clearest > 0.8) == (giant.Forest == true), `{id}: the tree before him is {clearest} clear`)
-	check((crowns[1].LocalTransparencyModifier or 0) == 0, `{id}: the tree stays clear`)
+	check(tower.CFrame.Y == 15, `{id}: the castle is not as it was`)
 	check(rigs == 0 and taken == 0, `{id}: {rigs} giants and {taken} parts are left`)
 	return seconds
 end

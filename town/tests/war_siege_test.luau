@@ -80,6 +80,16 @@ return function(h)
 		expect(siege.Giant.Knelt).toBeNil()
 	end)
 
+	test("a foot can be taken from the front and from behind, not from the camp", function()
+		local siege, one = alone()
+		one.X, one.Z = Sim.ToWorld(siege.Giant, 0.62, -1.4)
+		expect(Sim.CanGrab(siege, one), "toes").toEqual("FootR")
+		one.X, one.Z = Sim.ToWorld(siege.Giant, -0.62, 1.2)
+		expect(Sim.CanGrab(siege, one), "heel").toEqual("FootL")
+		one.X, one.Z = Sim.Camp(1)
+		check(Sim.CanGrab(siege, one) == nil, "camp")
+	end)
+
 	test("the crown stays shut until the other four are broken", function()
 		local siege, one = alone()
 		put(one, "Crown")
@@ -195,7 +205,8 @@ return function(h)
 			local siege = Sim.New(dice(seed))
 			local crew = {}
 			for id = 1, 3 do
-				Sim.AddSieger(siege, -id, "Bot", true, -60 + 40 * id, 190)
+				local x, z = Sim.Camp(-id)
+				Sim.AddSieger(siege, -id, "Bot", true, x, z)
 			end
 			while siege.Over == nil do
 				Sim.Step(siege, 0.2, function(on, dt)

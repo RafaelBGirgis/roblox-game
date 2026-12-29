@@ -273,6 +273,11 @@ function SiegeSim.CanGrab(siege: Siege, sieger: Sieger): string?
 		if open then
 			local x, z = holdAt(siege, name)
 			local away = far(x, z, sieger.X, sieger.Z)
+			if node.Grab == "Always" then
+				-- A foot is long: its toes will do as well as its heel
+				local toeX, toeZ = SiegeSim.ToWorld(siege.Giant, if node.Side == "Left" then -0.62 else 0.62, -0.7)
+				away = math.min(away, far(toeX, toeZ, sieger.X, sieger.Z))
+			end
 			if away < least then
 				best, least = name, away
 			end

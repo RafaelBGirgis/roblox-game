@@ -11,12 +11,16 @@ export type Node = {
 }
 export type Stone = { Name: string, Health: number, After: number } -- After: how many others have to be broken first
 
+local FieldConfig = require(script.Parent.Parent.FieldConfig)
+
 local Siege = {
 	-- The colossus
 	Kind = "Slate", -- of GolemConfig.Kinds
 	Name = "The Slate King",
 	Scale = 40, -- 216 studs tall
-	Home = table.freeze({ X = 10, Z = 20 }), -- in the Waking Meadow: flat, with nothing in reach of its fists
+	Home = FieldConfig.Middle, -- it stands in the middle of the battlefield
+	Land = "Home", -- what the battlefield looks like: the Waking Meadow
+	Flat = 300, -- studs round Home that are level and empty: the camp, and room for the giant to fall
 	Leash = 25, -- studs it goes from there
 	Pace = 9, -- studs a second
 	TurnSpeed = math.rad(26), -- a second
@@ -107,6 +111,9 @@ local Siege = {
 		Climb = 92, -- studs away from a climber
 		Ground = 78, -- behind a sieger on foot, who then sees the colossus before them
 		GroundUp = 30,
+		GroundLeast = 60, -- with less room than this it looks from outside
+		OutsideAway = 230, -- from the middle of the colossus
+		OutsideUp = 85,
 		GroundWithin = 330, -- farther away from it the usual camera comes back
 		KingBack = 330, -- behind the colossus, for whoever plays it
 		KingUp = 300,

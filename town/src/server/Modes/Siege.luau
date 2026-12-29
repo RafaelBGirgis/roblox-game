@@ -7,7 +7,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local CONFIG = require(Shared.Config.Modes.Siege)
 local GolemConfig = require(Shared.Config.GolemConfig)
-local Land = require(Shared.World.Land)
 local Meshes = require(Shared.Meshes)
 local SiegeCrew = require(Shared.Sim.War.SiegeCrew)
 local SiegeMind = require(Shared.Sim.War.SiegeMind)
@@ -35,12 +34,8 @@ local fields: { [any]: Field } = {}
 
 local Siege = {}
 
-local function ground(x: number, z: number): Vector3
-	return Vector3.new(x, Land.TravelAt(x, z), z)
-end
-
-local function facing(x: number, z: number): CFrame
-	local at = ground(x, z)
+local function facing(run: any, x: number, z: number): CFrame
+	local at = Vector3.new(x, run.Field.HeightAt(x, z), z)
 	return CFrame.lookAt(at, Vector3.new(CONFIG.Home.X, at.Y, CONFIG.Home.Z + 0.01))
 end
 
@@ -130,15 +125,15 @@ local function begin(run: any, field: Field, player: Player)
 		-- The golem waits far behind the camp while its player is somebody else
 		z -= 90
 	end
-	body:HoldScale(player, CONFIG.SiegerScale, true)
-	body:Teleport(player, facing(x, z))
 	WarSim.RemoveSide(run.War, player.UserId)
 	run.AddPlayer(
 		player,
 		if king then COLOSSUS else SIEGERS,
 		if king then {} else nil,
-		{ NoGolem = true, Color = if king then "Red" else nil }
+		{ NoGolem = king, Color = if king then "Red" else nil, Troops = if king then {} else nil }
 	)
+	-- The core put them at the edge of the field
+	body:Teleport(player, facing(run, x, z))
 	SiegeSim.RemoveSieger(field.Siege, player.UserId)
 	field.Was[player] = if king then "King" else "Ground"
 	if king then
@@ -147,7 +142,6 @@ local function begin(run: any, field: Field, player: Player)
 		body:SetSpeedShare(player, WarConfig.Golem.Speed)
 		SiegeSim.AddSieger(field.Siege, player.UserId, player.DisplayName, false, x, z)
 	end
-	run.Hold(player, king)
 end
 
 -- From the beginning, with everybody who is there
@@ -162,6 +156,10 @@ local function restart(run: any, field: Field)
 	end
 	fill(field)
 	setAllies(run, field)
+end
+
+function Siege.Field(_run: any, _player: Player): any
+	return { Land = CONFIG.Land, Flat = CONFIG.Flat, Golem = CONFIG.SiegerScale }
 end
 
 function Siege.Start(run: any)
@@ -235,17 +233,18 @@ local function follow(run: any, field: Field, player: Player, sieger: SiegeSim.S
 		if part and not part.Anchored then
 			part.Anchored = true
 		end
-		if was ~= "Climb" then
-			run.Hold(player, true)
-		end
 	elseif was ~= sieger.State then
 		if was == "Climb" or sieger.State == "Out" then
-			body:Teleport(player, facing(sieger.X, sieger.Z))
-			run.Hold(player, false)
+			body:Teleport(player, facing(run, sieger.X, sieger.Z))
 		end
 		body:SetSpeedShare(player, if sieger.State == "Ground" then WarConfig.Golem.Speed else 0)
 	end
 	field.Was[player] = sieger.State
+	-- Only the colossus hurts golems here, and the siege counts that in hearts: the war's bar shows them
+	local golem = run.GolemOf(player)
+	if golem then
+		golem.Health = golem.Most * sieger.Hearts / CONFIG.Hearts
+	end
 end
 
 local function orderAllies(run: any, field: Field)

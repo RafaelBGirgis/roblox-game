@@ -4,7 +4,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GiantsConfig = require(Shared.Config.Modes.Giants)
-local Land = require(Shared.World.Land)
 
 local Client = script.Parent.Parent.Parent
 local PartPool = require(Client:WaitForChild("Battle"):WaitForChild("PartPool"))
@@ -36,12 +35,10 @@ export type Blows = {
 
 local Blows = {}
 
-local function height(x: number, z: number): number
-	return (Land.TravelAt(x, z))
-end
+type Height = (x: number, z: number) -> number
 
 -- A disc of this radius on the slope there
-local function lie(x: number, z: number, radius: number): CFrame
+local function lie(height: Height, x: number, z: number, radius: number): CFrame
 	local out = radius * 0.7
 	local east, west = height(x + out, z), height(x - out, z)
 	local south, north = height(x, z + out), height(x, z - out)
@@ -51,7 +48,8 @@ local function lie(x: number, z: number, radius: number): CFrame
 	return CFrame.fromMatrix(V(x, math.max(y, height(x, z)), z), right, up)
 end
 
-function Blows.new(): Blows
+-- `height`: of the battlefield's ground
+function Blows.new(height: Height): Blows
 	local rings: { [string]: Ring } = {}
 	local bits: { Bit } = {}
 	local mine = 0
@@ -235,7 +233,7 @@ function Blows.new(): Blows
 				rings[key] = {
 					Disc = disc(V(SHOW.Ring.Thick, radius * 2, radius * 2), color, SHOW.Ring.Edge),
 					Fill = disc(V(SHOW.Ring.Thick + 0.6, 1, 1), color, SHOW.Ring.Fill),
-					Frame = lie(spot[1], spot[2], radius),
+					Frame = lie(height, spot[1], spot[2], radius),
 					Radius = radius,
 					From = spot[4],
 					At = spot[5],

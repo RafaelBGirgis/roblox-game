@@ -262,7 +262,7 @@ the Town test" joins branches. A mode with nothing but its own files and its ent
 
 - 2026-12-28, 23:45 UTC: all of it is built, and one mode uses it: `Storm`, the Battle for Harrowmead (`On`, everybody against Warlord Grimstone in his castle).
   A whole battle was played in Studio on the Mac: 60 fps at Medium, no errors. Not tried: two players, a phone, the war map, nights and the other lands in Studio.
-- `Kingdoms`, `Warlord`, `Siege` and `Giants` still fight in the overworld until they move onto battlefields.
+- `Giants` fights on a battlefield. `Kingdoms`, `Warlord` and `Siege` still fight in the overworld until they move onto battlefields.
 - Golems are 6.5 on a field (`FieldConfig.Golem`), and a castle's yard has a radius of about 120, its middle 300 east.
 - `run.Rise = false` in `Start`: a golem that falls has fallen, and golems don't heal. `Battle.Winner(war)`: a team is beaten when it has neither a golem on its
   feet nor soldiers on the field. `Battle.ShutGate(war, side)`; arrows over the wall do half harm (`Line.Wall`) while the gate stands.
