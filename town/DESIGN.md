@@ -296,8 +296,9 @@ Roblox' own sphere has about 340 triangles, so a small far model gets `CityRound
 **Far trees.** Thirteen kinds of trees and the boulder wear a simpler mesh (`WorldFar`, made by `art/world/far.py`) when they are far away.
 `FarShapeController` swaps it on the client; how far is in `DetailConfig.FarFrom`. The names come from `DetailConfig.FarShapes`, so after changing one of
 those shapes in Blender, run `far.py` again. In the meadow beside a full-grown kingdom (Medium, graphics level 5, all eight directions) this brought
-596,000 to 602,000 triangles down to 489,000 to 541,000. That is still up to 8 % over the 500,000, and draw calls did not fall (623 to 666, limit 500):
-most of those are the ground's.
+596,000 to 602,000 triangles down to 497,000 to 557,000. That is still up to 11 % over the 500,000, and draw calls did not fall (624 to 666, limit 500):
+most of those are the ground's. Every leaf, fruit and stone keeps its place and colour and only has fewer triangles: smooth lumps for crowns (the first try)
+were lighter still, but one saw the oaks change and get darker.
 
 **Hands.** Everything works with one or two thumbs: no key, wheel or hover without a key on the screen for it; targets at least 44 px;
 nothing under the thumbstick, the jump key, the notch or Roblox' top bar (`Screen.Mount` keeps the safe area). Every layout is tested from 568 x 262

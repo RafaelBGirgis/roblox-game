@@ -1,14 +1,15 @@
-"""Writes WorldFar: the same trees and boulders with a third of the triangles, for those that stand far from the camera.
+"""Writes WorldFar: the same trees and boulders with about a third of the triangles, for those that stand far from the camera.
 
     python3 art/world/far.py          again after every export of a set named in DetailConfig.FarShapes
 
 Reads src/server/Sculpture/<Set>/<Name>; the light one is called <Set>_<Name> and has the same box, because the game changes the
 mesh of a part and nothing else (client/Controllers/FarShapeController).
 """
-import os, re, sys
+import itertools, os, re, sys
 import bpy
 import numpy as np
-from scipy.cluster.vq import kmeans2
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,13 +17,16 @@ sys.path += [os.path.join(HERE, ".."), os.path.join(HERE, "../golem")]
 import pack
 from light import read
 
-SHARE = 0.33
-# Crowns of many small leaves fall apart when they are thinned out. They become so many lumps, each the hull of its leaves; the
-# trunk is thinned less. A boulder is one lump. All others (needles and hanging branches) are simply thinned.
-LUMPS = {"Oak": 5, "Oak2": 6, "Apple": 4, "Birch": 4, "Yew": 6, "Olive": 5, "SeaPine": 3, "Poplar": 2, "Cypress": 2}
-LUMP = 40  # triangles of one at most
-TRUNK = 0.55
-STONE = 110
+SHARE = {"Pine": 0.5, "WillowYoung": 0.5, "WillowOld": 0.4}  # thinner than this and one sees the sky through them
+# Leaved trees are built of a ball for each part of the crown and of leaves with three triangles. Every leaf stays, as one
+# triangle of the same area and colour, so the light tips and the rough outline are still there; balls, bark and fruit are
+# thinned. A boulder's stones are thinned one by one, so that the dark cracks stay. All others (needles and hanging branches)
+# are simply thinned.
+LEAVED = {"Oak", "Oak2", "Apple", "Birch", "Yew", "Olive", "SeaPine", "Poplar", "Cypress"}
+BALL = 18  # triangles at most, of a ball in the crown
+FRUIT = 6
+STONE = 10
+BARK = 0.45
 
 
 def less(P, F, share):
@@ -45,7 +49,10 @@ def lump(P, most):
     turn = (out * hull.equations[:, :3]).sum(1) < 0
     F[turn] = F[turn][:, ::-1]
     used, F = np.unique(F, return_inverse=True)
-    return less(P[used], F.reshape(-1, 3), most / len(hull.simplices))
+    p, t = less(P[used], F.reshape(-1, 3), most / len(hull.simplices))
+    # As big as it was: thinning cuts corners off
+    low, high = p.min(0), p.max(0)
+    return (p - (low + high) / 2) / np.maximum(high - low, 1e-6) * np.ptp(P, 0) + (P.min(0) + P.max(0)) / 2, t
 
 
 def join(pieces):
@@ -57,47 +64,78 @@ def join(pieces):
     return np.concatenate(P), np.concatenate(F)
 
 
+def leaf(P, F):
+    """One triangle for a leaf: the largest between its corners, with the area of the whole leaf."""
+    at = P[np.unique(F)]
+    area = lambda c: np.linalg.norm(np.cross(c[1] - c[0], c[2] - c[0])) / 2
+    best = max((at[list(c)] for c in itertools.combinations(range(len(at)), 3)), key=area)
+    whole = sum(area(P[f]) for f in F)
+    middle = best.mean(0)
+    best = middle + (best - middle) * min(1.35, (whole / max(area(best), 1e-9)) ** 0.5)
+    up = sum(np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]]) for f in F)
+    if np.cross(best[1] - best[0], best[2] - best[0]) @ up < 0:
+        best = best[::-1]
+    return best, np.array([[0, 1, 2]])
+
+
+def things(P, F, paint, key):
+    """Triangles by the thing they belong to, each thing made simpler; also the colour of every new triangle."""
+    links = coo_matrix((np.ones(2 * len(F)), (F[:, :2].ravel(), F[:, 1:].ravel())), shape=(len(P), len(P)))
+    of = connected_components(links, directed=False)[1][F[:, 0]]
+    pieces, colours = [], []
+    for one in np.unique(of):
+        mine = of == one
+        f, c = F[mine], paint[mine]
+        red, green = c.mean(0)[:2]
+        if key == "Boulder":
+            p, t = lump(P[f].reshape(-1, 3), STONE) if len(f) < 60 else less(P, f, 0.4)  # the dark rock behind them
+        elif len(f) <= 3:
+            p, t = leaf(P, f)
+        elif green > red:
+            p, t = lump(P[f].reshape(-1, 3), BALL)
+        elif red > 3 * green:
+            p, t = lump(P[f].reshape(-1, 3), FRUIT)
+        else:
+            p, t = less(P, f, 0.85 if key == "Yew" else BARK)
+        if len(t) == 0:
+            continue
+        pieces.append((p, t))
+        colours.append(near(p, t, P, f, c))
+    return *join(pieces), np.concatenate(colours)
+
+
+def faces(P, F):
+    out = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    return out / np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
+
+
+def near(p, t, P, F, paint, reach=None):
+    """The colour of the full triangles next to each new one that look the same way."""
+    if len(F) <= 3:
+        return np.repeat(paint.mean(0)[None], len(t), 0)
+    reach = reach or np.ptp(P[F].reshape(-1, 3), 0).max() * 0.3
+    many = min(4, len(F))
+    full = np.hstack([P[F].mean(1), faces(P, F) * reach])
+    _, index = cKDTree(full).query(np.hstack([p[t].mean(1), faces(p, t) * reach]), k=many)
+    return paint[index].mean(1)
+
+
 def thin(folder, key):
     V, T, C, N, size = read(folder, key)
     # Corners were split for hard edges and colours; whole again, or every face would shrink by itself
     _, first, back = np.unique(V.round(3), axis=0, return_index=True, return_inverse=True)
     F = back.reshape(-1)[T]
     keep = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])
-    whole = V[first]
-    paint, crown = C[T].mean(1), 0
-    if key == "Boulder":
-        P, t = lump(whole, STONE)
-    elif key in LUMPS:
-        # What is redder than green is bark (apples too: they are left out with the small things)
-        green = paint[:, 1] > paint[:, 0]
-        leaves = V[T[green]].mean(1)
-        np.random.seed(3)
-        _, which = kmeans2(leaves / size, LUMPS[key], seed=3, minit="++")
-        pieces = [lump(V[T[green][which == i]].reshape(-1, 3), LUMP) for i in range(LUMPS[key]) if (which == i).sum() > 3]
-        wood = F[keep & ~green]
-        low = whole[wood].mean(1)[:, 1] < leaves[:, 1].mean() if key == "Apple" else np.ones(len(wood), bool)
-        crown = sum(len(f) for _, f in pieces)
-        pieces.append(less(whole, wood[low], 0.9 if key == "Yew" else TRUNK))
-        P, t = join(pieces)
+    whole, F, paint = V[first], F[keep], C[T].mean(1)[keep]
+    if key == "Boulder" or key in LEAVED:
+        P, t, colour = things(whole, F, paint, key)
     else:
-        P, t = less(whole, F[keep], SHARE)
+        P, t = less(whole, F, SHARE[key])
+        colour = near(P, t, whole, F, paint, size.max() * 0.15)
     low, high = P[t].reshape(-1, 3).min(0), P[t].reshape(-1, 3).max(0)
     P = (P - (low + high) / 2) / np.maximum(high - low, 1e-6) * size
-    # Flat faces like the full ones: every face has corners of its own, with the colour of the full faces next to it
-    middle, full = P[t].mean(1), V[T].mean(1)
-    face = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])
-    face /= np.maximum(np.linalg.norm(face, axis=1), 1e-9)[:, None]
-    flat = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
-    flat /= np.maximum(np.linalg.norm(flat, axis=1), 1e-9)[:, None]
-    reach = size.max() * 0.15
-    many = 6 if key in LUMPS or key == "Boulder" else 1
-    _, near = cKDTree(np.hstack([full, flat * reach])).query(np.hstack([middle, face * reach]), k=many)
-    colour = paint[near] if many == 1 else np.median(paint[near], 1)
-    if crown:  # no bark and no apples on it
-        leaf = np.flatnonzero(green)
-        _, near = cKDTree(np.hstack([full, flat * reach])[leaf]).query(np.hstack([middle, face * reach])[:crown], k=many)
-        colour[:crown] = np.median(paint[leaf][near], 1)
-    return P[t].reshape(-1, 3), np.arange(len(t) * 3).reshape(-1, 3), np.repeat(colour, 3, 0), np.repeat(face, 3, 0), len(T)
+    # Flat faces like the full ones: every face has corners of its own
+    return P[t].reshape(-1, 3), np.arange(len(t) * 3).reshape(-1, 3), np.repeat(colour, 3, 0), np.repeat(faces(P, t), 3, 0), len(T)
 
 
 if __name__ == "__main__":

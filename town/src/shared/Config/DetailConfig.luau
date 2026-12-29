@@ -27,7 +27,7 @@ return {
 	} :: { [string]: boolean },
 
 	-- Trees and boulders of which there are many: further from the camera than FarFrom studs for each stud of their longest side they
-	-- wear the mesh of the set WorldFar, with a third of the triangles (art/world/far.py reads this list)
+	-- wear the mesh of the set WorldFar, with a third to a half of the triangles (art/world/far.py reads this list)
 	FarShapes = {
 		["WorldNature/Oak"] = true,
 		["WorldNature/Oak2"] = true,
